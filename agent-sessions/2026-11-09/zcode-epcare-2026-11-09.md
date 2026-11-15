@@ -9678,3 +9678,90 @@ ZCode 的完整会话其实在本地 SQLite 里，不只是 rollout 日志。我
 
 
 > 工具 `Bash`：`{"command": "cd ~/ep-project && ls archive/2026-11-08 | head; echo \"----\"; sed -n '/### 2.4/,/## 三、/p' archive/2026-11-08/01_进度报告_用户修改版.md | head -30; echo \"----\"; git status --short | head -10; git ls-files | wc -l; du -sh .git 2>/dev/null", "description" …`
+
+
+
+
+
+
+
+> 工具 `Bash`：`{"command": "cd ~/ep-project && echo \"remote: $(git ls-remote origin main 2>/dev/null | cut -c1-8)\"; if nc -z -w 2 127.0.0.1 7897; then echo \"proxy open\"; https_proxy=http://127.0.0.1:7897 HTTPS_PROXY=http://127.0.0.1:7897 git -c http.version=HTTP/1.1 push …`
+
+
+> 工具 `Bash`：`{"command": "sleep 10; cat ~/.zcode/cli/exec/sess_87ed69ab-f6fb-4b1c-abaa-4bdcbeb6bce8/call_00_Br0RejMXvPnJe7hfIHin9607-stdout.log 2>/dev/null | tail -12", "description": "查看推送结果", "timeout": 30000}`
+
+
+> 工具 `Bash`：`{"command": "sleep 20; cat ~/.zcode/cli/exec/sess_87ed69ab-f6fb-4b1c-abaa-4bdcbeb6bce8/call_00_Br0RejMXvPnJe7hfIHin9607-stdout.log 2>/dev/null | tail -20; echo \"----\"; cd ~/ep-project && git log --oneline -2", "description": "继续等待推送结果", "timeout" …`
+
+
+> 工具 `Bash`：`{"command": "ls -la ~/.ssh 2>/dev/null | head; echo \"----\"; ssh -o BatchMode=yes -o ConnectTimeout=6 -T git@github.com 2>&1 | head -5; echo \"----\"; git remote -v", "description": "检查 SSH 方式能否推送", "timeout": 30000}`
+
+
+> 工具 `Bash`：`{"command": "cd ~/ep-project && git remote -v; echo \"----\"; ps aux | grep -Ei \"clash|mihomo|surge|sing-box|v2ray|proxy\" | grep -v grep | sed 's/  */ /g' | cut -c1-140 | head", "description": "检查远端与代理进程", "timeout": 30000}`
+
+
+> 工具 `Bash`：`{"command": "cd ~/ep-project && nohup bash -c '\nfor i in $(seq 1 12); do\n  echo \"[$(date +%H:%M:%S)] push attempt $i\"\n  if nc -z -w 2 127.0.0.1 7897 >/dev/null 2>&1; then\n    https_proxy=http://127.0.0.1:7897 HTTPS_PROXY=http://127.0.0.1:7897 git -c http …`
+
+
+## 助手
+
+项目资料我已经全部整理并提交到本地 `76975bf`，但 **GitHub 现在连不上**（github.com:443 超时，代理也没开），远端还停在 `ec6b55e`。我在后台每 60 秒自动重试推送；网络恢复会自动推上去。你也可以手动跑：
+
+```bash
+cd ~/ep-project
+git push origin main
+```
+
+## 已经整理进仓库的内容
+
+- **`PROJECT_INDEX.md`**：项目全部资料的入口索引，GitHub 上先看这个
+- **`agent-sessions/2026-11-09/`**：本次 ZCode 完整对话（约 617KB，142 条用户、625 条助手、1220 次工具调用），已剔除其它课程/私人项目、memory、reasoning、系统提示和普通工具输出
+- **`archive/2026-11-08/`**：
+  - 用户修改版最终报告快照（含舵机说明）
+  - 11 张测距数据 + CSV + 9 张正式评测（B 3.04% / C 3.21%）
+  - 卡死复现/修复 JSON、整页卡死截图、舵机稳定性、巡检 #24 照片
+  - 控制审计日志、SHA256SUMS
+- **`submission/2026-11-10/`**：报告、视频提纲、日志提纲、证据
+- **`docs/locateanything_5070.md` + `scripts/locateanything_smoke.py`**：5070 上跑 LocateAnything-3B 的安装和冒烟脚本
+- 全部代码、脚本、文档、问题台账
+
+**没入库的**：模型权重（数 GB）、125MB 视频、NYU/COCO 等原始数据集——超过 GitHub 常规限制，按索引里的说明本地/网盘保留。
+
+## 换到 5070 主机怎么继续
+
+Git 是同步通道，ZCode 的实时会话不能直接搬过去：
+
+```bash
+# 在 5070 上
+git clone https://github.com/As1m0v124/epcare.git
+cd epcare
+# 已 clone 过就 git pull
+```
+
+然后读 `PROJECT_INDEX.md`、`docs/locateanything_5070.md`、`agent-sessions/2026-11-09/README.md`。在 5070 上开一个新的 ZCode/Cursor 会话，把项目索引和 5070 文档作为上下文；原会话的完整对话记录已经在仓库里，可以随时查阅，但不能在另一台机器上直接“续接”同一个 ZCode 进程。
+
+5070 跑模型的最短路径：
+
+```bash
+python -m venv .venv-la
+source .venv-la/bin/activate        # Windows: .venv-la\Scripts\activate
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+pip install -r requirements-locateanything.txt
+huggingface-cli login               # 先接受 nvidia/LocateAnything-3B 许可
+huggingface-cli download nvidia/LocateAnything-3B --local-dir models/LocateAnything-3B
+python scripts/locateanything_smoke.py --model models/LocateAnything-3B \
+  --image results/patrol/loop_24_1.jpg --query "water bottle" --max-side 512
+```
+
+12GB 先按 BF16 + 512 + 单图；OOM 再降 384、4-bit 或 GGUF Q4。模型卡：<https://huggingface.co/nvidia/LocateAnything-3B>。
+
+## 用户
+
+挂了加速器，重试
+
+> 工具 `Bash`：`{"command": "cd ~/ep-project && date \"+%H:%M:%S\"; for p in 7897 7890 1087 8080; do nc -z -w 1 127.0.0.1 $p >/dev/null 2>&1 && echo \"port $p open\" || echo \"port $p closed\"; done; echo \"---- direct\"; curl -s -m 8 -o /dev/null -w \"github %{http_code}\\n\ …`
+
+
+## 助手
+
+加速器已生效，后台重试已经把资料推上去了：`ec6b55e..76975bf`。我把最新这段“5070 / 跨主机同步”的对话也重新导出一版，再推一次。
