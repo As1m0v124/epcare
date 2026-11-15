@@ -1,0 +1,10 @@
+# RTX 5070 (Blackwell, 12GB) smoke test
+# torch 必须用 CUDA 12.8+ 的 wheel（cu128），否则 50 系不识别
+torch
+torchvision
+transformers==4.57.1
+accelerate
+pillow
+decord
+lmdb
+huggingface_hub

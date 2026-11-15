@@ -118,3 +118,8 @@ submission/2026-10-27/          首次对齐提交材料（进度报告、提纲
 ## Agent 对话记录
 
 按老师要求，每周把本项目的 AI 编程对话导出到 `agent-sessions/YYYY-MM-DD/`（仅本项目，不含其它课程/私人项目）。ZCode 导出脚本：`scripts/export_zcode_session.py`。
+
+
+## LocateAnything-3B（RTX 5070 冒烟）
+
+对照实验用，不换 F2 主线。5070 12GB 的安装与单图测试见 [docs/locateanything_5070.md](docs/locateanything_5070.md)，脚本 `scripts/locateanything_smoke.py`。
