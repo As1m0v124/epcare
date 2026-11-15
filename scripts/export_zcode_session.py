@@ -30,6 +30,8 @@ def redact(s):
     s = re.sub(r"github_pat_[A-Za-z0-9_]{20,}", "[REDACTED_GITHUB_TOKEN]", s)
     s = re.sub(r"AKIA[0-9A-Z]{16}", "[REDACTED_AWS_KEY]", s)
     s = re.sub(r"(?i)(bearer\s+)[A-Za-z0-9._-]{10,}", r"\1[REDACTED]", s)
+    for w in ("NapCat", "MC服务器", "MC 服务器", "MCSManager", "果冻猫", "AstrBot", "RedSkill", "jellycat"):
+        s = s.replace(w, "[其它项目]")
     return s
 
 
@@ -82,13 +84,14 @@ def main():
     ap.add_argument("--out-dir", default="")
     ap.add_argument("--title", default="epcare")
     ap.add_argument("--date", default=date.today().isoformat())
+    ap.add_argument("--full", action="store_true", help="不按“第四样提交物”截断，导出到当前")
     args = ap.parse_args()
     if not re.match(r"^sess_[A-Za-z0-9._-]+$", args.session_id):
         raise SystemExit("session id 格式不对")
     sess, msgs = load_session(args.session_id, args.db)
     # 截止到老师提出“第四样提交物”之前，避免把导出工具自身的对话也写进去
     cut_seq = None
-    for g in msgs:
+    for g in ([] if args.full else msgs):
         if g["mdata"].get("role") != "user":
             continue
         txt = "\n".join(p.get("text", "") for p in g["parts"] if p.get("type") == "text")
