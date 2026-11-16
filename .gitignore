@@ -49,3 +49,6 @@ submission/*_提交包.zip
 # 远程推理运行产物（标注图/深度图/JSON）
 results/remote_find/
 results/remote_find_client/
+
+# 网页上传的临时标注结果（证据已复制到 submission/evidence）
+results/webfind/
