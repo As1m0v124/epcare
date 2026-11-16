@@ -150,6 +150,22 @@ th{color:var(--muted);font-weight:600}
       <div class="panel"><h3>结果</h3><div id="findResult" class="small">还没找过</div></div>
       <div class="panel"><h3>截图</h3><img id="findShot" style="width:100%;border-radius:8px;display:none"></div>
     </div>
+
+    <h3>上传照片找东西（5070 远程推理）</h3>
+    <div class="panel">
+      <div class="row">
+        <input id="rfFile" type="file" accept="image/*" style="flex:1">
+        <input id="rfQuery" placeholder="要找什么，例如：水瓶 / 老花镜" style="flex:1">
+        <label class="small"><input type="checkbox" id="rfDepth"> 同时出深度图</label>
+        <button class="btn-acc" onclick="remoteFind()">上传并找</button>
+        <button onclick="remoteFindStatus()">检查服务</button>
+      </div>
+      <div id="rfMsg" class="small">不依赖机器人画面，实验室/宿舍/任意照片都能测。</div>
+      <div class="grid g2" style="margin-top:10px">
+        <div><h3>标注图</h3><img id="rfShot" style="width:100%;border-radius:8px;display:none"><img id="rfDepthImg" style="width:100%;border-radius:8px;display:none;margin-top:8px"></div>
+        <div><h3>结果</h3><div id="rfResult" class="small">还没有上传</div></div>
+      </div>
+    </div>
   </section>
 
   <section class="view" id="v-rules">
@@ -545,6 +561,37 @@ async function fetchItem(){
     toast('取回序列已执行（replay）');
     $('#findResult').innerHTML+=`<div class="chip ok">取回任务 #${r.task_id}（replay 演示）</div>`;
   }catch(e){toast('取回失败：'+e.message)}
+}
+async function remoteFindStatus(){
+  try{const r=await api('/api/remote_find/status');
+    $('#rfMsg').textContent = r.ok ? `远程推理可用：${r.server}（${r.device||'?'} · ${r.model||''}）`
+                                   : `远程推理不可用：${r.server} · ${r.error||''}`;
+  }catch(e){$('#rfMsg').textContent='检查失败：'+e.message}
+}
+async function remoteFind(){
+  const f=$('#rfFile').files[0], q=$('#rfQuery').value.trim();
+  if(!f){$('#rfMsg').textContent='先选一张图片';return}
+  if(!q){$('#rfMsg').textContent='输入要找什么';return}
+  const fd=new FormData(); fd.append('image',f); fd.append('query',q);
+  if($('#rfDepth').checked) fd.append('with_depth','true');
+  $('#rfMsg').textContent='上传并推理中…'; $('#rfShot').style.display='none';
+  $('#rfDepthImg').style.display='none'; $('#rfResult').textContent='…';
+  try{
+    const r=await (await fetch('/api/remote_find',{method:'POST',body:fd,credentials:'include'})).json();
+    if(r.detail) throw new Error(typeof r.detail==='string'?r.detail:JSON.stringify(r.detail));
+    $('#rfMsg').textContent=`完成：${r.count} 个框 · ${r.latency_ms}ms · ${r.device} · ${r.model}`;
+    if(r.annotated_jpg_base64){
+      $('#rfShot').src='data:image/jpeg;base64,'+r.annotated_jpg_base64;
+      $('#rfShot').style.display='block';
+    }
+    if(r.depth_png_base64){
+      $('#rfDepthImg').src='data:image/png;base64,'+r.depth_png_base64;
+      $('#rfDepthImg').style.display='block';
+    }
+    $('#rfResult').innerHTML = r.items.length
+      ? r.items.map((it,i)=>`<div>${i+1}. <b>${it.label}</b> 分数 ${it.score} · 框 [${it.box.join(', ')}]${it.dist_m?` · 粗估 ${it.dist_m}m`:''}</div>`).join('')
+      : '<div>没有找到（换个说法或降低阈值）</div>';
+  }catch(e){$('#rfMsg').textContent='失败：'+e.message; $('#rfResult').textContent=''}
 }
 async function taskFind(){
   const q=$('#findQ').value.trim();if(!q)return toast('请输入要找的东西');

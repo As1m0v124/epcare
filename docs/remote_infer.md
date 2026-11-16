@@ -150,3 +150,16 @@ ssh -L 8010:127.0.0.1:8010 user@10.81.215.183
 - Mac 本地做一个拖拽页/批量测试脚本；
 - 加 HTTPS（Caddy/Nginx）和更细的 token 权限；
 - 把结果写回后端任务/告警，形成「远程找东西 → 任务记录」闭环。
+
+## 五、接入主网页（2026-11-16）
+
+现在可以直接在 EPCare 主网页（`:8000`）里上传图片测试，不必打开 5070 的独立页面。
+
+1. 后端 `POST /api/remote_find`（multipart：`image` + `query` + `with_depth`，需登录），
+   转发到 `INFER_URL`（默认 `http://10.81.215.183:8010`，可用环境变量覆盖）；`INFER_KEY` 默认 `epcare-demo-key`；
+2. 后端 `GET /api/remote_find/status`：检查 5070 是否在线（不消耗 GPU）；
+3. 前端「找东西」页 →「上传照片找东西（5070 远程推理）」：选图、输入要找什么、可选深度图；
+4. 命令行同一链路：`ai312/bin/python scripts/webfind_upload.py --image x.jpg --query 水瓶 --depth`。
+
+实测（实验室标定图）：水瓶 **0.92**、256ms、CUDA；整页截图见
+`submission/2026-11-17/evidence/webfind_lab_page.png`。

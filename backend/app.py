@@ -15,7 +15,7 @@ import uuid
 
 import cv2
 import numpy as np
-from fastapi import Body, FastAPI, HTTPException, Request, Response
+from fastapi import Body, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
 from logutil import JsonlLogger
@@ -25,6 +25,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 STATIC = os.path.join(HERE, "static")
 CONTROL = os.environ.get("CONTROL_URL", "http://127.0.0.1:8001")
+INFER = os.environ.get("INFER_URL", "http://10.81.215.183:8010")
+INFER_KEY = os.environ.get("INFER_KEY", "epcare-demo-key")
 SECRET_FILE = os.path.join(ROOT, "db", "secret")
 os.makedirs(os.path.dirname(SECRET_FILE), exist_ok=True)
 if not os.path.exists(SECRET_FILE):
@@ -286,6 +288,61 @@ def depth_image(request: Request):
     if png is None:
         raise HTTPException(500, "深度图生成失败")
     return Response(content=png, media_type="image/png")
+
+
+# ---------------- 远程推理（图片上传 → 5070 GPU 找东西） ----------------
+@app.get("/api/remote_find/status")
+def remote_find_status(request: Request):
+    """检查远程推理服务是否可用（不消耗 GPU）。"""
+    require(request)
+    import urllib.request as _ur
+    try:
+        with _ur.urlopen(INFER + "/health", timeout=3) as r:
+            return {"ok": True, "server": INFER, **json.loads(r.read().decode())}
+    except Exception as e:
+        return {"ok": False, "server": INFER, "error": f"{type(e).__name__}: {e}"}
+
+
+@app.post("/api/remote_find")
+async def remote_find(request: Request, image: UploadFile = File(...), query: str = Form(""),
+                      with_depth: bool = Form(False)):
+    """上传一张图 + 要找的东西，转给 5070 推理服务，返回框/分数/标注图。
+
+    与 /api/detect 的区别：不依赖机器人实时画面，任意照片都能测（实验室/宿舍/路上拍的）。
+    """
+    u = require(request)
+    query = (query or "").strip()
+    if not query:
+        raise HTTPException(400, "query 不能为空")
+    raw = await image.read()
+    if not raw:
+        raise HTTPException(400, "图片为空")
+    if len(raw) > 20 * 1024 * 1024:
+        raise HTTPException(413, "图片过大（上限 20MB）")
+    try:
+        import requests as _rq
+    except ImportError:
+        raise HTTPException(500, "后端缺少 requests（ai312 环境应已安装）")
+    try:
+        r = _rq.post(
+            INFER.rstrip("/") + "/find",
+            headers={"X-API-Key": INFER_KEY},
+            files={"image": (image.filename or "upload.jpg", raw, image.content_type or "image/jpeg")},
+            data={"query": query, "with_depth": "true" if with_depth else "false"},
+            timeout=180,
+        )
+    except Exception as e:
+        raise HTTPException(502, f"连不上远程推理服务（{INFER}）：{type(e).__name__}: {e}")
+    if r.status_code != 200:
+        raise HTTPException(502, f"远程推理失败 HTTP {r.status_code}：{r.text[:300]}")
+    out = r.json()
+    db.audit(u["username"], "remote_find",
+             f"query={query} count={out.get('count')} latency={out.get('latency_ms')}ms")
+    REQUEST_LOG.write({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "event": "remote_find",
+               "user": u["username"], "query": query, "count": out.get("count"),
+               "latency_ms": out.get("latency_ms"), "device": out.get("device"),
+               "image_bytes": len(raw)})
+    return out
 
 
 @app.post("/api/detect")
