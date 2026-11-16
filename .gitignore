@@ -52,3 +52,6 @@ results/remote_find_client/
 
 # 网页上传的临时标注结果（证据已复制到 submission/evidence）
 results/webfind/
+
+# 报告 HTML 由 scripts/md_report_html.py 生成
+submission/2026-11-17/01_进度报告.html
