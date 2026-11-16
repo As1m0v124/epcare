@@ -66,6 +66,11 @@ def main():
             ok, ver = check_import(name)
             result["checks"][name] = {"ok": ok, "version": ver}
             critical = critical or not ok
+        if args.profile == "ai312":
+            ok, ver = check_import("multipart")
+            result["checks"]["multipart"] = {"ok": ok, "version": ver}
+            if not ok:
+                result["warnings"].append("python-multipart missing: remote inference /find will fail")
         if args.profile == "la":
             for name in ("accelerate", "peft", "decord", "lmdb", "tokenizers", "huggingface_hub"):
                 ok, ver = check_import(name)
