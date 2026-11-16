@@ -17,6 +17,7 @@ import io
 import os
 import sys
 import time
+import traceback
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -110,6 +111,32 @@ def health():
             "device": ml.DEVICE, "api_key_required": True}
 
 
+@app.get("/diagnose")
+def diagnose(request: Request):
+    """环境自检：模型目录、版本、设备。用于远程排查 500。"""
+    if request.headers.get("x-api-key") != API_KEY:
+        raise HTTPException(401, "X-API-Key 不正确")
+    import torch, transformers
+    def _chk(p):
+        if not os.path.isdir(p):
+            return {"path": os.path.relpath(p, ROOT), "exists": False}
+        files = sorted(os.listdir(p))
+        size = sum(os.path.getsize(os.path.join(p, f)) for f in files if os.path.isfile(os.path.join(p, f)))
+        return {"path": os.path.relpath(p, ROOT), "exists": True, "files": len(files),
+                "size_mb": round(size / 1e6, 1)}
+    return {
+        "ok": True, "device": ml.DEVICE,
+        "cuda": {"available": torch.cuda.is_available(),
+                 "name": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None},
+        "versions": {"torch": torch.__version__, "transformers": transformers.__version__,
+                     "python": sys.version.split()[0]},
+        "models": {"depth_id": ml.DEPTH_ID.replace(ROOT, ""), "gdino_id": ml.GDINO_ID.replace(ROOT, ""),
+                   "depth_dir": _chk(os.path.join(ROOT, "models", "Depth-Anything-V2-Small")),
+                   "gdino_dir": _chk(os.path.join(ROOT, "models", "grounding-dino-tiny"))},
+        "loaded_cache": sorted(ml._cache.keys()),
+    }
+
+
 @app.post("/find")
 async def find(request: Request, image: UploadFile = File(...), query: str = Form("水瓶"),
                with_depth: bool = Form(False)):
@@ -129,7 +156,14 @@ async def find(request: Request, image: UploadFile = File(...), query: str = For
         raise HTTPException(400, "query 不能为空")
     prompt = to_prompt(query)
     t0 = time.perf_counter()
-    items = ml.detect(raw, prompt)
+    try:
+        items = ml.detect(raw, prompt)
+    except Exception as e:
+        tb = traceback.format_exc()
+        os.makedirs(os.path.join(ROOT, "logs"), exist_ok=True)
+        with open(os.path.join(ROOT, "logs", "infer_errors.log"), "a", encoding="utf-8") as f:
+            f.write(f"\n[{time.strftime('%Y-%m-%dT%H:%M:%S')}] query={query!r} image_bytes={len(raw)}\n{tb}\n")
+        raise HTTPException(500, f"detect 失败: {type(e).__name__}: {str(e)[:400]}")
     latency_ms = round((time.perf_counter() - t0) * 1000, 1)
 
     draw = ImageDraw.Draw(img)
