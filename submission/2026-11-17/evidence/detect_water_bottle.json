@@ -1,0 +1,31 @@
+{
+  "query": "水瓶",
+  "prompt": "water bottle .",
+  "items": [
+    {
+      "label": "water bottle",
+      "score": 0.885,
+      "box": [
+        254.4,
+        166.0,
+        280.3,
+        232.6
+      ],
+      "dist_m": 1.02,
+      "rel_depth": 2.39
+    },
+    {
+      "label": "water bottle",
+      "score": 0.336,
+      "box": [
+        154.0,
+        13.8,
+        168.5,
+        33.9
+      ],
+      "dist_m": null,
+      "rel_depth": 1.213
+    }
+  ],
+  "count": 2
+}

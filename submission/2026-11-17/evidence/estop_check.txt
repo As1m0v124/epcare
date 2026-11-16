@@ -1,0 +1,6 @@
+before: False
+estop: 200
+after estop: True
+move while estop: 423 {"detail":"控制服务: {\"detail\":\"急停中：请先解除急停\"}"}
+clear: 200
+after clear: False
