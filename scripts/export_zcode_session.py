@@ -77,6 +77,62 @@ def tool_line(p):
     return f"> 工具 `{name}`：`{redact(raw)}`\n"
 
 
+def render_messages(msgs):
+    """把消息列表渲染成 Markdown 行；返回 (lines, stats)。"""
+    lines, stats = [], {"user": 0, "assistant": 0, "tool": 0, "error": 0}
+    for g in msgs:
+        role = g["mdata"].get("role")
+        texts, files, tools = [], [], []
+        for p in g["parts"]:
+            t = p.get("type")
+            if t == "text":
+                texts.append(p.get("text", ""))
+            elif t == "file":
+                files.append(p.get("filename") or p.get("url", ""))
+            elif t == "tool":
+                tools.append(p)
+        body = "\n".join(x for x in texts if x).strip()
+        if role == "user":
+            body = clean_user(body)
+            if not body and not files:
+                continue
+            head = body.lstrip()
+            injected = (
+                head.startswith("<system-reminder")
+                or head.startswith("<task-notification")
+                or head.startswith("[SYSTEM NOTIFICATION")
+                or head.startswith("Called the Read tool")
+                or head.startswith("Called the ")
+                or head.startswith("This session is being continued")
+                or head.startswith("The TodoWrite tool hasn't been used recently")
+                or "Result of the " in head[:120]
+                or "# Memory Index" in head
+                or head.startswith("# agentsMd")
+            )
+            if injected:
+                continue
+            stats["user"] += 1
+            lines += ["## 用户", "", redact(body)]
+            for f in files:
+                lines += ["", f"> 附件：`{redact(f)}`"]
+            lines += [""]
+        elif role == "assistant":
+            if body:
+                stats["assistant"] += 1
+                lines += ["## 助手", "", redact(body), ""]
+            for p in tools:
+                raw = json.dumps((p.get("state") or {}).get("input") or {}, ensure_ascii=False)
+                if ".zcode/cli/memories" in raw or "MEMORY.md" in raw or "agent-sessions" in raw:
+                    continue
+                stats["tool"] += 1
+                if (p.get("state") or {}).get("status") in ("error", "failed") or (p.get("state") or {}).get("error"):
+                    stats["error"] += 1
+                lines += [tool_line(p)]
+            if tools:
+                lines += [""]
+    return lines, stats
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--session-id", required=True)
@@ -85,6 +141,8 @@ def main():
     ap.add_argument("--title", default="epcare")
     ap.add_argument("--date", default=date.today().isoformat())
     ap.add_argument("--full", action="store_true", help="不按“第四样提交物”截断，导出到当前")
+    ap.add_argument("--split-by-day", action="store_true",
+                    help="按消息时间把会话拆成 agent-sessions/<日期>/ 每天一份")
     args = ap.parse_args()
     if not re.match(r"^sess_[A-Za-z0-9._-]+$", args.session_id):
         raise SystemExit("session id 格式不对")
@@ -100,6 +158,47 @@ def main():
             break
     if cut_seq is not None:
         msgs = [g for g in msgs if g["mseq"] < cut_seq]
+
+    if args.split_by_day:
+        import datetime
+        from collections import Counter, OrderedDict
+        days = OrderedDict()
+        for g in msgs:
+            t = (g["mdata"].get("time") or {})
+            ts = t.get("created") or t.get("start") or t.get("updated")
+            day = (datetime.datetime.fromtimestamp(ts / 1000).strftime("%Y-%m-%d")
+                   if ts else args.date)
+            days.setdefault(day, []).append(g)
+        summary = []
+        for day, group in days.items():
+            out_dir = os.path.join("agent-sessions", day)
+            os.makedirs(out_dir, exist_ok=True)
+            lines = [f"# {args.title} · ZCode 对话记录（{day}）", "",
+                     f"- 会话 ID：`{args.session_id}`",
+                     f"- 会话标题：{sess.get('title', '')}",
+                     f"- 当日消息：{len(group)} 条（含工具调用）",
+                     "- 范围：仅本 302 毕设项目；已剔除 reasoning、系统提示、memory、step/timeline、普通工具输出与其它会话。",
+                     "- 说明：由 `scripts/export_zcode_session.py --split-by-day` 按消息时间切分。", ""]
+            body, st = render_messages(group)
+            lines += body
+            out = os.path.join(out_dir, f"zcode-{args.title}-{day}.md")
+            open(out, "w", encoding="utf-8").write("\n".join(lines).rstrip() + "\n")
+            json.dump({"session_id": args.session_id, "date": day, "messages": len(group), **st},
+                      open(os.path.join(out_dir, "session-metadata.json"), "w"),
+                      ensure_ascii=False, indent=2)
+            summary.append((day, len(group), st))
+            print(f"  {day}: {len(group)} 条 -> {out}")
+        # 索引
+        idx = ["# Agent 对话记录索引", "",
+               f"- 会话：`{args.session_id}`（{sess.get('title','')}）",
+               "- 只含本 302 毕设项目；按消息日期切分，每天一个目录。", "",
+               "| 日期 | 消息数 | 用户 | 助手 | 工具调用 | 文件 |", "|---|---|---|---|---|---|"]
+        for day, n, st in summary:
+            idx.append(f"| {day} | {n} | {st['user']} | {st['assistant']} | {st['tool']} | `{day}/zcode-{args.title}-{day}.md` |")
+        idx += ["", "> 没有列出的日期表示当天没有本项目的 ZCode 会话。"]
+        open(os.path.join("agent-sessions", "INDEX.md"), "w", encoding="utf-8").write("\n".join(idx) + "\n")
+        print(f"共 {len(summary)} 天，索引 agent-sessions/INDEX.md")
+        return
     out_dir = args.out_dir or os.path.join("agent-sessions", args.date)
     os.makedirs(out_dir, exist_ok=True)
 

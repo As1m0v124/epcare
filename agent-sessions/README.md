@@ -1,16 +1,29 @@
-# Agent 对话记录（302 项目）
+# Agent 对话记录（302 毕设 · EPCare）
 
-按老师要求，从 2026-11-09 起按周导出本项目在 AI 编程工具里的对话，供分析编程方法、提示词写法和 bug。
+按老师要求，把本项目在 AI 编程工具里的对话按日期放进仓库，供分析编程方法、提示词写法与 bug。
 
-- 目录：`agent-sessions/YYYY-MM-DD/`
-- 只包含 **本 302 毕设项目** 的会话；不含其它课程、私人项目、系统提示、memory、reasoning、普通工具输出；
-- ZCode 导出脚本：`scripts/export_zcode_session.py`（读 `~/.zcode/cli/db/db.sqlite` 的指定 session）；
-- 其它工具（Cursor / Claude Code / Codex）请用各自导出功能，同样只导本项目，放到对应日期目录；
-- 大文件（视频、模型权重）不入库。
+## 结构
 
-示例：
-
-```bash
-ai312/bin/python scripts/export_zcode_session.py \
-  --session-id sess_xxxxxxxx --out-dir agent-sessions/2026-11-16 --date 2026-11-16
 ```
+agent-sessions/
+  INDEX.md                     按日索引（消息数/用户/助手/工具调用）
+  2026-10-20/ … 2026-11-16/    每天一个目录：zcode-epcare-<日期>.md + session-metadata.json
+  _full/                       同一会话的完整版（跨 10-20 至 11-16，便于整体检索）
+```
+
+- 数据来源：ZCode 本地 SQLite（`~/.zcode/cli/db/db.sqlite`），会话 `sess_87ed69ab-…`
+- 生成：`ai312/bin/python scripts/export_zcode_session.py --session-id … --full --split-by-day`
+- 内容：用户指令、助手可见回复、工具调用名称与参数、工具报错摘要；**剔除** reasoning、系统提示、memory、step/timeline、普通工具输出
+- 脱敏：家目录→`~`，token 类字符串打码；其它项目名称替换为 `[其它项目]`
+- 只含本项目：不含其它课程、私人项目、其它会话
+
+## 日期覆盖（如实说明）
+
+| 日期 | 有 ZCode 会话 | 说明 |
+|---|---|---|
+| 10-20 / 10-25 / 10-26 / 10-27 / 10-31 | ✅ | 第 1 周与真机联调 |
+| 11-02 / 11-08 / 11-09 | ✅ | 11/08 为 11/10 检查点准备（375 条），11/09 导出对话记录 |
+| **11-04 / 11-05 / 11-06 / 11-07** | ❌ | 这几天没有用 ZCode 写代码，因此仓库里没有对应目录；不伪造记录 |
+| 11-16 | ✅ | 主机迁移收尾 + 网页上传找东西 |
+
+> 如果这几天用过 Cursor / Claude Code 等工具，请用各自导出功能导出本项目对话，放到对应日期目录即可。

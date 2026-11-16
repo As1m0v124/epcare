@@ -1,20 +1,9 @@
 {
   "session_id": "sess_87ed69ab-f6fb-4b1c-abaa-4bdcbeb6bce8",
-  "title": "RoboMaster EP 巡检机器人项目步骤梳理",
   "date": "2026-11-09",
-  "directory": "/Users/asimov/.zcode/workspace/default",
-  "source": "/Users/asimov/.zcode/cli/db/db.sqlite",
-  "messages": 1658,
-  "user_turns": 143,
-  "assistant_texts": 627,
-  "tool_calls": 1227,
-  "tool_errors": 24,
-  "excluded": [
-    "reasoning",
-    "system",
-    "memory",
-    "step",
-    "timeline",
-    "tool outputs (non-error)"
-  ]
+  "messages": 32,
+  "user": 1,
+  "assistant": 5,
+  "tool": 15,
+  "error": 0
 }
