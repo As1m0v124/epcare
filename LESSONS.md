@@ -54,3 +54,28 @@ push 前 `git rev-list origin/main..HEAD --objects | cat-file --batch-check` 估
 网页"卡"的根因是 HTTP 轮询抓图（1 帧/秒）和同步等待动作完成（数秒），不是 Wi-Fi。
 **做法**：实时画面用 MJPEG/WebSocket 推流；控制指令默认非阻塞，完成状态靠状态轮询/事件回传。
 **检查**：任何"卡顿"先量两端延迟（抓图周期 vs 指令响应），再决定改架构还是改网络。
+
+## L9 · 换主机先固定「环境三件套」，再谈结果
+**Seen 1×（11-16）**
+同一份代码换到 Windows/5070 后，设备选择（MPS→CUDA）、模型路径、启动脚本、中文编码全都会变；
+不先固定 Python/torch/transformers 版本，跑出来的数字不可比。
+**做法**：新主机先 `scripts/check_env.py` + 版本快照；依赖用 `requirements-*.txt` 冻结；
+每次换机把设备/版本/路径写进 `docs/reproducibility.md`。
+
+## L10 · 冒烟评测必须带 tag，别覆盖正式结果
+**Seen 1×（11-16）**
+`eval_gdino_coco500.py --limit 20` 仍写 `results/coco_f2.json`，把正式 500 张 AP 43.4 覆盖成 20 张 AP 45.6。
+**做法**：小规模跑一律 `--tag _smoke`；`eval_da2k.py`/`eval_refcoco.py` 没有 tag，跑前备份；
+提交前 `git status` 检查 `results/` 是否被意外修改。
+
+## L11 · 第三方模型的 `generate` 不一定返回 token ids
+**Seen 1×（11-16）**
+LocateAnything 的自定义 `generate` 直接返回解码后的字符串；按常规 `tok.batch_decode(out)` 会报
+`TypeError: argument 'ids': Can't extract str to Vec`。
+**做法**：接第三方模型先看 modeling 文件的 `generate` 返回类型；解析层同时兼容 str/tensor/list。
+
+## L12 · 大文件下载失败，用「分段并发 + 总大小校验」而不是反复重试
+**Seen 1×（11-16）**
+LocateAnything 4.96GB 分片在 CAS/Xet 处反复中断，单连接只有 ~200–700KB/s。
+**做法**：先 `stat` 已下载大小，按剩余字节切 8–16 段并发 Range 下载，逐段校验长度后拼接，
+最后核对文件总大小；失败只重下缺段，不从头再来。

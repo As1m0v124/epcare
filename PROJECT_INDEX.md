@@ -13,7 +13,10 @@
 | ZCode 对话记录（仅本项目） | [agent-sessions/2026-11-09/zcode-epcare-2026-11-09.md](agent-sessions/2026-11-09/zcode-epcare-2026-11-09.md) |
 | 对话导出脚本 | [scripts/export_zcode_session.py](scripts/export_zcode_session.py) |
 | LocateAnything-3B / RTX 5070 冒烟 | [docs/locateanything_5070.md](docs/locateanything_5070.md)、[scripts/locateanything_smoke.py](scripts/locateanything_smoke.py) |
-| 问题台账（24 条） | [docs/known_issues.md](docs/known_issues.md) |
+| 问题台账（30 条） | [docs/known_issues.md](docs/known_issues.md) |
+| Git 工作流 | [docs/git_workflow.md](docs/git_workflow.md) |
+| 可复现说明 | [docs/reproducibility.md](docs/reproducibility.md)、`requirements-{ai312,ep38,la}.txt`、`scripts/bootstrap_windows.ps1` |
+| 运行日志说明 | [docs/logging.md](docs/logging.md)、`scripts/analyze_logs.py` |
 | 测距采集协议 / 评测 | [docs/ranging_capture_protocol.md](docs/ranging_capture_protocol.md)、[scripts/eval_ep_ranging.py](scripts/eval_ep_ranging.py) |
 | 旧版/修复版连接脚本 | [docs/robot_start_scripts.md](docs/robot_start_scripts.md) |
 

@@ -396,3 +396,66 @@ NYU `.mat` 的图像与深度是转置存储（旋转+镜像），还原后 AbsR
 - 生成本日归档 `archive/2026-11-08/`：卡死复现/修复 JSON、整页卡死截图、舵机说明、测距 9 张正式评测 + 11 张存档评测、巡检 #24 照片、脚本说明、SHA256SUMS；
 - 测距补采到最后 11 张（2 张补采与 9 张相机姿态不同，未混用）；正式结果仍为 9 张 B 3.04% / C 3.21%；
 - 归档 README 写清 11/12、缺“收纳包 4t”、电量 21% 后服务掉线；报告不改，以桌面用户修改版为准。
+
+---
+
+## 2026-11-16（周一）｜跨主机迁移 + LocateAnything 9 图测试 + 日志/复现基建
+
+**本周目标**：把项目从 Mac mini 迁到 RTX 5070 / Windows 11；在本机跑通系统与评测环境；用 9 张标定图测试 LocateAnything-3B；补日志与复现基建。
+
+### ✅ 环境迁移（Windows/5070）
+
+- `ep38`（Python 3.8.20）：robomaster 0.1.1.68（Windows 官方 wheel，无需 macOS 补丁）、PyAV 12.3.0、OpenCV 5.0.0、NumPy 1.24.4；
+- `ai312`（Python 3.12.15）：torch 2.11.0+cu128、torchvision 0.26.0+cu128、transformers 5.23.0、FastAPI 0.163.1；`torch.cuda.is_available()=True`，RTX 5070，capability (12,0)；
+- `.venv-la`（Python 3.12.15）：transformers 4.57.1、huggingface_hub 0.36.0、tokenizers 0.22.1、accelerate 1.15.0、decord 0.6.0、lmdb 3.0.0、peft 0.21.3；torch 复用 cu128；
+- 代码适配：`backend/ml.py` 设备 `cuda→mps→cpu`、优先本机 `models/`；评测脚本补 CUDA；新增 `scripts/start_windows.ps1` / `stop_windows.ps1`；`tests_smoke.sh` 中文请求改 UTF-8 文件。
+
+### ✅ 系统 replay 验证
+
+- `/state`：`connected:true`、`mode:replay`、`frames:10`、`queue:{max:2,legacy:false}`；
+- `/api/depth.jpg`：200，47,815 bytes，约 1.1s；
+- 中文「水瓶」→ `water bottle` 0.885、粗估 1.02m；
+- 急停后 `/api/control/move` 返回 423，解除后恢复；
+- `tests_smoke.sh` 全过。
+
+### ✅ LocateAnything-3B 9 图测试
+
+- 输入：EP 测距 pilot 正式 9 张（000–008：水瓶/盒子/收纳包 × 1t/2t/3t）；009/010 姿态不同，未混用；
+- 设置：BF16、max-side 512、`generation_mode="hybrid"`、greedy、重复惩罚 1.1、NMS IoU 0.5；
+- 结果：**9/9 出框；6/9 精确覆盖接触点（12px 容差 9/9）；平均 1.2s/张；显存峰值 7.98GB；加载 4.8s**；
+- 产物：`results/locateanything_calib9/`（9 张画框图 + JSON + summary + contact_sheet）；
+- 边界：query 越具体越好（`brown box`/`black bag` 优于 `box`/`storage bag`）；有误框，无 GT，仅定性。
+
+### ✅ 数据与模型准备
+
+- COCO val：HF parquet → 4952 张 + 36781 GT；DA-2K 1034 张 + annotations；RefCOCO 6 个 parquet；TidyBot 已克隆；
+- 模型：DA-V2-Small 95MB、GDINO tiny 1.3GB、Qwen2.5-3B 5.8GB、LocateAnything-3B 7.66GB；
+- NYU-D `nyu_depth_v2_labeled.mat` 下载中（约 0.7GB/2.76GB）。
+
+### ✅ 日志与复现基建（从本周起执行）
+
+- 新增 `logutil.py`：JSONL、线程安全、10MB×5 轮转；
+- 后端：`logs/backend_requests.jsonl`（请求/状态/耗时/用户/request_id）+ `/api/client-log`；
+- 前端：`logs/frontend_events.jsonl`（导航/API/JS 错误/Promise 拒绝，2 秒批量上报）；
+- 控制服务：`logs/control_requests.jsonl` + `logs/control_actions.jsonl`（动作/队列/结果/耗时）；
+- 分析：`scripts/analyze_logs.py`；说明：`docs/logging.md`；
+- 复现：`requirements-{ai312,ep38,la}.txt`、`scripts/bootstrap_windows.ps1`、`scripts/check_env.py`、`docs/reproducibility.md`、`docs/checksums_2026-11-17.txt`；
+- Git：从 `main` 切 `feat/windows-5070-logging`，按逻辑提交；完成后合并并打 `checkpoint-2026-11-17`。
+
+### 🔧 本周踩坑
+
+- PyTorch 官方 cu128 源连接重置 → 阿里云 `pytorch-wheels/cu128` 镜像；
+- LocateAnything 要求 transformers 4.57.1，与主线 5.x 冲突 → 独立 `.venv-la`；
+- 模型大分片 CAS/Xet 中断 → 12 路 Range 并发下载 + 总大小校验；
+- 自定义 `generate` 返回字符串，按 token ids 解码报错 → 兼容 str/tensor；
+- 生成重复框 → hybrid + 重复惩罚 + 有效框过滤 + NMS；
+- `ReplayDriver.move/arm_move` 不接受 `wait` → 补参数（队列化后路由会传 wait）；
+- 前端 `e.key` 在部分 keyup 事件为 undefined → `(e.key||'')`；
+- Windows curl 中文参数乱码 → `--data-binary @file`。
+
+### 📌 明日计划
+
+1. NYU-D 下载完成后 CUDA 重跑 F1，与 Mac 的 0.0624/0.9542 对齐；
+2. 小规模重跑 F2/F3；LocateAnything vs Grounding DINO 同图对照；
+3. 继续按 `docs/git_workflow.md` 每天提交、每周打 tag；
+4. 回实验室补 200 张测距/300 张标注（真机两项已完成，不再重录）。
