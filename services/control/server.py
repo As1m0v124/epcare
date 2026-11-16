@@ -11,6 +11,7 @@
   ep38/bin/python -m uvicorn services.control.server:app --host 127.0.0.1 --port 8001
 """
 import os
+import uuid
 
 from typing import Optional
 
@@ -19,11 +20,17 @@ import queue as pyqueue
 import threading
 import time
 
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from logutil import JsonlLogger
 from .driver import ReplayDriver, RealEPDriver, audit
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+REQUEST_LOG = JsonlLogger(os.path.join(ROOT, "logs", "control_requests.jsonl"))
+ACTION_LOG = JsonlLogger(os.path.join(ROOT, "logs", "control_actions.jsonl"))
 
 SPEED_LIMIT = float(os.environ.get("SPEED_LIMIT", "0.6"))   # m/s
 MAX_MOVE = float(os.environ.get("MAX_MOVE", "1.0"))          # m（单次）
@@ -31,6 +38,29 @@ ARM_LIMIT_MM = int(os.environ.get("ARM_LIMIT_MM", "60"))     # mm（单次）
 BATTERY_FLOOR = int(os.environ.get("BATTERY_FLOOR", "15"))   # %
 
 app = FastAPI(title="EPCare Control Service")
+
+
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    t0 = time.perf_counter()
+    rid = uuid.uuid4().hex[:12]
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        response.headers["X-Request-ID"] = rid
+        return response
+    finally:
+        REQUEST_LOG.write({
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "request_id": rid,
+            "method": request.method,
+            "path": request.url.path,
+            "query": request.url.query[:500],
+            "status": status,
+            "duration_ms": round((time.perf_counter() - t0) * 1000, 2),
+            "client": request.client.host if request.client else None,
+        })
 
 
 @app.on_event("startup")
@@ -75,19 +105,48 @@ def start_worker():
 
 
 def submit_action(fn, *args, timeout=ACTION_TIMEOUT):
-    """有界队列提交动作，返回执行结果；队列满 429，超时 504。"""
-    if LEGACY:
-        return fn(*args)  # 旧版：直接并发调用（用于复现卡死）
-    fut = concurrent.futures.Future()
+    """有界队列提交动作，返回执行结果；队列满 429，超时 504。
+
+    每个动作写 logs/control_actions.jsonl：动作名、参数、队列长度、结果、耗时。
+    """
+    t0 = time.perf_counter()
+    action = getattr(fn, "__name__", type(fn).__name__)
+    qsize = _action_q.qsize()
+    outcome = "ok"
     try:
-        _action_q.put_nowait((fn, args, fut))
-    except pyqueue.Full:
-        audit("queue_full", qsize=_action_q.qsize(), qmax=QMAX)
-        raise HTTPException(429, "动作队列已满（机器人正忙），请稍后重试")
-    try:
-        return fut.result(timeout=timeout)
-    except concurrent.futures.TimeoutError:
-        raise HTTPException(504, "动作执行超时：连接可能已失效，请重新连接")
+        if LEGACY:
+            outcome = "legacy"
+            return fn(*args)  # 旧版：直接并发调用（用于复现卡死）
+        fut = concurrent.futures.Future()
+        try:
+            _action_q.put_nowait((fn, args, fut))
+        except pyqueue.Full:
+            outcome = "queue_full"
+            audit("queue_full", qsize=_action_q.qsize(), qmax=QMAX)
+            raise HTTPException(429, "动作队列已满（机器人正忙），请稍后重试")
+        try:
+            return fut.result(timeout=timeout)
+        except concurrent.futures.TimeoutError:
+            outcome = "timeout"
+            raise HTTPException(504, "动作执行超时：连接可能已失效，请重新连接")
+    except HTTPException as e:
+        outcome = f"http_{e.status_code}"
+        raise
+    except Exception as e:
+        outcome = f"error:{type(e).__name__}"
+        raise
+    finally:
+        ACTION_LOG.write({
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "action_id": uuid.uuid4().hex[:12],
+            "action": action,
+            "args": [repr(a)[:100] for a in args],
+            "queue_size": qsize,
+            "queue_after": _action_q.qsize(),
+            "outcome": outcome,
+            "duration_ms": round((time.perf_counter() - t0) * 1000, 2),
+            "mode": getattr(driver(), "mode", None),
+        })
 
 
 def drain_queue():

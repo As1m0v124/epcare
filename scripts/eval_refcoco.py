@@ -28,10 +28,13 @@ from transformers import AutoProcessor, AutoModelForZeroShotObjectDetection
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(HERE, "data", "RefCOCO")
-GDINO_ID = "IDEA-Research/grounding-dino-tiny"
+_GDINO_LOCAL = os.path.join(HERE, "models", "grounding-dino-tiny")
+GDINO_ID = _GDINO_LOCAL if os.path.isdir(_GDINO_LOCAL) else "IDEA-Research/grounding-dino-tiny"
 SPLITS = {"val": "val-*.parquet", "testA": "testA-*.parquet", "testB": "testB-*.parquet"}
 PAPER = {"val": 50.41, "testA": 57.24, "testB": 43.21}
-DEVICE = "mps" if torch.backends.mps.is_available() else "cpu"
+DEVICE = "cuda" if torch.cuda.is_available() else (
+    "mps" if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available() else "cpu"
+)
 
 
 def iou(a, b):

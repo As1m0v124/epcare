@@ -104,6 +104,13 @@ archive/2026-10-25_week1/       第 1 周交付物本地归档（照片、深度
 submission/2026-10-27/          首次对齐提交材料（进度报告、提纲、清单）
 ```
 
+## 工程规范（2026-11-17 起）
+
+- **Git 分支/提交/tag**：[docs/git_workflow.md](docs/git_workflow.md)（`main` 稳定，`feat/fix/docs/exp` 分支开发，检查点打 `checkpoint-YYYY-MM-DD`）；
+- **可复现**：[docs/reproducibility.md](docs/reproducibility.md)、`requirements-{ai312,ep38,la}.txt`、`scripts/bootstrap_windows.ps1`、`scripts/check_env.py`；
+- **运行日志**：[docs/logging.md](docs/logging.md)、`scripts/analyze_logs.py`；后端请求、前端事件、控制动作分别写 JSONL；
+- **校验和**：[docs/checksums_2026-11-17.txt](docs/checksums_2026-11-17.txt)。
+
 ## 环境与硬件
 
 - 机器人：RoboMaster EP（底盘 + 机械臂 + 机械爪 + 摄像头），官方 Python SDK 只支持 Python 3.6–3.8

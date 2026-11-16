@@ -6,9 +6,10 @@ import io
 import os
 import threading
 
-os.environ.setdefault("HF_HOME", os.path.expanduser("~/ep-project/cache/hf"))
-os.environ["HF_HUB_OFFLINE"] = "1"
-os.environ["TRANSFORMERS_OFFLINE"] = "1"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.environ.setdefault("HF_HOME", os.path.join(ROOT, "cache", "hf"))
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 
 import numpy as np
 import torch
@@ -18,13 +19,20 @@ from transformers import (
     AutoProcessor, AutoModelForZeroShotObjectDetection,
 )
 
-DEPTH_ID = "depth-anything/Depth-Anything-V2-Small-hf"
-GDINO_ID = "IDEA-Research/grounding-dino-tiny"
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# 优先用本机 models/ 目录（跨主机离线迁移），没有则回退到 HF model id
+_DEPTH_LOCAL = os.path.join(ROOT, "models", "Depth-Anything-V2-Small")
+_GDINO_LOCAL = os.path.join(ROOT, "models", "grounding-dino-tiny")
+DEPTH_ID = _DEPTH_LOCAL if os.path.isdir(_DEPTH_LOCAL) else "depth-anything/Depth-Anything-V2-Small-hf"
+GDINO_ID = _GDINO_LOCAL if os.path.isdir(_GDINO_LOCAL) else "IDEA-Research/grounding-dino-tiny"
 QWEN_DIR = os.path.join(ROOT, "models", "qwen2.5-3b")
 
-DEVICE = "mps" if torch.backends.mps.is_available() else "cpu"
-GPU_LOCK = threading.Lock()  # MPS 非线程安全：所有推理串行化
+if torch.cuda.is_available():
+    DEVICE = "cuda"
+elif getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
+    DEVICE = "mps"
+else:
+    DEVICE = "cpu"
+GPU_LOCK = threading.Lock()  # 单设备推理串行化（MPS 非线程安全）
 _lock = threading.Lock()
 _cache = {}
 

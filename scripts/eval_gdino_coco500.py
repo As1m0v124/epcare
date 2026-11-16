@@ -28,7 +28,8 @@ from transformers import AutoModelForZeroShotObjectDetection, AutoProcessor
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COCO = os.path.join(HERE, "data", "coco")
-MODEL_ID = "IDEA-Research/grounding-dino-tiny"
+_GDINO_LOCAL = os.path.join(HERE, "models", "grounding-dino-tiny")
+MODEL_ID = _GDINO_LOCAL if os.path.isdir(_GDINO_LOCAL) else "IDEA-Research/grounding-dino-tiny"
 
 COCO80 = [
     "person", "bicycle", "car", "motorcycle", "airplane", "bus", "train", "truck", "boat",
@@ -82,7 +83,9 @@ def main():
     json.dump(gt, open(gt_path, "w"))
     print(f"评测图片: {len(images)} 张, GT 标注: {len(gt['annotations'])} 个")
 
-    device = "mps" if torch.backends.mps.is_available() else "cpu"
+    device = "cuda" if torch.cuda.is_available() else (
+        "mps" if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available() else "cpu"
+    )
     proc = AutoProcessor.from_pretrained(MODEL_ID)
     model = AutoModelForZeroShotObjectDetection.from_pretrained(MODEL_ID).to(device).eval()
     text = " . ".join(COCO80).lower() + " ."

@@ -1,0 +1,18 @@
+# 数据与模型清单（2026-11-16）
+
+## 数据
+COCO val2017 图片: 4952 张
+COCO GT 标注: 36781 个; 图片记录: 4952
+DA-2K 图片: 1034 张
+RefCOCO parquet: 6 个分片（val/testA/testB）
+NYU-D: 627M / 2.76GB（下载中）
+
+## 模型
+95M	models/Depth-Anything-V2-Small
+1.3G	models/grounding-dino-tiny
+5.8G	models/qwen2.5-3b
+7.4G	models/LocateAnything-3B
+
+## 9 张标定图
+9
+（正式 000–008；009/010 补采未混用）

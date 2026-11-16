@@ -66,6 +66,17 @@
 
 证据：`results/servo_stability.json`。说明：机械臂位置控制仍是“发步进+等完成”的开环步进，单步误差 ≤2mm；之前“按多了卡死/丢步”主要来自并发排队（#14/#24），队列化后不再出现。
 
+## 跨主机迁移 / 日志（2026-11-16）
+
+| # | 问题 | 根因 | 处理 | 状态 |
+|---|---|---|---|---|
+| 25 | Windows 上 PyTorch cu128 下载连接重置 | `download.pytorch.org` 网络不稳 | 阿里云 `pytorch-wheels/cu128` 镜像 | ✅ 已解 |
+| 26 | LocateAnything 4.96GB 分片在 CAS/Xet 中断 | 大文件单连接传输不稳，只下到 2.6GB 分片 | 12 路 Range 并发下载 + 逐段/总大小校验 | ✅ 已解 |
+| 27 | 自定义 `generate` 返回字符串导致解码报错 | LocateAnything 直接返回解码文本 | 批量脚本与 `locateanything_smoke.py` 兼容 str/tensor/list | ✅ 已解 |
+| 28 | Replay `/move`、`/arm` 报参数数量错误 | 队列化后路由传 `wait`，ReplayDriver 未接收 | ReplayDriver 补 `wait=True` | ✅ 已解 |
+| 29 | 前端 keyup 偶发 `e.key` undefined | 合成/特殊按键事件无 key | `(e.key || '').toLowerCase()` | ✅ 已解 |
+| 30 | Windows 下 curl 中文 JSON 乱码 | 控制台代码页转码 | `--data-binary @file` 发 UTF-8 文件 | ✅ 已解 |
+
 ## 环境遗留（非阻塞）
 
 - 仿真（CoppeliaSim 4.10 + robomaster_sim）：macOS 无插件二进制，按计划在 Windows 台式机补；

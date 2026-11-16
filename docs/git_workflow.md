@@ -1,0 +1,68 @@
+# Git 工作流（从 2026-11-17 起执行）
+
+> 目标：每次工作可追溯、可回滚、可复现；不再出现「两周没有提交、日志断档」。
+> 适用：本仓库所有后续开发（含实验/论文/部署）。
+
+## 一、分支规则
+
+| 分支 | 用途 | 生命周期 |
+|---|---|---|
+| `main` | 稳定可复现版本；每次检查点提交/打 tag | 长期 |
+| `feat/<主题>` | 新功能（如 `feat/windows-5070-logging`） | 完成并验证后合并，删除 |
+| `fix/<主题>` | 修 bug（如 `fix/replay-move-arg`） | 同上 |
+| `docs/<主题>` | 文档/报告/归档 | 同上 |
+| `exp/<主题>` | 实验性代码（可能不合并） | 保留或删除，结论写进 docs |
+
+约定：
+
+1. **一个分支只做一件事**，分支名用小写 + 连字符；
+2. 从最新 `main` 切出：`git switch main && git pull && git switch -c feat/xxx`；
+3. 合并用 `--no-ff`，保留分支历史：`git switch main && git merge --no-ff feat/xxx`；
+4. 合并前必须：
+   - `python -m py_compile` 或对应测试通过；
+   - `bash tests_smoke.sh` 通过（replay 模式）；
+   - `scripts/analyze_logs.py` 能看到本次操作的日志；
+   - 不包含 `models/`、`data/*`、`.venv-la/`、`logs/`、提交包 zip 等大文件/敏感文件。
+
+## 二、提交规则
+
+- 每个有意义的改动至少 1 个提交；**每天至少 1 次**（项目原规则）；
+- 提交信息格式：`type: 中文简述`，type 用 `feat/fix/docs/chore/exp/results`；
+- 一个提交只做一件事；不要把「代码 + 数据 + 报告」混在一个提交里；
+- 提交前 `git status` 和 `git diff --stat` 自查；
+- 不提交密钥（`db/secret`、`.env`）、二维码、模型权重、原始数据、大视频。
+
+示例：
+
+```
+feat: 支持在 Windows/RTX 5070 上运行（CUDA、本机模型、启停脚本）
+feat: 运行时日志（前端事件/后端请求/控制动作）
+fix: replay 模式 move/arm 兼容 wait 参数
+docs: 2026-11-17 周提交包
+```
+
+## 三、检查点 tag
+
+每个周检查点合并后打 tag：
+
+```bash
+git tag -a checkpoint-2026-11-17 -m "阶段 2 第 1 周：Windows/5070 + LocateAnything 9 图"
+git push origin main --tags
+```
+
+tag 命名统一 `checkpoint-YYYY-MM-DD`；tag 必须指向 `main` 上已验证的提交。
+
+## 四、每周流程（建议）
+
+1. 周一/周二：从 `main` 切 `feat/week-YYYY-MM-DD`；
+2. 开发 + 每天提交；日志写 `docs/worklog.md`；
+3. 周三/周四：跑验证（smoke、analyze_logs、check_env）；
+4. 周五：合并 `main`，打 `checkpoint-YYYY-MM-DD`，推送；
+5. 周二 24:00 前交三样材料（报告/视频/日志总结）。
+
+## 五、当前状态
+
+- 当前分支：`feat/windows-5070-logging`（从 `main` 的 `e70e0ef` 切出）；
+- 已完成提交：Windows/CUDA 支持、LocateAnything 9 图、2026-11-17 提交包；
+- 本分支完成后合并 `main` 并打 `checkpoint-2026-11-17`；
+- 远程推送前确认网络/代理，避免把未验证内容推上去。

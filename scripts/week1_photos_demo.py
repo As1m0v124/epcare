@@ -14,9 +14,10 @@ import glob
 import json
 import os
 
-os.environ.setdefault("HF_HOME", os.path.expanduser("~/ep-project/cache/hf"))
-os.environ["HF_HUB_OFFLINE"] = "1"   # 权重已在 HF 缓存中，离线加载避免网络重试
-os.environ["TRANSFORMERS_OFFLINE"] = "1"
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.environ.setdefault("HF_HOME", os.path.join(HERE, "cache", "hf"))
+os.environ.setdefault("HF_HUB_OFFLINE", "1")   # 权重已在本地/HF 缓存中，离线加载避免网络重试
+os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 
 import cv2
 import numpy as np
@@ -27,12 +28,17 @@ from transformers import (
     AutoProcessor, AutoModelForZeroShotObjectDetection,
 )
 
-HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PHOTOS = sorted(glob.glob(os.path.join(HERE, "results", "selfcheck_photos", "photo_*.jpg")))
 OUT = os.path.join(HERE, "results", "photos_demo")
 DEPTH_DIR = os.path.join(OUT, "depth")
 DET_DIR = os.path.join(OUT, "detected")
-GDINO_ID = "IDEA-Research/grounding-dino-tiny"
+_DEPTH_LOCAL = os.path.join(HERE, "models", "Depth-Anything-V2-Small")
+_GDINO_LOCAL = os.path.join(HERE, "models", "grounding-dino-tiny")
+DEPTH_ID = _DEPTH_LOCAL if os.path.isdir(_DEPTH_LOCAL) else "depth-anything/Depth-Anything-V2-Small-hf"
+GDINO_ID = _GDINO_LOCAL if os.path.isdir(_GDINO_LOCAL) else "IDEA-Research/grounding-dino-tiny"
+DEVICE = "cuda" if torch.cuda.is_available() else (
+    "mps" if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available() else "cpu"
+)
 
 QUERIES = [  # 中文 -> 英文提示（文档要求：先翻成英文再送进模型）
     ("拖鞋", "slippers"),
@@ -61,11 +67,11 @@ def main():
     os.makedirs(DET_DIR, exist_ok=True)
     print(f"照片: {len(PHOTOS)} 张", flush=True)
 
-    dproc = AutoImageProcessor.from_pretrained("depth-anything/Depth-Anything-V2-Small-hf")
-    dmodel = AutoModelForDepthEstimation.from_pretrained("depth-anything/Depth-Anything-V2-Small-hf").to("mps").eval()
+    dproc = AutoImageProcessor.from_pretrained(DEPTH_ID)
+    dmodel = AutoModelForDepthEstimation.from_pretrained(DEPTH_ID).to(DEVICE).eval()
 
     gproc = AutoProcessor.from_pretrained(GDINO_ID)
-    gmodel = AutoModelForZeroShotObjectDetection.from_pretrained(GDINO_ID).to("mps").eval()
+    gmodel = AutoModelForZeroShotObjectDetection.from_pretrained(GDINO_ID).to(DEVICE).eval()
 
     rows, n_det = [], 0
     for k, path in enumerate(PHOTOS):
@@ -74,7 +80,7 @@ def main():
         w, h = img.size
 
         # --- 深度图 ---
-        dinp = dproc(images=img, return_tensors="pt").to("mps")
+        dinp = dproc(images=img, return_tensors="pt").to(DEVICE)
         with torch.no_grad():
             dout = dmodel(**dinp)
         depth = torch.nn.functional.interpolate(
@@ -88,7 +94,7 @@ def main():
         # --- 5 句中文描述的开放词汇检测 ---
         canvas = cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
         for cn, en in QUERIES:
-            inp = gproc(images=img, text=en + " .", return_tensors="pt").to("mps")
+            inp = gproc(images=img, text=en + " .", return_tensors="pt").to(DEVICE)
             with torch.no_grad():
                 out = gmodel(**inp)
             res = gproc.post_process_grounded_object_detection(

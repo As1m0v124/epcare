@@ -37,7 +37,9 @@ class LocalLLM:
         self.tok = AutoTokenizer.from_pretrained(path)
         self.model = AutoModelForCausalLM.from_pretrained(
             path, torch_dtype=torch.float16, low_cpu_mem_usage=True
-        ).to("mps" if torch.backends.mps.is_available() else "cpu").eval()
+        ).to("cuda" if torch.cuda.is_available() else (
+            "mps" if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available() else "cpu"
+        )).eval()
         self.device = self.model.device
 
     def gen(self, prompt, max_new_tokens=160):

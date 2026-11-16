@@ -90,8 +90,18 @@ def main():
 
     with torch.inference_mode():
         out = model.generate(**gen_inputs, tokenizer=tok, use_cache=True,
-                             max_new_tokens=args.max_new_tokens)
-    text = tok.batch_decode(out, skip_special_tokens=True)[0]
+                             max_new_tokens=args.max_new_tokens,
+                             generation_mode="hybrid",
+                             repetition_penalty=1.1, do_sample=False)
+    # LocateAnything 的 generate 直接返回已解码字符串；兼容普通 tensor 返回
+    if isinstance(out, str):
+        text = out
+    elif torch.is_tensor(out):
+        text = tok.batch_decode(out, skip_special_tokens=True)[0]
+    elif isinstance(out, (list, tuple)) and out and isinstance(out[0], str):
+        text = out[0]
+    else:
+        text = str(out)
     print("raw output:", text[:800])
 
     boxes = parse_boxes(text, w, h)

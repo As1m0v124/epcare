@@ -231,14 +231,51 @@ th{color:var(--muted);font-weight:600}
 <script>
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-let ME=null, DEPTH_ON=false, FRAME_TIMER=null, STATE_TIMER=null;
+let ME=null, DEPTH_ON=false, FRAME_TIMER=null, STATE_TIMER=null, CURRENT_VIEW='dashboard';
+
+// ---------- 前端运行日志：批量上报到 /api/client-log ----------
+const CLIENT_LOG='/api/client-log';
+const CLIENT_ID=(window.crypto && crypto.randomUUID)?crypto.randomUUID():('c'+Date.now()+Math.random().toString(16).slice(2));
+let LOG_QUEUE=[];
+function logEvent(kind,data={}){
+  try{
+    LOG_QUEUE.push({ts:new Date().toISOString(),client:CLIENT_ID,kind,view:CURRENT_VIEW,data});
+    if(LOG_QUEUE.length>=20) flushLogs();
+  }catch(e){}
+}
+function flushLogs(beacon=false){
+  if(!LOG_QUEUE.length) return;
+  const events=LOG_QUEUE.splice(0,50);
+  const body=JSON.stringify({events});
+  try{
+    if(beacon && navigator.sendBeacon){
+      navigator.sendBeacon(CLIENT_LOG,new Blob([body],{type:'application/json'}));
+      return;
+    }
+    fetch(CLIENT_LOG,{method:'POST',headers:{'Content-Type':'application/json'},body,keepalive:true}).catch(()=>{});
+  }catch(e){}
+}
+setInterval(()=>flushLogs(),2000);
+window.addEventListener('beforeunload',()=>flushLogs(true));
+window.addEventListener('error',e=>logEvent('js_error',{message:String(e.message||'').slice(0,300),source:String(e.filename||'').slice(0,200),line:e.lineno,col:e.colno}));
+window.addEventListener('unhandledrejection',e=>logEvent('promise_rejection',{reason:String(e.reason||'').slice(0,300)}));
 
 function toast(t){const el=$('#toast');el.textContent=t;el.style.display='block';clearTimeout(el._t);el._t=setTimeout(()=>el.style.display='none',2500)}
 async function api(path,opt={}){
-  const r = await fetch(path,{credentials:'include',headers:{'Content-Type':'application/json'},...opt});
-  if(r.status===401){showLogin();throw new Error('未登录')}
-  if(!r.ok){const t=await r.text();throw new Error(t.slice(0,300))}
-  return r.headers.get('content-type','').includes('json')?r.json():r.blob();
+  const t0=performance.now(), method=(opt.method||'GET').toUpperCase();
+  let status=0, rid='';
+  try{
+    const r = await fetch(path,{credentials:'include',headers:{'Content-Type':'application/json'},...opt});
+    status=r.status; rid=r.headers.get('X-Request-ID')||'';
+    if(r.status===401){showLogin();throw new Error('未登录')}
+    if(!r.ok){const t=await r.text();throw new Error(t.slice(0,300))}
+    return r.headers.get('content-type','').includes('json')?r.json():r.blob();
+  }catch(e){
+    if(status===0) logEvent('api_network_error',{method,path,error:String(e.message||e).slice(0,300)});
+    throw e;
+  }finally{
+    logEvent('api',{method,path,status,ms:Math.round(performance.now()-t0),rid});
+  }
 }
 function showLogin(){$('#app').style.display='none';$('#login').style.display='flex';clearInterval(FRAME_TIMER);clearInterval(STATE_TIMER)}
 async function login(){
@@ -246,11 +283,13 @@ async function login(){
     await api('/api/login',{method:'POST',body:JSON.stringify({username:$('#lu').value,password:$('#lp').value})});
     $('#login').style.display='none';$('#app').style.display='block';
     ME = await api('/api/me'); $('#who').textContent = ME.username+' · '+ME.role;
+    logEvent('login',{ok:true,role:ME.role});
     nav('dashboard'); startTimers();
-  }catch(e){toast('登录失败：'+e.message)}
+  }catch(e){logEvent('login',{ok:false,error:String(e.message||e).slice(0,200)});toast('登录失败：'+e.message)}
 }
-async function logout(){try{await api('/api/logout',{method:'POST'})}catch(e){}showLogin()}
+async function logout(){try{await api('/api/logout',{method:'POST'})}catch(e){}logEvent('logout');showLogin()}
 function nav(v){
+  CURRENT_VIEW=v; logEvent('nav',{view:v});
   if(v!=='cockpit') clearInterval(FRAME_TIMER);
   $$('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
   $$('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
@@ -346,10 +385,10 @@ async function sendDrive(){
 function stopAll(){ pressed.clear(); lastDrive=''; if(driveHb){clearInterval(driveHb);driveHb=null;} api('/api/control/stop_drive',{method:'POST'}).catch(()=>{}); }
 document.addEventListener('keydown',e=>{
   if(!$('#v-cockpit').classList.contains('on'))return;
-  const k=e.key.toLowerCase();
+  const k=(e.key||'').toLowerCase();
   if(['w','a','s','d','q','e'].includes(k)){ e.preventDefault(); if(!pressed.has(k)){pressed.add(k);sendDrive();} }
 });
-document.addEventListener('keyup',e=>{ const k=e.key.toLowerCase(); if(pressed.delete(k)) sendDrive(); });
+document.addEventListener('keyup',e=>{ const k=(e.key||'').toLowerCase(); if(pressed.delete(k)) sendDrive(); });
 window.addEventListener('blur',stopAll);
 document.addEventListener('visibilitychange',()=>{ if(document.hidden) stopAll(); });
 function bindDpad(){

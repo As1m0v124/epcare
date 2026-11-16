@@ -1,0 +1,22 @@
+# EPCare 机器人控制环境（Python 3.8，robomaster SDK）
+# 安装：
+#   uv venv --python 3.8 ep38
+#   uv pip install --python ep38\Scripts\python.exe -r requirements-ep38.txt
+# Windows 使用官方 robomaster wheel；macOS 需另见 scripts/install_robomaster_mac.sh。
+# 说明：本文件由 uv pip freeze 生成，包含全部传递依赖。
+
+av==12.3.0
+certifi==2026.10.23
+charset-normalizer==3.5.2
+idna==3.15
+imageio==2.35.1
+myqr==2.3.1
+netaddr==1.3.0
+netifaces==0.11.0
+numpy==1.24.4
+opencv-python==5.0.0.93
+opencv-python-headless==5.0.0.93
+pillow==10.4.0
+requests==2.32.4
+robomaster==0.1.1.68
+urllib3==2.2.3

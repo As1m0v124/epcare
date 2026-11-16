@@ -23,8 +23,12 @@ from transformers import AutoImageProcessor, AutoModelForDepthEstimation
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(HERE, "data", "DA-2K", "DA-2K")
-MODEL_ID = "depth-anything/Depth-Anything-V2-Small-hf"
+_DEPTH_LOCAL = os.path.join(HERE, "models", "Depth-Anything-V2-Small")
+MODEL_ID = _DEPTH_LOCAL if os.path.isdir(_DEPTH_LOCAL) else "depth-anything/Depth-Anything-V2-Small-hf"
 INPUT = 518
+DEVICE = "cuda" if torch.cuda.is_available() else (
+    "mps" if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available() else "cpu"
+)
 
 
 def main():
@@ -35,14 +39,14 @@ def main():
     ann = json.load(open(os.path.join(DATA, "annotations.json")))
     keys = sorted(ann)[: args.limit or None]
     proc = AutoImageProcessor.from_pretrained(MODEL_ID)
-    model = AutoModelForDepthEstimation.from_pretrained(MODEL_ID).to("mps").eval()
+    model = AutoModelForDepthEstimation.from_pretrained(MODEL_ID).to(DEVICE).eval()
 
     per_scene, all_correct, all_total = {}, 0, 0
     t0 = time.time()
     for k, path in enumerate(keys):
         img = Image.open(os.path.join(DATA, path)).convert("RGB")
         w, h = img.size
-        inp = proc(images=img.resize((INPUT, INPUT), Image.BILINEAR), return_tensors="pt").to("mps")
+        inp = proc(images=img.resize((INPUT, INPUT), Image.BILINEAR), return_tensors="pt").to(DEVICE)
         with torch.no_grad():
             out = model(**inp)
         d = torch.nn.functional.interpolate(
@@ -67,7 +71,7 @@ def main():
         "paper_accuracy": 95.3,
         "n_images": len(keys), "n_pairs": all_total,
         "per_scene": {s: round(100 * c / t, 2) for s, (c, t) in sorted(per_scene.items())},
-        "device": "mps", "elapsed_sec": round(time.time() - t0, 1),
+        "device": DEVICE, "elapsed_sec": round(time.time() - t0, 1),
     }
     os.makedirs(os.path.join(HERE, "results"), exist_ok=True)
     json.dump(summary, open(os.path.join(HERE, "results", "da2k.json"), "w"),
