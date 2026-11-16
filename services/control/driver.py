@@ -95,9 +95,9 @@ class ReplayDriver(BaseDriver):
         ok, buf = cv2.imencode(".jpg", self._frames[self._idx])
         return buf.tobytes() if ok else None
 
-    def move(self, x, y, z):
+    def move(self, x, y, z, wait=True):
         self.last_cmd = {"move": [x, y, z], "ts": time.time()}
-        audit("move", mode="replay", x=x, y=y, z=z)
+        audit("move", mode="replay", x=x, y=y, z=z, wait=wait)
         return True
 
     def drive_hold(self, x, y, z):
@@ -117,9 +117,9 @@ class ReplayDriver(BaseDriver):
         audit("grab", mode="replay", action=action)
         return True
 
-    def arm_move(self, x_mm, y_mm):
+    def arm_move(self, x_mm, y_mm, wait=True):
         self.last_cmd = {"arm": [x_mm, y_mm], "ts": time.time()}
-        audit("arm", mode="replay", x=x_mm, y=y_mm)
+        audit("arm", mode="replay", x=x_mm, y=y_mm, wait=wait)
         return True
 
 

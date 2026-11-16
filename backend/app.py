@@ -11,12 +11,14 @@ import os
 import time
 import urllib.error
 import urllib.request
+import uuid
 
 import cv2
 import numpy as np
 from fastapi import Body, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 
+from logutil import JsonlLogger
 from . import db, ml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -40,6 +42,37 @@ ZH2EN = {
 }
 
 app = FastAPI(title="EPCare Backend")
+
+# 运行日志：每个请求一行 JSON；前端事件由 /api/client-log 汇总到独立文件
+REQUEST_LOG = JsonlLogger(os.path.join(ROOT, "logs", "backend_requests.jsonl"))
+CLIENT_LOG = JsonlLogger(os.path.join(ROOT, "logs", "frontend_events.jsonl"))
+
+
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    t0 = time.perf_counter()
+    rid = uuid.uuid4().hex[:12]
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        response.headers["X-Request-ID"] = rid
+        return response
+    finally:
+        user = read_session(request) or {}
+        REQUEST_LOG.write({
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "request_id": rid,
+            "method": request.method,
+            "path": request.url.path,
+            "query": request.url.query[:500],
+            "status": status,
+            "duration_ms": round((time.perf_counter() - t0) * 1000, 2),
+            "user": user.get("username"),
+            "role": user.get("role"),
+            "client": request.client.host if request.client else None,
+            "ua": (request.headers.get("user-agent") or "")[:200],
+        })
 
 
 def sign(payload: bytes) -> str:
@@ -100,6 +133,28 @@ def ctrl_json(path, method="GET", body=None):
 @app.on_event("startup")
 def startup():
     db.init()
+
+
+@app.post("/api/client-log")
+def client_log(request: Request, payload: dict = Body(...)):
+    """接收前端批量事件（导航/API/JS 错误），写 logs/frontend_events.jsonl。"""
+    events = payload.get("events") or []
+    if not isinstance(events, list):
+        raise HTTPException(400, "events 必须是数组")
+    user = read_session(request) or {}
+    now = time.strftime("%Y-%m-%dT%H:%M:%S")
+    n = 0
+    for event in events[:100]:
+        raw = json.dumps(event, ensure_ascii=False, default=str)
+        CLIENT_LOG.write({
+            "ts": now,
+            "user": user.get("username"),
+            "role": user.get("role"),
+            "client": request.client.host if request.client else None,
+            "event": event if len(raw) <= 2000 else {"truncated": raw[:2000]},
+        })
+        n += 1
+    return {"ok": True, "n": n}
 
 
 # ---------------- 认证 ----------------
