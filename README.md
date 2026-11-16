@@ -104,6 +104,21 @@ archive/2026-10-25_week1/       第 1 周交付物本地归档（照片、深度
 submission/2026-10-27/          首次对齐提交材料（进度报告、提纲、清单）
 ```
 
+## 远程找东西（Mac 控制 + 5070 推理）
+
+Mac 只上传图片和 query，模型在 5070 上跑，结果回传：
+
+```powershell
+# Windows（5070）启动推理服务
+powershell -ExecutionPolicy Bypass -File scripts\start_infer_windows.ps1
+# Mac 浏览器打开 http://<Windows-IP>:8010/ ，或：
+python3 scripts/mac_find_client.py --server http://<Windows-IP>:8010 \
+  --image ~/Desktop/test.jpg --query "老花镜" --api-key epcare-demo-key
+```
+
+接口：`GET /health`、`POST /find`（multipart: `image`/`query`/`with_depth`，Header `X-API-Key`）。
+说明与安全边界见 [docs/remote_infer.md](docs/remote_infer.md)。
+
 ## 工程规范（2026-11-17 起）
 
 - **Git 分支/提交/tag**：[docs/git_workflow.md](docs/git_workflow.md)（`main` 稳定，`feat/fix/docs/exp` 分支开发，检查点打 `checkpoint-YYYY-MM-DD`）；

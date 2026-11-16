@@ -45,3 +45,7 @@ results/calibration_demo/
 
 # 提交包压缩文件可由 submission/ 目录重新生成，不入库
 submission/*_提交包.zip
+
+# 远程推理运行产物（标注图/深度图/JSON）
+results/remote_find/
+results/remote_find_client/

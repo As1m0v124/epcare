@@ -453,6 +453,14 @@ NYU `.mat` 的图像与深度是转置存储（旋转+镜像），还原后 AbsR
 - 前端 `e.key` 在部分 keyup 事件为 undefined → `(e.key||'')`；
 - Windows curl 中文参数乱码 → `--data-binary @file`。
 
+### ✅ 远程找东西 API（Mac 控制 + 5070 推理）
+
+- `services/infer/server.py`：`GET /health`、`POST /find`（multipart `image/query/with_depth`，`X-API-Key`）、浏览器上传页 `/`；
+- Windows 启停：`scripts/start_infer_windows.ps1` / `stop_infer_windows.ps1`，监听 `0.0.0.0:8010`；
+- Mac 客户端：`scripts/mac_find_client.py`，保存标注图 + JSON（可选深度图）；
+- 实测：本机 LAN 访问 `http://10.81.215.183:8010`；「水瓶」1 框 0.92 / 约 2.3s（首次含加载），「收纳包」5 框；错误 key 401；深度图正常返回；
+- 日志：`logs/infer_requests.jsonl`；说明：`docs/remote_infer.md`。
+
 ### 📌 明日计划
 
 1. NYU-D 下载完成后 CUDA 重跑 F1，与 Mac 的 0.0624/0.9542 对齐；

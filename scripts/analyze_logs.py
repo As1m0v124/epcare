@@ -96,6 +96,18 @@ def summarize_audit(rows):
     return {"n": len(rows), "events": dict(Counter(r.get("event", "") for r in rows).most_common(10))}
 
 
+def summarize_infer(rows):
+    if not rows:
+        return {"n": 0}
+    queries = Counter(r.get("query", "") for r in rows)
+    durations = [float(r.get("latency_ms", 0)) for r in rows if r.get("latency_ms") is not None]
+    return {"n": len(rows), "queries": dict(queries.most_common(10)),
+            "p50_ms": pct(durations, 0.50), "p95_ms": pct(durations, 0.95),
+            "avg_boxes": round(sum(int(r.get("n_boxes", 0)) for r in rows) / len(rows), 2),
+            "with_depth": sum(1 for r in rows if r.get("with_depth")),
+            "clients": dict(Counter(r.get("client") or "unknown" for r in rows).most_common(10))}
+
+
 def print_md(result):
     b, f, a, au = result["backend"], result["frontend"], result["control_actions"], result["control_audit"]
     print("# EPCare 运行日志汇总\n")
@@ -126,6 +138,14 @@ def print_md(result):
         print("- 暂无 control_actions.jsonl")
     print("\n## 控制审计\n")
     print(f"- 审计 {au.get('n', 0)} 条；事件：{au.get('events', {})}")
+    inf = result.get("infer", {})
+    print("\n## 远程推理\n")
+    if inf.get("n"):
+        print(f"- 请求 {inf['n']} 条；p50 {inf['p50_ms']} ms / p95 {inf['p95_ms']} ms；平均框数 {inf['avg_boxes']}")
+        print(f"- query 分布：{inf['queries']}")
+        print(f"- with_depth：{inf['with_depth']}；客户端：{inf['clients']}")
+    else:
+        print("- 暂无 infer_requests.jsonl")
 
 
 def main():
@@ -142,6 +162,7 @@ def main():
         "frontend": summarize_frontend(read_jsonl(os.path.join(d, "frontend_events.jsonl"), args.tail)),
         "control_actions": summarize_actions(read_jsonl(os.path.join(d, "control_actions.jsonl"), args.tail)),
         "control_audit": summarize_audit(read_jsonl(os.path.join(d, "control_audit.jsonl"), args.tail)),
+        "infer": summarize_infer(read_jsonl(os.path.join(d, "infer_requests.jsonl"), args.tail)),
     }
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))

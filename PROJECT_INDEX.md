@@ -17,6 +17,7 @@
 | Git 工作流 | [docs/git_workflow.md](docs/git_workflow.md) |
 | 可复现说明 | [docs/reproducibility.md](docs/reproducibility.md)、`requirements-{ai312,ep38,la}.txt`、`scripts/bootstrap_windows.ps1` |
 | 运行日志说明 | [docs/logging.md](docs/logging.md)、`scripts/analyze_logs.py` |
+| 远程找东西（Mac 控制 + 5070 推理） | [docs/remote_infer.md](docs/remote_infer.md)、`scripts/start_infer_windows.ps1`、`scripts/mac_find_client.py` |
 | 测距采集协议 / 评测 | [docs/ranging_capture_protocol.md](docs/ranging_capture_protocol.md)、[scripts/eval_ep_ranging.py](scripts/eval_ep_ranging.py) |
 | 旧版/修复版连接脚本 | [docs/robot_start_scripts.md](docs/robot_start_scripts.md) |
 

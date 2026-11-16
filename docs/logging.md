@@ -12,6 +12,7 @@
 | `logs/control_requests.jsonl` | 控制服务 `services/control/server.py` 中间件 | 控制服务每个 HTTP 请求：方法、路径、状态码、耗时、IP |
 | `logs/control_actions.jsonl` | 控制服务 `submit_action()` | 每个机器人动作：动作名、参数、队列长度、结果、耗时、模式（replay/real） |
 | `logs/control_audit.jsonl` | 控制服务 `driver.audit()`（原有） | 安全审计：connect/move/arm/grab/stop/estop/queue_full 等 |
+| `logs/infer_requests.jsonl` | 远程推理 `services/infer/server.py` | query、prompt、图片大小/hash、框数、延迟、设备（不记录图片内容） |
 | `logs/control.log` / `logs/backend.log` | 启动脚本重定向 | uvicorn 标准输出/错误（启动、堆栈） |
 
 ## 二、字段示例
@@ -53,6 +54,15 @@
 ```
 
 `outcome`：`ok` / `queue_full` / `timeout` / `http_429` / `http_504` / `error:TypeError` 等。
+
+### 远程推理
+
+```json
+{"ts":"2026-11-16T17:16:46","client":"10.81.215.183","query":"水瓶",
+ "prompt":"water bottle .","image_bytes":46898,"image_sha256":"f89c5305470d",
+ "n_boxes":1,"latency_ms":2293.0,"with_depth":false,
+ "model":"grounding-dino-tiny","device":"cuda"}
+```
 
 ## 三、日志轮转
 
