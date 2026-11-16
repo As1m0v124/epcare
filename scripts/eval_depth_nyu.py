@@ -33,7 +33,8 @@ from transformers import AutoImageProcessor, AutoModelForDepthEstimation
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(HERE, "data", "NYUv2")
-MODEL_ID = "depth-anything/Depth-Anything-V2-Small-hf"
+_DEPTH_LOCAL = os.path.join(HERE, "models", "Depth-Anything-V2-Small")
+MODEL_ID = _DEPTH_LOCAL if os.path.isdir(_DEPTH_LOCAL) else "depth-anything/Depth-Anything-V2-Small-hf"
 H, W = 480, 640  # 原始方向（mat 中以转置形式存储，读取时还原）
 INPUT = 518
 # Eigen 测试集标准裁剪（原始 480x640 方向）
@@ -75,7 +76,8 @@ def align_scale_shift(pred_disparity, gt, sign):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=0)
-    ap.add_argument("--device", default="mps" if torch.backends.mps.is_available() else "cpu")
+    ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else (
+        "mps" if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available() else "cpu"))
     args = ap.parse_args()
 
     idx, _ = load_nyu_test_indices()
