@@ -1,0 +1,24 @@
+{
+  "ok": true,
+  "query": "盒子",
+  "prompt": "box .",
+  "count": 1,
+  "items": [
+    {
+      "label": "box",
+      "score": 0.644,
+      "box": [
+        112.4,
+        95.6,
+        176.5,
+        148.0
+      ],
+      "dist_m": 0.72,
+      "rel_depth": 3.257
+    }
+  ],
+  "latency_ms": 282.7,
+  "model": "grounding-dino-tiny",
+  "device": "cuda",
+  "annotated_path": "results\\remote_find\\1794823524_396ebb8436b8.jpg"
+}

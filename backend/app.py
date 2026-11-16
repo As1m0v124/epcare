@@ -41,6 +41,23 @@ ZH2EN = {
     "书": "book", "包": "bag", "手机": "cell phone", "箱子": "box", "桶": "bin",
     "垃圾箱": "trash can", "瓶子": "bottle", "鞋子": "shoe", "书包": "backpack",
     "药": "medicine", "水果": "fruit", "牛奶": "milk", "零食": "snack",
+    "收纳盒": "storage box",
+    "收纳箱": "storage box",
+    "纸盒": "carton",
+    "纸杯": "paper cup",
+    "喷壶": "spray bottle",
+    "洗洁精": "detergent bottle",
+    "饮料瓶": "bottle",
+    "塑料瓶": "plastic bottle",
+    "拖鞋": "slippers",
+    "地垫": "floor mat",
+    "垃圾桶": "trash can",
+    "插座": "power strip",
+    "电线": "cable",
+    "充电线": "cable",
+    "脸盆": "basin",
+    "拖把": "mop",
+    "扫把": "broom",
 }
 
 app = FastAPI(title="EPCare Backend")
@@ -319,6 +336,9 @@ async def remote_find(request: Request, image: UploadFile = File(...), query: st
         raise HTTPException(400, "图片为空")
     if len(raw) > 20 * 1024 * 1024:
         raise HTTPException(413, "图片过大（上限 20MB）")
+    # 中文 → 英文提示在本机完成：5070 端不必重启就能支持新词
+    words = [w for w in query.replace("，", " ").replace("、", " ").split() if w]
+    en_query = " ".join(ZH2EN.get(w, w) for w in words) or query
     try:
         import requests as _rq
     except ImportError:
@@ -328,7 +348,7 @@ async def remote_find(request: Request, image: UploadFile = File(...), query: st
             INFER.rstrip("/") + "/find",
             headers={"X-API-Key": INFER_KEY},
             files={"image": (image.filename or "upload.jpg", raw, image.content_type or "image/jpeg")},
-            data={"query": query, "with_depth": "true" if with_depth else "false"},
+            data={"query": en_query, "with_depth": "true" if with_depth else "false"},
             timeout=180,
         )
     except Exception as e:

@@ -46,6 +46,23 @@ ZH2EN = {
     "桶": "bin", "垃圾箱": "trash can", "瓶子": "bottle", "鞋子": "shoe",
     "书包": "backpack", "药": "medicine", "水果": "fruit", "牛奶": "milk", "零食": "snack",
     "收纳包": "storage bag", "收纳袋": "storage bag",
+    "收纳盒": "storage box",
+    "收纳箱": "storage box",
+    "纸盒": "carton",
+    "纸杯": "paper cup",
+    "喷壶": "spray bottle",
+    "洗洁精": "detergent bottle",
+    "饮料瓶": "bottle",
+    "塑料瓶": "plastic bottle",
+    "拖鞋": "slippers",
+    "地垫": "floor mat",
+    "垃圾桶": "trash can",
+    "插座": "power strip",
+    "电线": "cable",
+    "充电线": "cable",
+    "脸盆": "basin",
+    "拖把": "mop",
+    "扫把": "broom",
 }
 
 
