@@ -189,6 +189,8 @@ class MoveReq(BaseModel):
     y: float = 0.0
     z: float = 0.0
     wait: bool = True
+    speed: float = 0.5      # m/s，平移速度（巡检分段限速写这里）
+    z_speed: float = 90.0   # deg/s，转向速度
 
 
 class DriveReq(BaseModel):
@@ -287,7 +289,8 @@ def move(req: MoveReq):
     if abs(req.z) > 180:
         raise HTTPException(400, "单次旋转超限（>180°）")
     try:
-        submit_action(d.move, req.x, req.y, req.z, True if not LEGACY else req.wait)
+        submit_action(d.move, req.x, req.y, req.z, True if not LEGACY else req.wait,
+                      req.speed, req.z_speed)
     except HTTPException:
         raise
     except Exception as e:

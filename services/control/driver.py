@@ -95,9 +95,9 @@ class ReplayDriver(BaseDriver):
         ok, buf = cv2.imencode(".jpg", self._frames[self._idx])
         return buf.tobytes() if ok else None
 
-    def move(self, x, y, z, wait=True):
-        self.last_cmd = {"move": [x, y, z], "ts": time.time()}
-        audit("move", mode="replay", x=x, y=y, z=z, wait=wait)
+    def move(self, x, y, z, wait=True, speed=0.5, z_speed=90):
+        self.last_cmd = {"move": [x, y, z, speed, z_speed], "ts": time.time()}
+        audit("move", mode="replay", x=x, y=y, z=z, wait=wait, speed=speed, z_speed=z_speed)
         return True
 
     def drive_hold(self, x, y, z):
@@ -262,11 +262,13 @@ class RealEPDriver(BaseDriver):
         return buf.tobytes() if ok else None
 
     # ---------- 动作 ----------
-    def move(self, x, y, z, wait=True):
-        audit("move", mode="real", x=x, y=y, z=z, wait=wait)
+    def move(self, x, y, z, wait=True, speed=0.5, z_speed=90):
+        speed = max(0.1, min(1.5, float(speed)))
+        z_speed = max(10.0, min(180.0, float(z_speed)))
+        audit("move", mode="real", x=x, y=y, z=z, wait=wait, speed=speed, z_speed=z_speed)
         try:
             with self._lock:
-                action = self.ep.chassis.move(x=x, y=y, z=z, xy_speed=0.5)
+                action = self.ep.chassis.move(x=x, y=y, z=z, xy_speed=speed, z_speed=z_speed)
                 if wait:
                     action.wait_for_completed(timeout=12)
             return True

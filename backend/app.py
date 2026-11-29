@@ -538,6 +538,11 @@ def patrol_loop(request: Request, payload: dict = Body(...)):
     side = float(payload.get("side_m", 0.3))
     if not (0.1 <= side <= 0.6):
         raise HTTPException(400, "side_m 需在 0.1–0.6 米之间")
+    # 分段限速：把第 4 周标定值写进这里（或环境变量），默认保守值
+    fwd = float(payload.get("forward_speed", os.environ.get("PATROL_FWD_SPEED", "0.35")))
+    turn = float(payload.get("turn_speed", os.environ.get("PATROL_TURN_SPEED", "60")))
+    fwd = max(0.1, min(1.0, fwd))
+    turn = max(10.0, min(120.0, turn))
     shot_dir = os.path.join(ROOT, "results", "patrol")
     os.makedirs(shot_dir, exist_ok=True)
     steps, shots = [], []
@@ -545,7 +550,8 @@ def patrol_loop(request: Request, payload: dict = Body(...)):
         cur = c.execute(
             "INSERT INTO tasks(kind, payload, status, result, created_by, created) "
             "VALUES(?,?,?,?,?,?)",
-            ("patrol", json.dumps({"side_m": side, "square": True}, ensure_ascii=False),
+            ("patrol", json.dumps({"side_m": side, "square": True,
+                                   "forward_speed": fwd, "turn_speed": turn}, ensure_ascii=False),
              "running", "{}", u["username"], db.now()))
         task_id = cur.lastrowid
     try:
@@ -553,9 +559,9 @@ def patrol_loop(request: Request, payload: dict = Body(...)):
             if ctrl_json("/state").get("estop"):
                 steps.append({"corner": corner + 1, "result": "aborted: estop"})
                 break
-            ctrl_json("/move", "POST", {"x": side, "y": 0, "z": 0})
+            ctrl_json("/move", "POST", {"x": side, "y": 0, "z": 0, "speed": fwd})
             steps.append({"corner": corner + 1, "action": f"forward {side}m", "result": "ok"})
-            ctrl_json("/move", "POST", {"x": 0, "y": 0, "z": 90})
+            ctrl_json("/move", "POST", {"x": 0, "y": 0, "z": 90, "speed": fwd, "z_speed": turn})
             steps.append({"corner": corner + 1, "action": "turn 90°", "result": "ok"})
             try:
                 jpg = ctrl("/frame.jpg")[0]
