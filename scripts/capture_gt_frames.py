@@ -67,8 +67,11 @@ def main():
             "battery_start": st.get("battery"), "sessions": []}
     saved = 0
     for L in range(1, args.layouts + 1):
-        if ask(f"第 {L}/{args.layouts} 组：摆好物体（水瓶/纸箱/收纳包/拖鞋/电线）后点「开始本组」。\n"
-               f"本组会拍 {args.per_layout} 张，每张原地右转 {args.turn:g}°。") is None:
+        if ask(f"第 {L}/{args.layouts} 组：摆好物体后点「开始本组」\n"
+               f"（水瓶/纸箱/收纳包/拖鞋/电线）\n"
+               f"要求：离画面边缘≥20cm；物体之间留 10cm 不遮挡；"
+               f"距机器人 0.5–2.5m；别压在夹爪正前方。\n"
+               f"本组拍 {args.per_layout} 张，每张原地右转 {args.turn:g}°。") is None:
             print("已退出")
             break
         for k in range(1, args.per_layout + 1):
@@ -81,7 +84,7 @@ def main():
             print(f"  保存 {fn} ({len(jpg)} 字节)", flush=True)
             if k < args.per_layout:
                 requests.post(CTRL + "/move",
-                              json={"x": 0, "y": 0, "z": args.turn, "z_speed": 45},
+                              json={"x": 0, "y": 0, "z": -args.turn, "z_speed": 45},
                               timeout=20)
                 time.sleep(args.settle)
         meta["sessions"].append({"layout": L, "shots": args.per_layout,

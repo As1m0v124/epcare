@@ -417,7 +417,7 @@ function driveBody(){
   return {
     x:(pressed.has('w')?0.3:0)-(pressed.has('s')?0.3:0),
     y:(pressed.has('d')?0.3:0)-(pressed.has('a')?0.3:0),
-    z:(pressed.has('e')?30:0)-(pressed.has('q')?30:0),
+    z:(pressed.has('q')?30:0)-(pressed.has('e')?30:0),
   };
 }
 async function sendDrive(){

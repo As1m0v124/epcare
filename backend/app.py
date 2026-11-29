@@ -561,7 +561,7 @@ def patrol_loop(request: Request, payload: dict = Body(...)):
                 break
             ctrl_json("/move", "POST", {"x": side, "y": 0, "z": 0, "speed": fwd})
             steps.append({"corner": corner + 1, "action": f"forward {side}m", "result": "ok"})
-            ctrl_json("/move", "POST", {"x": 0, "y": 0, "z": 90, "speed": fwd, "z_speed": turn})
+            ctrl_json("/move", "POST", {"x": 0, "y": 0, "z": -90, "speed": fwd, "z_speed": turn})
             steps.append({"corner": corner + 1, "action": "turn 90°", "result": "ok"})
             try:
                 jpg = ctrl("/frame.jpg")[0]
@@ -674,8 +674,8 @@ def _step_to_move(step, plan_fwd, plan_turn):
             return {"x": 0, "y": d, "z": 0, "speed": sp}
         return {"x": 0, "y": -d, "z": 0, "speed": sp}
     if act in ("turn_left", "turn_right"):
-        # 与前端遥控一致：z>0 为右转（顺时针），z<0 为左转（逆时针，已按实测校准）
-        ang = -step["value"] if act == "turn_left" else step["value"]
+        # 实测：z>0 = 左转（逆时针），z<0 = 右转（顺时针）
+        ang = step["value"] if act == "turn_left" else -step["value"]
         return {"x": 0, "y": 0, "z": ang, "speed": plan_fwd,
                 "z_speed": step.get("turn_speed", plan_turn)}
     return None
