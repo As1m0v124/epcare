@@ -30,6 +30,8 @@ except Exception:
     print("")
 PY
 )
+    # SDK 扫描会顺带打印 "find robot sn:..., ip:x.x.x.x"，只取最后一个 IP
+    IP=$(printf '%s\n' "$IP" | grep -Eo '([0-9]{1,3}\.){3}[0-9]{1,3}' | tail -1)
     if [ -z "$IP" ]; then
       for cand in 10.197.63.238 192.168.2.1; do
         if ping -c 1 -W 500 "$cand" >/dev/null 2>&1; then IP=$cand; break; fi
