@@ -71,6 +71,8 @@ patch(os.path.join(base, 'robomaster', 'conn.py'), [
     ("if conn_type is CONNECTION_WIFI_AP:", "if conn_type == CONNECTION_WIFI_AP:"),
     ("elif conn_type is CONNECTION_WIFI_STA:", "elif conn_type == CONNECTION_WIFI_STA:"),
     ("elif conn_type is CONNECTION_USB_RNDIS:", "elif conn_type == CONNECTION_USB_RNDIS:"),
+    # 广播扫描时把任意广播包当 UTF-8 解码，遇到非 UTF-8 字节会抛 UnicodeDecodeError 直接崩掉扫描
+    ("decode(encoding='utf-8')", "decode(encoding='utf-8', errors='replace')"),
 ])
 EOF
 
@@ -83,3 +85,4 @@ uv pip install --python "$PY" "numpy>=1.18" "netaddr>=0.8" "netifaces>=0.10" "my
 
 echo "==> 验证"
 "$PY" -c "from robomaster import robot, chassis, robotic_arm, gripper, led, gimbal; robot.Robot(); print('✅ robomaster SDK 安装成功')"
+echo "提示: 换过 Wi-Fi 密码后，用 ep38/bin/python scripts/ep_sta_qr_connect.py 扫码让机器人重新入网"
