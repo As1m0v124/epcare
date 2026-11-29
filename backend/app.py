@@ -674,7 +674,8 @@ def _step_to_move(step, plan_fwd, plan_turn):
             return {"x": 0, "y": d, "z": 0, "speed": sp}
         return {"x": 0, "y": -d, "z": 0, "speed": sp}
     if act in ("turn_left", "turn_right"):
-        ang = step["value"] if act == "turn_left" else -step["value"]
+        # 与前端遥控一致：z>0 为右转（顺时针），z<0 为左转（逆时针，已按实测校准）
+        ang = -step["value"] if act == "turn_left" else step["value"]
         return {"x": 0, "y": 0, "z": ang, "speed": plan_fwd,
                 "z_speed": step.get("turn_speed", plan_turn)}
     return None
