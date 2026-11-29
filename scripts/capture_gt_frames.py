@@ -71,7 +71,7 @@ def main():
                f"（水瓶/纸箱/收纳包/拖鞋/电线）\n"
                f"要求：离画面边缘≥20cm；物体之间留 10cm 不遮挡；"
                f"距机器人 0.5–2.5m；别压在夹爪正前方。\n"
-               f"本组拍 {args.per_layout} 张，每张原地右转 {args.turn:g}°。") is None:
+               f"本组拍 {args.per_layout} 张，每张原地右转（顺时针）{args.turn:g}°。") is None:
             print("已退出")
             break
         for k in range(1, args.per_layout + 1):
