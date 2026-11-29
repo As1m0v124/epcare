@@ -582,6 +582,224 @@ def patrol_loop(request: Request, payload: dict = Body(...)):
     return {"task_id": task_id, "status": status, "steps": steps, "shots": shots}
 
 
+# ---------------- 自定义巡检路线（步骤自由编辑） ----------------
+ROUTES_DIR = os.path.join(ROOT, "data", "routes")
+ROUTE_ACTIONS = {"forward", "backward", "left", "right", "turn_left", "turn_right",
+                 "stop", "photo", "wait"}
+ROUTE_LIMITS = {
+    "linear": (0.05, 1.0),    # m
+    "turn": (5.0, 180.0),     # deg
+    "wait": (0.5, 30.0),      # s
+    "speed": (0.1, 1.0),      # m/s
+    "turn_speed": (10.0, 120.0),
+    "max_steps": 40,
+}
+
+
+def _route_path(name: str) -> str:
+    safe = "".join(ch for ch in name if ch.isalnum() or ch in "-_ 中文（）()")
+    safe = safe.strip().replace(" ", "_")
+    if not safe:
+        raise HTTPException(400, "路线名不能为空")
+    return os.path.join(ROUTES_DIR, safe + ".json")
+
+
+def _validate_steps(steps):
+    if not isinstance(steps, list) or not steps:
+        raise HTTPException(400, "steps 必须是非空数组")
+    if len(steps) > ROUTE_LIMITS["max_steps"]:
+        raise HTTPException(400, f"步骤过多（上限 {ROUTE_LIMITS['max_steps']} 步）")
+    out = []
+    for i, raw in enumerate(steps, 1):
+        if not isinstance(raw, dict):
+            raise HTTPException(400, f"第 {i} 步格式不对")
+        act = str(raw.get("action", "")).strip()
+        if act not in ROUTE_ACTIONS:
+            raise HTTPException(400, f"第 {i} 步动作不支持：{act}")
+        step = {"action": act, "note": str(raw.get("note", ""))[:40]}
+        if act in ("forward", "backward", "left", "right"):
+            v = float(raw.get("value", 0))
+            lo, hi = ROUTE_LIMITS["linear"]
+            if not (lo <= abs(v) <= hi):
+                raise HTTPException(400, f"第 {i} 步距离需在 {lo}–{hi} 米")
+            step["value"] = round(abs(v), 3)
+        elif act in ("turn_left", "turn_right"):
+            v = float(raw.get("value", 0))
+            lo, hi = ROUTE_LIMITS["turn"]
+            if not (lo <= abs(v) <= hi):
+                raise HTTPException(400, f"第 {i} 步角度需在 {lo}–{hi} 度")
+            step["value"] = round(abs(v), 1)
+        elif act == "wait":
+            v = float(raw.get("value", 1))
+            lo, hi = ROUTE_LIMITS["wait"]
+            if not (lo <= v <= hi):
+                raise HTTPException(400, f"第 {i} 步等待需在 {lo}–{hi} 秒")
+            step["value"] = round(v, 1)
+        if act in ("forward", "backward", "left", "right") and raw.get("speed") is not None:
+            sp = float(raw["speed"])
+            lo, hi = ROUTE_LIMITS["speed"]
+            if not (lo <= sp <= hi):
+                raise HTTPException(400, f"第 {i} 步速度需在 {lo}–{hi} m/s")
+            step["speed"] = round(sp, 2)
+        if act in ("turn_left", "turn_right") and raw.get("turn_speed") is not None:
+            ts = float(raw["turn_speed"])
+            lo, hi = ROUTE_LIMITS["turn_speed"]
+            if not (lo <= ts <= hi):
+                raise HTTPException(400, f"第 {i} 步转向速度需在 {lo}–{hi} deg/s")
+            step["turn_speed"] = round(ts, 1)
+        out.append(step)
+    return out
+
+
+def _step_to_move(step, plan_fwd, plan_turn):
+    act = step["action"]
+    if act in ("forward", "backward", "left", "right"):
+        d = step["value"]
+        sp = step.get("speed", plan_fwd)
+        if act == "forward":
+            return {"x": d, "y": 0, "z": 0, "speed": sp}
+        if act == "backward":
+            return {"x": -d, "y": 0, "z": 0, "speed": sp}
+        if act == "left":
+            return {"x": 0, "y": d, "z": 0, "speed": sp}
+        return {"x": 0, "y": -d, "z": 0, "speed": sp}
+    if act in ("turn_left", "turn_right"):
+        ang = step["value"] if act == "turn_left" else -step["value"]
+        return {"x": 0, "y": 0, "z": ang, "speed": plan_fwd,
+                "z_speed": step.get("turn_speed", plan_turn)}
+    return None
+
+
+@app.get("/api/routes")
+def list_routes(request: Request):
+    require(request)
+    os.makedirs(ROUTES_DIR, exist_ok=True)
+    items = []
+    for fn in sorted(os.listdir(ROUTES_DIR)):
+        if not fn.endswith(".json"):
+            continue
+        try:
+            d = json.load(open(os.path.join(ROUTES_DIR, fn), encoding="utf-8"))
+        except Exception:
+            continue
+        items.append({"name": d.get("name", fn[:-5]), "steps": len(d.get("steps", [])),
+                      "updated": d.get("updated", "")})
+    return {"routes": items}
+
+
+@app.post("/api/routes")
+def save_route(request: Request, payload: dict = Body(...)):
+    u = require(request, "caregiver")
+    name = str(payload.get("name", "")).strip()
+    steps = _validate_steps(payload.get("steps"))
+    path = _route_path(name)
+    os.makedirs(ROUTES_DIR, exist_ok=True)
+    doc = {"name": name, "steps": steps, "updated": db.now(), "updated_by": u["username"]}
+    json.dump(doc, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    db.audit(u["username"], "route_save", f"{name} ({len(steps)} 步)")
+    return {"ok": True, "name": name, "steps": steps}
+
+
+@app.get("/api/routes/{name}")
+def get_route(request: Request, name: str):
+    require(request)
+    path = _route_path(name)
+    if not os.path.exists(path):
+        raise HTTPException(404, "路线不存在")
+    return json.load(open(path, encoding="utf-8"))
+
+
+@app.delete("/api/routes/{name}")
+def delete_route(request: Request, name: str):
+    u = require(request, "admin")
+    path = _route_path(name)
+    if os.path.exists(path):
+        os.remove(path)
+    db.audit(u["username"], "route_delete", name)
+    return {"ok": True}
+
+
+@app.post("/api/tasks/run_route")
+def run_route(request: Request, payload: dict = Body(...)):
+    """执行自定义路线：steps 直接给，或用 name 载入已存路线。"""
+    u = require(request, "caregiver")
+    if payload.get("name"):
+        path = _route_path(str(payload["name"]))
+        if not os.path.exists(path):
+            raise HTTPException(404, "路线不存在")
+        steps = json.load(open(path, encoding="utf-8"))["steps"]
+    else:
+        steps = _validate_steps(payload.get("steps"))
+    plan_fwd = max(0.1, min(1.0, float(payload.get("forward_speed", 0.35))))
+    plan_turn = max(10.0, min(120.0, float(payload.get("turn_speed", 60))))
+
+    if payload.get("dry_run"):
+        return {"ok": True, "dry_run": True, "steps": steps, "n_steps": len(steps),
+                "forward_speed": plan_fwd, "turn_speed": plan_turn}
+
+    st = ctrl_json("/state")
+    if st.get("mode") != "real":
+        raise HTTPException(409, "仅真机模式可用")
+    if not payload.get("confirm_real"):
+        raise HTTPException(409, "需现场确认：传 confirm_real=true（路线范围无障碍）")
+    if st.get("battery") is not None and st["battery"] < 25:
+        raise HTTPException(409, f"电量过低（{st['battery']}%）")
+
+    shot_dir = os.path.join(ROOT, "results", "patrol")
+    os.makedirs(shot_dir, exist_ok=True)
+    with db.conn() as c:
+        cur = c.execute(
+            "INSERT INTO tasks(kind, payload, status, result, created_by, created) "
+            "VALUES(?,?,?,?,?,?)",
+            ("route", json.dumps({"steps": steps, "forward_speed": plan_fwd,
+                                  "turn_speed": plan_turn}, ensure_ascii=False),
+             "running", "{}", u["username"], db.now()))
+        task_id = cur.lastrowid
+
+    done, shots = [], []
+    aborted = False
+    for i, step in enumerate(steps, 1):
+        if aborted:
+            done.append({"step": i, "action": step["action"], "result": "skipped"})
+            continue
+        try:
+            if ctrl_json("/state").get("estop"):
+                done.append({"step": i, "action": step["action"], "result": "aborted: estop"})
+                aborted = True
+                continue
+            act = step["action"]
+            if act == "wait":
+                time.sleep(step["value"])
+                done.append({"step": i, "action": act, "value": step["value"], "result": "ok"})
+            elif act == "stop":
+                ctrl_json("/stop", "POST", {})
+                done.append({"step": i, "action": act, "result": "ok"})
+            elif act == "photo":
+                jpg = ctrl("/frame.jpg")[0]
+                p = os.path.join(shot_dir, f"route_{task_id}_{i}.jpg")
+                open(p, "wb").write(jpg)
+                rel = os.path.relpath(p, ROOT)
+                shots.append(rel)
+                done.append({"step": i, "action": act, "result": "ok", "photo": rel})
+            else:
+                mv = _step_to_move(step, plan_fwd, plan_turn)
+                ctrl_json("/move", "POST", mv)
+                done.append({"step": i, "action": act, "value": step.get("value"),
+                             "result": "ok"})
+        except HTTPException as e:
+            done.append({"step": i, "action": step["action"], "result": f"failed: {e.detail}"})
+            aborted = True
+
+    ok_n = sum(1 for d in done if d["result"] == "ok")
+    status = "finished" if ok_n == len(steps) else ("aborted" if aborted else "failed")
+    with db.conn() as c:
+        c.execute("UPDATE tasks SET status=?, result=?, finished=? WHERE id=?",
+                  (status, json.dumps({"steps": done, "shots": shots}, ensure_ascii=False),
+                   db.now(), task_id))
+    db.audit(u["username"], "run_route", f"task {task_id} {ok_n}/{len(steps)} 步")
+    return {"task_id": task_id, "status": status, "steps": done, "shots": shots}
+
+
 @app.get("/api/tasks/{task_id}")
 def get_task(request: Request, task_id: int):
     require(request)
