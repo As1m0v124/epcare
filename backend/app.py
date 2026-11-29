@@ -587,13 +587,23 @@ ROUTES_DIR = os.path.join(ROOT, "data", "routes")
 ROUTE_ACTIONS = {"forward", "backward", "left", "right", "turn_left", "turn_right",
                  "stop", "photo", "wait"}
 ROUTE_LIMITS = {
-    "linear": (0.05, 1.0),    # m
-    "turn": (5.0, 180.0),     # deg
+    "linear": (0.05, 10.0),   # m（单步可写很长，执行时按块切分）
+    "turn": (5.0, 360.0),     # deg（单步可写整圈，执行时按块切分）
     "wait": (0.5, 30.0),      # s
     "speed": (0.1, 1.0),      # m/s
     "turn_speed": (10.0, 120.0),
-    "max_steps": 40,
+    "max_steps": 60,
 }
+# 每块的最大长度/角度：/move 单次限幅 1m、SDK 转弯建议 ≤90°，块之间检查急停
+ROUTE_CHUNK_M = max(0.2, min(1.0, float(os.environ.get("ROUTE_CHUNK_M", "0.8"))))
+ROUTE_CHUNK_DEG = max(30.0, min(180.0, float(os.environ.get("ROUTE_CHUNK_DEG", "90"))))
+
+
+def _split_chunks(total: float, chunk: float):
+    """把一步拆成 n 个等长块，每块 <= chunk。"""
+    total = abs(float(total))
+    n = max(1, int(-(-total // chunk)))  # ceil
+    return [round(total / n, 4)] * n
 
 
 def _route_path(name: str) -> str:
@@ -781,6 +791,26 @@ def run_route(request: Request, payload: dict = Body(...)):
                 rel = os.path.relpath(p, ROOT)
                 shots.append(rel)
                 done.append({"step": i, "action": act, "result": "ok", "photo": rel})
+            elif act in ("forward", "backward", "left", "right"):
+                parts = _split_chunks(step["value"], ROUTE_CHUNK_M)
+                for k, part in enumerate(parts, 1):
+                    if ctrl_json("/state").get("estop"):
+                        raise HTTPException(423, "急停中，块间中止")
+                    sub = dict(step)
+                    sub["value"] = part
+                    ctrl_json("/move", "POST", _step_to_move(sub, plan_fwd, plan_turn))
+                done.append({"step": i, "action": act, "value": step.get("value"),
+                             "chunks": len(parts), "result": "ok"})
+            elif act in ("turn_left", "turn_right"):
+                parts = _split_chunks(step["value"], ROUTE_CHUNK_DEG)
+                for k, part in enumerate(parts, 1):
+                    if ctrl_json("/state").get("estop"):
+                        raise HTTPException(423, "急停中，块间中止")
+                    sub = dict(step)
+                    sub["value"] = part
+                    ctrl_json("/move", "POST", _step_to_move(sub, plan_fwd, plan_turn))
+                done.append({"step": i, "action": act, "value": step.get("value"),
+                             "chunks": len(parts), "result": "ok"})
             else:
                 mv = _step_to_move(step, plan_fwd, plan_turn)
                 ctrl_json("/move", "POST", mv)

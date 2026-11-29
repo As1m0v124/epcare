@@ -166,7 +166,7 @@ th{color:var(--muted);font-weight:600}
         <button class="btn-acc" onclick="rtRun()">运行真机路线</button>
         <button onclick="rtPreview()">仅校验（不动）</button>
       </div>
-      <div class="panel small" id="rtResult">还没有步骤。建议先「载入方形模板」再按需改。</div>
+      <div class="panel small" id="rtResult">还没有步骤。建议先「载入方形模板」再按需改。<br>距离 0.05–10 m、角度 5–360° 都可写；超过 0.8 m / 90° 会自动分块执行，块之间检查急停。</div>
     </div>
 
     <h3>历史任务</h3><div class="panel"><table id="taskTable"><thead><tr><th>ID</th><th>类型</th><th>状态</th><th>创建人</th><th>时间</th></tr></thead><tbody></tbody></table></div>
@@ -596,7 +596,8 @@ function rtRender(){
     const opts = RT_ACTS.map(([v,t])=>`<option value="${v}" ${st.action===v?'selected':''}>${i+1}. ${t}</option>`).join('');
     const needVal = !["photo","stop"].includes(st.action);
     const needSpeed = ["forward","backward","left","right","turn_left","turn_right"].includes(st.action);
-    const val = needVal ? `<input data-i="${i}" data-k="value" type="number" step="0.05" value="${st.value??''}" style="width:80px"><span class="small">${rtUnit(st.action)}</span>` : '';
+    const vmax = st.action.startsWith("turn") ? 360 : (st.action === "wait" ? 30 : 10);
+    const val = needVal ? `<input data-i="${i}" data-k="value" type="number" step="0.05" min="0" max="${vmax}" value="${st.value??''}" style="width:80px"><span class="small">${rtUnit(st.action)}</span>` : '';
     const spd = needSpeed ? `<input data-i="${i}" data-k="speed" type="number" step="0.05" placeholder="速度" value="${st.speed??''}" style="width:80px">` : '';
     return `<div class="row" style="margin:2px 0">
       <select data-i="${i}" data-k="action">${opts}</select>
