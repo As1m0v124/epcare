@@ -266,8 +266,16 @@ def estop():
     _state["estop"] = True
     drain_queue()
     d = driver()
+
+    def _safe_stop():
+        try:
+            d.stop()
+        except Exception:
+            pass
+
+    # 停止在后台执行：动作可能占着锁，急停接口不能卡住网页
     if d and d.connected:
-        d.stop()
+        threading.Thread(target=_safe_stop, daemon=True).start()
     audit("estop")
     return {"ok": True, "estop": True}
 

@@ -66,6 +66,8 @@ th{color:var(--muted);font-weight:600}
     <span id="who" class="chip"></span>
     <span id="robotChip" class="chip">机器人：未连接</span>
     <button class="btn-bad" onclick="estop()">⛔ 急停</button>
+    <span id="estopChip" class="chip bad" style="display:none">急停中</span>
+    <button id="clearEstopBtn" style="display:none" onclick="clearEstop()">解除急停</button>
     <button onclick="logout()">退出</button>
   </div>
 </header>
@@ -110,6 +112,10 @@ th{color:var(--muted);font-weight:600}
         </div>
         <p class="small"><b>先在画面上点一下再按键</b>；键盘遥控（护理员/管理员）：按住 <span class="kbd">W/A/S/D</span> 前后左右（松手停）、<span class="kbd">Q/E</span> 转向；
 机械臂 <span class="kbd">PgUp/PgDn</span> 前后、<span class="kbd">↑/↓</span> 上下（小键盘 8/2 亦可）；爪子 <span class="kbd">Enter</span> 闭合、<span class="kbd">Backspace</span> 张开</p>
+        <div id="estopBanner" style="display:none;background:#3a0d12;border:1px solid #ff5c5c;color:#ffb3b3;padding:8px 10px;border-radius:8px;margin:6px 0">
+          ⛔ 急停已触发：所有移动/机械臂/爪子动作都会被拒绝（423）。点右上角「解除急停」或下面按钮恢复。
+          <button style="margin-left:8px" onclick="clearEstop()">解除急停</button>
+        </div>
         <div id="keyState" class="small" style="color:#7fd6a5">按键状态：等待输入（先点画面）</div>
         <div class="row" id="dpad" onclick="document.activeElement&&document.activeElement.blur()">
           <button data-dir="q">↺ 左转</button><button data-dir="w">▲ 前进</button><button data-dir="e">右转 ↻</button>
@@ -358,6 +364,10 @@ async function pollState(){
          <div>机械臂位置：${st.arm_pos?JSON.stringify(st.arm_pos):'—'}</div>${st.last_error?`<div class="chip bad">${st.last_error}</div>`:''}`
       : '未连接。到「设备与安全」页选择回放或真机模式。';
     $('#cockpitMode').textContent = st.connected?`（${st.mode}）`:'';
+    const on=!!st.estop;
+    ['#estopChip','#clearEstopBtn','#estopBanner'].forEach(sel=>{
+      const el=$(sel); if(el) el.style.display = on ? (sel==='#estopChip'?'inline-block':'block') : 'none';
+    });
     if($('#v-device').classList.contains('on')) $('#deviceState').innerHTML=JSON.stringify(st,null,1);
   }catch(e){$('#robotChip').textContent='控制服务不可用';$('#robotChip').className='chip bad'}
 }
@@ -392,7 +402,12 @@ function drawBoxes(items){
   items.forEach(i=>{const[x1,y1,x2,y2]=i.box.map(Number);ctx.strokeRect(x1*sx,y1*sy,(x2-x1)*sx,(y2-y1)*sy);ctx.fillText(i.label+' '+i.score,x1*sx+2,y1*sy+12)});
 }
 async function estop(){
-  try{await api('/api/control/estop',{method:'POST'});toast('已急停')}catch(e){toast('急停失败：'+e.message)}
+  try{await api('/api/control/estop',{method:'POST'});toast('已急停（动作已停止）')}catch(e){toast('急停失败：'+e.message)}
+  pollState();
+}
+async function clearEstop(){
+  try{await api('/api/control/clear-estop',{method:'POST'});toast('急停已解除，可以继续操控')}
+  catch(e){toast('解除失败（需管理员）：'+e.message)}
   pollState();
 }
 const pressed=new Set();
@@ -419,7 +434,12 @@ async function sendDrive(){
       if(driveHb){clearInterval(driveHb);driveHb=null;}
       await api('/api/control/stop_drive',{method:'POST'});
     }
-  }catch(err){toast('遥控失败：'+err.message); const ks=document.querySelector('#keyState'); if(ks) ks.textContent='遥控失败：'+err.message;}
+  }catch(err){
+    const m=''+err.message;
+    if(m.includes('423')||m.includes('急停')){toast('急停中：先点右上角「解除急停」');}
+    else toast('遥控失败：'+m);
+    const ks=document.querySelector('#keyState'); if(ks) ks.textContent='遥控失败：'+m;
+  }
 }
 function stopAll(){ pressed.clear(); lastDrive=''; if(driveHb){clearInterval(driveHb);driveHb=null;} api('/api/control/stop_drive',{method:'POST'}).catch(()=>{}); }
 document.addEventListener('keydown',e=>{
@@ -449,7 +469,11 @@ async function armSend(a){
   const body = a==='xp'?{x_mm:10,y_mm:0}:a==='xm'?{x_mm:-10,y_mm:0}
              : a==='yp'?{x_mm:0,y_mm:10}:{x_mm:0,y_mm:-10};
   try{ await api('/api/control/arm',{method:'POST',body:JSON.stringify(body)}); }
-  catch(e){ if(!(''+e.message).includes('忙')) toast('机械臂失败：'+e.message); }
+  catch(e){
+    const m=''+e.message;
+    if(m.includes('423')||m.includes('急停')) toast('急停中：先点右上角「解除急停」');
+    else if(!m.includes('忙')) toast('机械臂失败：'+m);
+  }
 }
 async function armPos(){
   try{const st=await api('/api/control/state');return st.arm_pos;}catch(e){return null;}

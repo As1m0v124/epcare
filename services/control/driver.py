@@ -332,17 +332,22 @@ class RealEPDriver(BaseDriver):
         self._reconnecting = False
 
     def _hard_stop(self):
+        """急停：不能无限等锁——正在执行的动作可能占锁 10 秒以上。"""
         self._drive_running = False
         self._drive = (0.0, 0.0, 0.0)
         t = self._drive_thread
         if t and t.is_alive() and t is not threading.current_thread():
             t.join(timeout=1.0)
-        with self._lock:
-            try:
-                self.ep.chassis.drive_speed(x=0.0, y=0.0, z=0.0)
-                self.ep.chassis.stop()
-            except Exception:
-                pass
+        got = self._lock.acquire(timeout=1.0)
+        try:
+            # 拿不到锁也必须发停止（紧急路径，优先停车）
+            self.ep.chassis.drive_speed(x=0.0, y=0.0, z=0.0)
+            self.ep.chassis.stop()
+        except Exception:
+            pass
+        finally:
+            if got:
+                self._lock.release()
 
     def stop_drive(self):
         audit("stop_drive", mode="real")
