@@ -37,17 +37,21 @@ def to_en(labels):
 
 
 def run_gdino(files, images, labels, box_thr, text_thr):
+    """逐类别提问（与 LocateAnything 口径一致），避免多短语被拼接成怪标签。"""
     from backend import ml
-    prompt = " . ".join(to_en(labels)) + " ."
+    en_labels = to_en(labels)
     rows = []
     for fn in files:
         raw = open(os.path.join(images, fn), "rb").read()
-        t0 = time.perf_counter()
-        items = ml.detect(raw, prompt, box_threshold=box_thr, text_threshold=text_thr)
-        dt = round((time.perf_counter() - t0) * 1000, 1)
-        rows.append({"file": fn, "model": "gdino", "latency_ms": dt,
-                     "items": [{"label": it["label"], "score": it["score"], "box": it["box"]}
-                               for it in items]})
+        items, t_total = [], 0.0
+        for lab in en_labels:
+            t0 = time.perf_counter()
+            hits = ml.detect(raw, f"{lab} .", box_threshold=box_thr, text_threshold=text_thr)
+            t_total += time.perf_counter() - t0
+            for it in hits:
+                items.append({"label": lab, "score": it["score"], "box": it["box"]})
+        dt = round(t_total * 1000, 1)
+        rows.append({"file": fn, "model": "gdino", "latency_ms": dt, "items": items})
         print(f"  {fn}: {len(items)} 框, {dt}ms", flush=True)
     return rows
 
