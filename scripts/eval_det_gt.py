@@ -33,11 +33,15 @@ def iou(a, b):
     return inter / ua if ua > 0 else 0.0
 
 
+def _hits_ignore(box, ign_boxes, thr):
+    return any(iou(box, g) >= thr for g in ign_boxes)
+
+
 def load_jsonl(p):
     return [json.loads(l) for l in open(p, encoding="utf-8") if l.strip()]
 
 
-def ap_at_iou(dets, gts, thr):
+def ap_at_iou(dets, gts, thr, ignores=None):
     """dets: [(score, img, box)], gts: {img: [box]}; 返回 AP。"""
     dets = sorted(dets, key=lambda x: -x[0])
     used = defaultdict(list)
@@ -56,6 +60,8 @@ def ap_at_iou(dets, gts, thr):
         if best >= thr and bi >= 0:
             used[img].append(bi)
             tp.append(1); fp.append(0)
+        elif _hits_ignore(box, (ignores or {}).get(img, []), thr):
+            continue  # 落在忽略区域，不计 FP
         else:
             tp.append(0); fp.append(1)
     # PR 曲线
@@ -73,7 +79,7 @@ def ap_at_iou(dets, gts, thr):
     return round(ap, 4), sum(tp), sum(fp)
 
 
-def prf_at_thr(dets, gts, thr, score_thr):
+def prf_at_thr(dets, gts, thr, score_thr, ignores=None):
     tp = fp = 0
     used = defaultdict(list)
     for score, img, box in sorted(dets, key=lambda x: -x[0]):
@@ -88,6 +94,8 @@ def prf_at_thr(dets, gts, thr, score_thr):
                 best, bi = v, i
         if best >= thr and bi >= 0:
             used[img].append(bi); tp += 1
+        elif _hits_ignore(box, (ignores or {}).get(img, []), thr):
+            continue
         else:
             fp += 1
     n_gt = sum(len(v) for v in gts.values())
@@ -99,11 +107,11 @@ def prf_at_thr(dets, gts, thr, score_thr):
             "recall": round(r, 4), "f1": round(f1, 4)}
 
 
-def best_f1(dets, gts, thr):
+def best_f1(dets, gts, thr, ignores=None):
     scores = sorted({d[0] for d in dets}, reverse=True) or [0.0]
     best = None
     for s in scores:
-        m = prf_at_thr(dets, gts, thr, s)
+        m = prf_at_thr(dets, gts, thr, s, ignores)
         if best is None or m["f1"] > best["f1"]:
             best = {**m, "score_thr": round(s, 3)}
     return best
@@ -116,12 +124,22 @@ def main():
     ap.add_argument("--iou", type=float, default=0.5)
     ap.add_argument("--score-thr", type=float, default=0.3)
     ap.add_argument("--out", default="")
+    ap.add_argument("--ignore-label", action="append", default=[],
+                    help="这些 GT 类别不参与评分（预测命中它们既不算 TP 也不算 FP），可多次指定")
     args = ap.parse_args()
 
     gt_rows = load_jsonl(args.gt)
-    gts = {r["file"]: [b["xyxy"] for b in r["boxes"]] for r in gt_rows}
+    ignore = set(args.ignore_label)
+    gts, ignores = {}, {}
+    for r in gt_rows:
+        keep, ign = [], []
+        for b in r["boxes"]:
+            (ign if b.get("label") in ignore else keep).append(b["xyxy"])
+        gts[r["file"]] = keep
+        ignores[r["file"]] = ign
     n_gt = sum(len(v) for v in gts.values())
-    print(f"GT: {len(gts)} 张, {n_gt} 个框")
+    n_ig = sum(len(v) for v in ignores.values())
+    print(f"GT: {len(gts)} 张, 计分框 {n_gt}, 忽略框 {n_ig}（{sorted(ignore) or '无'}）")
 
     lines = [f"# 检测对比（GT {len(gts)} 张 / {n_gt} 框，IoU>={args.iou}）", "",
              "| 模型 | 最佳F1阈值 | P | R | F1 | AP@{} | FP | 平均耗时 |".format(args.iou),
@@ -132,9 +150,9 @@ def main():
         dets = [(it["score"], r["file"], it["box"]) for r in rows for it in r.get("items", [])]
         lat = [r.get("latency_ms") for r in rows if r.get("latency_ms") is not None]
         mean_lat = round(sum(lat) / len(lat), 1) if lat else None
-        bf = best_f1(dets, gts, args.iou) or {}
-        ap_v, _, _ = ap_at_iou(dets, gts, args.iou)
-        fixed = prf_at_thr(dets, gts, args.iou, args.score_thr)
+        bf = best_f1(dets, gts, args.iou, ignores) or {}
+        ap_v, _, _ = ap_at_iou(dets, gts, args.iou, ignores)
+        fixed = prf_at_thr(dets, gts, args.iou, args.score_thr, ignores)
         line = (f"| {model} | {bf.get('score_thr')} | {bf.get('precision')} | {bf.get('recall')} | "
                 f"{bf.get('f1')} | {ap_v} | {bf.get('fp')} | {mean_lat} ms |")
         lines.append(line)
