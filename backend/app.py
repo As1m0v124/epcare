@@ -831,6 +831,97 @@ def run_route(request: Request, payload: dict = Body(...)):
     return {"task_id": task_id, "status": status, "steps": done, "shots": shots}
 
 
+# ---------------- 数据中台 / 安全校验（Tier-1 MVP） ----------------
+@app.get("/api/data-hub/ranging-overview")
+def ranging_overview(request: Request):
+    """测距标定进度与残差：3×2 材质×光照配额 + 每个点的 B/C 预测。"""
+    require(request)
+    from . import ranging_calib as rcal
+    lock = rcal.load_lock()
+    csv_path = os.path.join(ROOT, "data", "ep_ranging", "measurements.csv")
+    rows = []
+    if os.path.exists(csv_path):
+        import csv as _csv
+        rows = list(_csv.DictReader(open(csv_path, encoding="utf-8")))
+    quota, points = {}, []
+    for r in rows:
+        key = f"{r.get('surface','?')}/{r.get('light','?')}"
+        quota[key] = quota.get(key, 0) + 1
+        try:
+            v = float(r.get("v_px")); gt = float(r.get("distance_m"))
+            u = float(r.get("u_px"))
+        except (TypeError, ValueError):
+            continue
+        zb = rcal.row_to_distance(v, lock)
+        zc = None
+        points.append({"file": r.get("file"), "object": r.get("object"),
+                       "u_px": u, "v_px": v, "gt_m": gt,
+                       "pred_b_m": round(zb, 3) if zb else None,
+                       "err_b_pct": round(abs(zb - gt) / gt * 100, 1) if zb else None})
+    errs = [p["err_b_pct"] for p in points if p["err_b_pct"] is not None]
+    return {"quota": quota, "n_points": len(points),
+            "mean_err_b_pct": round(sum(errs) / len(errs), 2) if errs else None,
+            "lock": lock, "points": points}
+
+
+@app.post("/api/data-hub/recalibrate-commit")
+def recalibrate_commit(request: Request, payload: dict = Body(...)):
+    """重新拟合 B（可选 C），金丝雀不退化才写入 lock。"""
+    u = require(request, "admin")
+    from . import ranging_calib as rcal
+    csv_path = os.path.join(ROOT, "data", "ep_ranging", "measurements.csv")
+    import csv as _csv
+    pts = []
+    for r in _csv.DictReader(open(csv_path, encoding="utf-8")):
+        try:
+            pts.append((float(r["v_px"]), float(r["distance_m"])))
+        except (KeyError, TypeError, ValueError):
+            continue
+    if len(pts) < 5:
+        raise HTTPException(400, f"有效标定点太少（{len(pts)}），至少 5 个")
+    best = None
+    for yh in range(-1080, 721, 2):
+        r_ = [1.0 / (v - yh) for v, _ in pts]
+        if any(abs(v - yh) < 1 for v, _ in pts):
+            continue
+        z = [g for _, g in pts]
+        den = sum(x * x for x in r_)
+        if den <= 0:
+            continue
+        a = sum(zz * rr for zz, rr in zip(z, r_)) / den
+        if a <= 0:
+            continue
+        rmse = (sum((a * rr - zz) ** 2 for (_, zz), rr in zip(pts, r_)) / len(pts)) ** 0.5
+        if best is None or rmse < best[0]:
+            best = (rmse, a, yh)
+    if not best:
+        raise HTTPException(500, "拟合失败")
+    rmse, a, yh = best
+    absrel = sum(abs(a / (v - yh) - g) / g for v, g in pts) / len(pts)
+    cur = rcal.load_lock()
+    cur_absrel = float(cur["method_b"].get("absrel") or 1.0)
+    canary_ok = absrel <= cur_absrel + 1e-9
+    if not canary_ok and not payload.get("force"):
+        raise HTTPException(409, f"金丝雀不通过：新 AbsRel {absrel:.3f} > 旧 {cur_absrel:.3f}")
+    doc = rcal.write_lock({"a": a, "y_h": yh, "absrel": round(absrel, 4)},
+                          alpha_fuse=payload.get("alpha_fuse"),
+                          dataset={"files": len({p[0] for p in pts}), "points": len(pts),
+                                   "sha256": rcal.dataset_sha256(csv_path)[:16]})
+    db.audit(u["username"], "recalibrate_commit", f"a={a:.3f} y_h={yh} absrel={absrel:.4f}")
+    return {"ok": True, "lock": doc, "canary_passed": canary_ok,
+            "fit": {"a": round(a, 4), "y_h": yh, "absrel": round(absrel, 4), "rmse_m": round(rmse, 4)}}
+
+
+@app.post("/api/eval-hub/verify-z3-motion")
+def verify_z3_motion(request: Request, payload: dict = Body(...)):
+    """动作前安全契约校验（C0–C5），返回 SAT/UNSAT 与冲突契约。"""
+    require(request)
+    from .z3_ep_safety_verifier import verify
+    action = str(payload.pop("action", "move"))
+    surface = str(payload.pop("surface", "tile"))
+    return verify(payload, surface=surface, action=action)
+
+
 @app.get("/api/tasks/{task_id}")
 def get_task(request: Request, task_id: int):
     require(request)

@@ -36,8 +36,10 @@ GPU_LOCK = threading.Lock()  # 单设备推理串行化（MPS 非线程安全）
 _lock = threading.Lock()
 _cache = {}
 
-# 粗估距离假设（与 scripts/week1_photos_demo.py 一致，阶段 2 换成标定值）
-F_PX_640 = 212.0
+# 距离估计：改用真机标定（data/ep_ranging/calibration_lock.json，方法 B/C 融合）
+from . import ranging_calib as rcal  # noqa: E402
+
+F_PX_640 = 212.0   # 仅作旧公式参考；在线测距已走 rcal
 CAM_H = 0.25
 
 
@@ -84,12 +86,12 @@ def depth_map(jpeg_bytes, colorize=True):
     return (buf.tobytes() if ok else None), d
 
 
-def rough_distance_m(row_px, img_h):
-    dv = row_px - img_h / 2.0
-    if dv <= 10:
-        return None
-    f = F_PX_640 * (img_h / 360.0)
-    return round(f * CAM_H / dv, 2)
+def rough_distance_m(row_px, img_h=None, disp=None):
+    """标定后的距离估计：B 地平面 Z=a/(v-y_h)，可选与 C 逆深度融合。"""
+    z_b = rcal.row_to_distance(row_px)
+    z_c = rcal.depth_to_distance(disp) if disp is not None else None
+    z = rcal.fuse(z_b, z_c)
+    return round(z, 2) if z else None
 
 
 def detect(jpeg_bytes, text, box_threshold=0.3, text_threshold=0.25):
@@ -111,11 +113,12 @@ def detect(jpeg_bytes, text, box_threshold=0.3, text_threshold=0.25):
         x1, y1, x2, y2 = [float(v) for v in box]
         bx = int(max(0, min((x1 + x2) / 2, w - 1)))
         by = int(max(0, min(y2, h - 1)))
+        rel = round(float(d[by, bx]), 3)
         items.append({
             "label": str(label), "score": round(float(score), 3),
             "box": [round(x1, 1), round(y1, 1), round(x2, 1), round(y2, 1)],
-            "dist_m": rough_distance_m(by, h),
-            "rel_depth": round(float(d[by, bx]), 3),
+            "dist_m": rough_distance_m(by, h, rel),
+            "rel_depth": rel,
         })
     items.sort(key=lambda x: -x["score"])
     return items

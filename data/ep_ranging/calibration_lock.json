@@ -1,0 +1,19 @@
+{
+  "version": "builtin",
+  "method_b": {
+    "a": 90.1205,
+    "y_h": -12.0,
+    "absrel": 0.0304
+  },
+  "method_c": {
+    "a": 0.8490796032050347,
+    "b": 0.03270564274760953,
+    "absrel": 0.0321
+  },
+  "alpha_fuse": 1.0,
+  "dataset": {
+    "files": 9,
+    "points": 9,
+    "sha256": "c4e06bf7c27c1b34"
+  }
+}
