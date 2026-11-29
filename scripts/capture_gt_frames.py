@@ -51,6 +51,7 @@ def main():
     ap.add_argument("--per-layout", type=int, default=5)
     ap.add_argument("--turn", type=float, default=18.0, help="每张之间右转角度")
     ap.add_argument("--settle", type=float, default=1.2)
+    ap.add_argument("--start-layout", type=int, default=1, help="文件编号起始组（续拍用）")
     args = ap.parse_args()
 
     st = state()
@@ -66,8 +67,9 @@ def main():
     meta = {"layouts": args.layouts, "per_layout": args.per_layout, "turn_deg": args.turn,
             "battery_start": st.get("battery"), "sessions": []}
     saved = 0
-    for L in range(1, args.layouts + 1):
-        if ask(f"第 {L}/{args.layouts} 组：摆好物体后点「开始本组」\n"
+    for L in range(args.start_layout, args.start_layout + args.layouts):
+        hint = "先把机器人转向【没有人的空墙一侧】，物体摆成弧形（0.8–2m）确保转动时都在画面里。\n" if L == args.start_layout and args.start_layout > 1 else ""
+        if ask(f"{hint}第 {L} 组：摆好物体后点「开始本组」\n"
                f"（水瓶/纸箱/收纳包/拖鞋/电线）\n"
                f"要求：离画面边缘≥20cm；物体之间留 10cm 不遮挡；"
                f"距机器人 0.5–2.5m；别压在夹爪正前方。\n"

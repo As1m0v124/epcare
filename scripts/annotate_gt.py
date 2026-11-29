@@ -39,6 +39,7 @@ def main():
     ap.add_argument("--images", required=True, help="图片目录")
     ap.add_argument("--out", required=True, help="输出 JSONL")
     ap.add_argument("--labels", default="水瓶,盒子,收纳包,拖鞋,电线,其他")
+    ap.add_argument("--scale", type=float, default=2.0, help="显示放大倍数（小物体更好框）")
     args = ap.parse_args()
 
     labels = [x.strip() for x in args.labels.split(",") if x.strip()]
@@ -55,20 +56,22 @@ def main():
     cv2.setWindowProperty(WINDOW, cv2.WND_PROP_TOPMOST, 1)
     cv2.moveWindow(WINDOW, 80, 80)
 
+    S = max(1.0, float(args.scale))
     state = {"box": None, "drawing": False, "cur": labels[0], "boxes": [], "save": False, "skip": False}
 
     def on_mouse(event, x, y, flags, param):
         if event == cv2.EVENT_LBUTTONDOWN:
-            state["box"] = [x, y, x, y]
+            state["box"] = [x / S, y / S, x / S, y / S]
             state["drawing"] = True
         elif event == cv2.EVENT_MOUSEMOVE and state["drawing"]:
-            state["box"][2], state["box"][3] = x, y
+            state["box"][2], state["box"][3] = x / S, y / S
         elif event == cv2.EVENT_LBUTTONUP and state["drawing"]:
             state["drawing"] = False
             x1, y1, x2, y2 = state["box"]
             x1, x2 = sorted((x1, x2)); y1, y2 = sorted((y1, y2))
-            if x2 - x1 >= 6 and y2 - y1 >= 6:
-                state["boxes"].append({"label": state["cur"], "xyxy": [x1, y1, x2, y2]})
+            if x2 - x1 >= 3 and y2 - y1 >= 3:
+                state["boxes"].append({"label": state["cur"],
+                                       "xyxy": [round(x1, 1), round(y1, 1), round(x2, 1), round(y2, 1)]})
             state["box"] = None
 
     cv2.setMouseCallback(WINDOW, on_mouse)
@@ -82,15 +85,15 @@ def main():
             continue
         state.update({"boxes": [], "save": False, "skip": False, "box": None})
         while True:
-            show = img.copy()
+            show = cv2.resize(img, None, fx=S, fy=S, interpolation=cv2.INTER_LINEAR)
             for b in state["boxes"]:
-                x1, y1, x2, y2 = b["xyxy"]
+                x1, y1, x2, y2 = [int(round(v * S)) for v in b["xyxy"]]
                 cv2.rectangle(show, (x1, y1), (x2, y2), (0, 0, 255), 2)
-                cv2.putText(show, b["label"], (x1 + 2, max(12, y1 - 6)),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 1)
+                cv2.putText(show, b["label"], (x1 + 2, max(14, y1 - 6)),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255), 2)
             if state["box"]:
-                x1, y1, x2, y2 = state["box"]
-                cv2.rectangle(show, (x1, y1), (x2, y2), (0, 255, 0), 1)
+                x1, y1, x2, y2 = [int(round(v * S)) for v in state["box"]]
+                cv2.rectangle(show, (x1, y1), (x2, y2), (0, 255, 0), 2)
             bar = f"[{idx}/{len(todo)}] {fn} | 当前类别: {state['cur']} | 框数: {len(state['boxes'])}"
             cv2.rectangle(show, (0, 0), (show.shape[1], 30), (0, 0, 0), -1)
             cv2.putText(show, bar, (8, 21), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 255, 0), 1)
