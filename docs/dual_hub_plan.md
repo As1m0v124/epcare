@@ -23,7 +23,8 @@
 | **网页标注/滑块 UI** | `backend/static/index.html` → 「数据中台」页 | ✅ 2026-11-30：锁文件/配额/滑块预览/点击标接触点/保存/金丝雀提交 |
 | 安全校验接口 | `POST /api/eval-hub/verify-z3-motion` | ✅ |
 | 30 帧 GT + GDINO 精度 | `data/gt_gt30/gt.jsonl`、`results/gt_eval.md` | ✅ AP@0.5 0.542 / F1 0.633（87 计分框） |
-| **双模型竞技场 UI** | 同上 | ⬜ 待 5070 上线 + 前端 |
+| 30 帧双模型对比 | `results/det_la_30.jsonl`、`results/gt_eval.md` | ✅ 2026-11-30：GDINO AP 0.5416 / F1 0.6331；LA AP 0.1113 / F1 0.2293（LA 无置信度、FP 384，只作对照） |
+| **双模型竞技场 UI** | 同上 | ⬜ 数据已就绪，前端未做 |
 | **TidyBot 拖拽纠偏进化** | `backend/app.py` + 前端 | ⬜ 待做 |
 
 ## 三、Tier-1 验收（对照规划）

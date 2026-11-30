@@ -73,6 +73,7 @@ def run_la(files, images, labels, model_path, max_side, max_new_tokens):
     rows = []
     for fn in files:
         img = Image.open(os.path.join(images, fn)).convert("RGB")
+        orig_w, orig_h = img.size
         if max(img.size) > max_side:
             img.thumbnail((max_side, max_side), Image.LANCZOS)
         w, h = img.size
@@ -99,8 +100,9 @@ def run_la(files, images, labels, model_path, max_side, max_new_tokens):
             text = text if isinstance(text, str) else tok.batch_decode(text, skip_special_tokens=True)[0]
             seen = set()
             for x1, y1, x2, y2 in BOX_RE.findall(text):
-                box = [round(int(x1) / 1000 * w, 1), round(int(y1) / 1000 * h, 1),
-                       round(int(x2) / 1000 * w, 1), round(int(y2) / 1000 * h, 1)]
+                # 模型输出 0–1000 归一化坐标，换算回原图尺寸（GT 在原图坐标系）
+                box = [round(int(x1) / 1000 * orig_w, 1), round(int(y1) / 1000 * orig_h, 1),
+                       round(int(x2) / 1000 * orig_w, 1), round(int(y2) / 1000 * orig_h, 1)]
                 key = tuple(round(v / 5) for v in box)
                 if key in seen:
                     continue
