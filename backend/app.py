@@ -859,9 +859,66 @@ def ranging_overview(request: Request):
                        "pred_b_m": round(zb, 3) if zb else None,
                        "err_b_pct": round(abs(zb - gt) / gt * 100, 1) if zb else None})
     errs = [p["err_b_pct"] for p in points if p["err_b_pct"] is not None]
+    img_dir = os.path.join(ROOT, "data", "ep_ranging", "images")
+    images = sorted(os.listdir(img_dir)) if os.path.isdir(img_dir) else []
     return {"quota": quota, "n_points": len(points),
             "mean_err_b_pct": round(sum(errs) / len(errs), 2) if errs else None,
-            "lock": lock, "points": points}
+            "lock": lock, "points": points, "images": images}
+
+
+@app.get("/api/data-hub/image/{name}")
+def ranging_image(request: Request, name: str):
+    """读取 data/ep_ranging/images 下的标定图（用于网页标注）。"""
+    require(request)
+    base = os.path.abspath(os.path.join(ROOT, "data", "ep_ranging", "images"))
+    p = os.path.abspath(os.path.join(base, os.path.basename(name)))
+    if not p.startswith(base) or not os.path.exists(p):
+        raise HTTPException(404, "图片不存在")
+    return FileResponse(p)
+
+
+@app.post("/api/data-hub/measurement")
+def add_ranging_measurement(request: Request, payload: dict = Body(...)):
+    """网页标注：追加一条「图片/物体/真值/接触点」到 measurements.csv。"""
+    u = require(request, "admin")
+    import csv as _csv
+    name = os.path.basename(str(payload.get("file", "")))
+    img_path = os.path.join(ROOT, "data", "ep_ranging", "images", name)
+    if not name or not os.path.exists(img_path):
+        raise HTTPException(404, "图片不存在")
+    try:
+        distance_m = float(payload["distance_m"])
+        u_px = float(payload["u_px"])
+        v_px = float(payload["v_px"])
+    except (KeyError, TypeError, ValueError):
+        raise HTTPException(400, "distance_m / u_px / v_px 必须是数字")
+    if distance_m <= 0 or u_px < 0 or v_px < 0:
+        raise HTTPException(400, "距离必须 >0，接触点坐标必须 >=0")
+    row = {
+        "file": name,
+        "object": str(payload.get("object", "")).strip() or "未命名",
+        "distance_m": round(distance_m, 3),
+        "distance_tiles": round(distance_m / 0.6, 2),
+        "surface": str(payload.get("surface", "瓷砖")).strip() or "瓷砖",
+        "light": str(payload.get("light", "白天")).strip() or "白天",
+        "u_px": round(u_px, 1),
+        "v_px": round(v_px, 1),
+        "note": "web-annotate",
+        "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+    }
+    if payload.get("dry_run"):
+        return {"ok": True, "dry_run": True, "row": row}
+    csv_path = os.path.join(ROOT, "data", "ep_ranging", "measurements.csv")
+    fields = ["file", "object", "distance_m", "distance_tiles", "surface", "light",
+              "u_px", "v_px", "note", "ts"]
+    new_file = not os.path.exists(csv_path) or os.path.getsize(csv_path) == 0
+    with open(csv_path, "a", newline="", encoding="utf-8") as f:
+        w = _csv.DictWriter(f, fieldnames=fields)
+        if new_file:
+            w.writeheader()
+        w.writerow(row)
+    db.audit(u["username"], "ranging_annotate", f"{name} {row['object']} {distance_m}m")
+    return {"ok": True, "row": row}
 
 
 @app.post("/api/data-hub/recalibrate-commit")
@@ -881,9 +938,9 @@ def recalibrate_commit(request: Request, payload: dict = Body(...)):
         raise HTTPException(400, f"有效标定点太少（{len(pts)}），至少 5 个")
     best = None
     for yh in range(-1080, 721, 2):
-        r_ = [1.0 / (v - yh) for v, _ in pts]
         if any(abs(v - yh) < 1 for v, _ in pts):
             continue
+        r_ = [1.0 / (v - yh) for v, _ in pts]
         z = [g for _, g in pts]
         den = sum(x * x for x in r_)
         if den <= 0:

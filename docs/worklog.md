@@ -467,3 +467,38 @@ NYU `.mat` 的图像与深度是转置存储（旋转+镜像），还原后 AbsR
 2. 小规模重跑 F2/F3；LocateAnything vs Grounding DINO 同图对照；
 3. 继续按 `docs/git_workflow.md` 每天提交、每周打 tag；
 4. 回实验室补 200 张测距/300 张标注（真机两项已完成，不再重录）。
+
+---
+
+## 2026-11-30（周日）｜同步双中台分支 + 数据中台 UI 完成
+
+### 🔄 GitHub 同步
+
+- 远端 26 个新提交（标定在线测距、30 帧 GT、Z3 安全契约、双中台规划、巡检照片等）已快进到 `aca4c55`；
+- 新增 `docs/dual_hub_plan.md`，确认剩余项：网页标注/滑块 UI、双模型竞技场 UI、TidyBot 纠偏。
+
+### ✅ 数据中台 UI（网页）
+
+- 新增「🧪 数据中台」页：当前锁文件、采集配额、B 标定滑块预览、标定点误差表；
+- 新增网页标注：选择标定图 → 点击物体底部接触点 → 输入真值与物体 → 保存追加到 `measurements.csv`；
+- 新增后端接口：
+  - `GET /api/data-hub/image/{name}`（带鉴权读取 `data/ep_ranging/images`）；
+  - `POST /api/data-hub/measurement`（校验并追加 CSV，支持 `dry_run`）；
+- 滑块只做预览；提交按钮走后端重新拟合 + 金丝雀门禁（AbsRel 不退化才写 lock）。
+
+### 🐛 修复
+
+- `recalibrate-commit` 在 `y_h == v_px` 时先做除法导致 `ZeroDivisionError`；改为先跳过冲突 `y_h` 再计算。
+
+### 🧪 验证
+
+- 9 张标定图：概览 9 点 / 平均 B 误差 2.04%；图片接口 200；dry-run/保存各 200；
+- 10 点（含测试点）提交重拟合：canary 通过，写入 a=87.33 / y_h=-10 / AbsRel 2.73%；
+- 测试后已恢复 `measurements.csv`、`calibration_lock.json`、`db/epcare.db`，正式数据未改变；
+- 前端 JS `node --check`、后端 `py_compile` 通过。
+
+### 📌 待做
+
+- 双模型竞技场 UI（5070 端 LocateAnything 独立服务 + 网页模型下拉）；
+- TidyBot 拖拽纠偏进化；
+- 200 张测距/300 张标注（需真机）。

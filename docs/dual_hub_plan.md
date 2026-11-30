@@ -9,7 +9,7 @@
 1. **互动式数据中台**：网页上标注 GT 框 + 地面接触点 + 测距真值，实时看方法 A/B/C 残差，标定参数一键热更新；
 2. **评估与自进化中台**：Grounding DINO vs LocateAnything-3B 竞技场、Z3 制动/抓取安全包络、TidyBot 收纳偏好纠偏进化。
 
-## 二、当前状态（2026-11-29）
+## 二、当前状态（2026-11-30）
 
 | 模块 | 文件 | 状态 |
 |---|---|---|
@@ -19,9 +19,10 @@
 | Z3 安全契约 | `backend/z3_ep_safety_verifier.py` | ✅ C0–C5，move/grab 分动作，UNSAT core |
 | 变异体自检 | `scripts/verify_epcare_z3_mutants.py` | ✅ 10/10 击杀 |
 | 数据中台接口 | `GET /api/data-hub/ranging-overview`、`POST /api/data-hub/recalibrate-commit` | ✅ 含「AbsRel 不退化才写 lock」金丝雀门禁 |
+| 数据中台标注接口 | `GET /api/data-hub/image/{name}`、`POST /api/data-hub/measurement` | ✅ 2026-11-30 新增 |
+| **网页标注/滑块 UI** | `backend/static/index.html` → 「数据中台」页 | ✅ 2026-11-30：锁文件/配额/滑块预览/点击标接触点/保存/金丝雀提交 |
 | 安全校验接口 | `POST /api/eval-hub/verify-z3-motion` | ✅ |
 | 30 帧 GT + GDINO 精度 | `data/gt_gt30/gt.jsonl`、`results/gt_eval.md` | ✅ AP@0.5 0.542 / F1 0.633（87 计分框） |
-| **网页标注/滑块 UI** | `backend/static/index.html` | ⬜ 待做（后端已就绪） |
 | **双模型竞技场 UI** | 同上 | ⬜ 待 5070 上线 + 前端 |
 | **TidyBot 拖拽纠偏进化** | `backend/app.py` + 前端 | ⬜ 待做 |
 
