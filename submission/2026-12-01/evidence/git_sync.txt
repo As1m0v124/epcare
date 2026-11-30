@@ -1,0 +1,21 @@
+# Git 同步记录（2026-11-30）
+
+f3fa71e merge: LA 坐标修复与 30 帧双模型对比
+e091a80 fix(det_run): LA 框坐标回到原图；补 30 帧双模型对比
+8cef934 merge: 数据中台网页标注与滑块 UI
+7e9ec38 feat(datahub): 网页标注 + 标定滑块 + 金丝雀提交
+aca4c55 docs: 双中台规划落地记录 + 本周巡检照片与任务库
+d4205a6 feat(tier1): 标定参数接入在线测距 + Z3 安全契约 10/10 变异体
+4261d0d results: 30 帧 GT 真实精度（GDINO AP@0.5 0.542 / F1 0.633）+ 报告 2.6 节
+f808bdb feat(annotate): 自定义类别（按 n 输入，labels.json 持久化）+ --redo 预载已有框继续补标
+5ba27ba data: 30 张干净 GT 帧（无人物）+ GDINO 四类基线（170 框/2.68s）
+cf10165 chore: 采帧弹窗明确写「右转（顺时针）」
+8831ddf fix: 左右转彻底纠正（实测 z>0=左转）
+61075d1 fix: 自定义路线左右转方向反了（turn_left 应为 -z、turn_right 为 +z，与遥控 Q/E 一致）
+
+main: f3fa71ee50872b27730cdd3616a3f77128173237
+remote: f3fa71ee50872b27730cdd3616a3f77128173237
+
+## main...origin/main
+ M db/epcare.db
+?? submission/2026-12-01/

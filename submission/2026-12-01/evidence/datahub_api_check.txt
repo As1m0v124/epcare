@@ -1,0 +1,5 @@
+GET /api/data-hub/ranging-overview -> 200; images=9 points=9 mean_err_b_pct=2.04
+GET /api/data-hub/image/1794130877_000.jpg -> 200 image/jpeg 46898 bytes
+POST /api/data-hub/measurement dry_run -> 200 (tested; not persisted)
+POST /api/data-hub/measurement -> 200 (test row; restored after test)
+POST /api/data-hub/recalibrate-commit -> 200 (test canary; lock restored after test)
