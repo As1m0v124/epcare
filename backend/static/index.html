@@ -82,6 +82,7 @@ th{color:var(--muted);font-weight:600}
   <a data-v="rooms">📍 房间与地标</a>
   <a data-v="alerts">🚨 告警中心</a>
   <a data-v="eval">📈 评测与数据</a>
+  <a data-v="datahub">🧪 数据中台</a>
   <a data-v="device">🔧 设备与安全</a>
   <a data-v="audit">🧾 设置 / 审计</a>
 </nav>
@@ -240,6 +241,46 @@ th{color:var(--muted);font-weight:600}
     <p class="small">数据来源：results/*.json（由 week1.py 等脚本生成，非前端写死）。</p>
   </section>
 
+  <section class="view" id="v-datahub">
+    <h2>数据中台 · 测距标定</h2>
+    <div class="grid g2">
+      <div class="panel"><h3>当前锁文件</h3><div id="dhLock" class="small">…</div></div>
+      <div class="panel"><h3>采集配额</h3><div id="dhQuota" class="small">…</div></div>
+    </div>
+    <div class="panel" style="margin-top:12px">
+      <h3>B 地平面标定滑块（预览）</h3>
+      <div class="row">
+        <label class="small">a <input id="dhA" type="range" min="60" max="130" step="0.1" oninput="dhRecalc()"><span id="dhAV">—</span></label>
+        <label class="small">y_h <input id="dhYh" type="range" min="-60" max="40" step="1" oninput="dhRecalc()"><span id="dhYhV">—</span></label>
+        <button onclick="dhReset()">恢复锁文件</button>
+      </div>
+      <div id="dhSummary" class="small" style="margin:8px 0">…</div>
+      <div class="row"><button class="btn-acc" onclick="dhCommit(false)">提交重拟合（金丝雀）</button><button onclick="dhCommit(true)">强制提交</button><button onclick="loadDataHub()">刷新</button></div>
+      <div id="dhMsg" class="small"></div>
+    </div>
+    <div class="panel" style="margin-top:12px">
+      <h3>网页标注（点击图片底部接触点）</h3>
+      <div class="row">
+        <select id="dhImg" onchange="dhPickImage()"></select>
+        <label class="small">物体 <input id="dhObj" value="水瓶" style="width:90px"></label>
+        <label class="small">真值 m <input id="dhDist" type="number" step="0.1" value="0.6" style="width:80px"></label>
+        <label class="small">地面 <input id="dhSurface" value="瓷砖" style="width:70px"></label>
+        <label class="small">光照 <input id="dhLight" value="白天" style="width:70px"></label>
+      </div>
+      <div style="position:relative;display:inline-block;margin-top:8px;max-width:100%">
+        <img id="dhPic" style="max-width:100%;border-radius:8px;cursor:crosshair" onclick="dhClick(event)">
+        <span id="dhDot" style="display:none;position:absolute;width:10px;height:10px;border:2px solid lime;border-radius:50%;transform:translate(-5px,-5px);pointer-events:none"></span>
+      </div>
+      <div id="dhPoint" class="small">未选点</div>
+      <div class="row"><button class="btn-acc" onclick="dhSavePoint()">保存标注</button><button onclick="dhPickImage()">重置选点</button></div>
+      <div id="dhSaveMsg" class="small"></div>
+    </div>
+    <div class="panel" style="margin-top:12px">
+      <h3>标定点（B 预测 vs 真值）</h3>
+      <table id="dhTable"><thead><tr><th>文件</th><th>物体</th><th>v_px</th><th>GT(m)</th><th>B 预测(m)</th><th>误差</th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
   <section class="view" id="v-device">
     <h2>设备与安全</h2>
     <div class="grid g2">
@@ -338,7 +379,7 @@ function nav(v){
   if(v!=='cockpit') clearInterval(FRAME_TIMER);
   $$('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
   $$('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
-  ({dashboard:loadDashboard,cockpit:loadCockpit,patrol:loadPatrol,find:()=>{},rules:loadRules,rooms:loadRooms,alerts:loadAlerts,eval:loadEval,device:loadDevice,audit:loadAudit}[v]||(()=>{}))();
+  ({dashboard:loadDashboard,cockpit:loadCockpit,patrol:loadPatrol,find:()=>{},rules:loadRules,rooms:loadRooms,alerts:loadAlerts,eval:loadEval,datahub:loadDataHub,device:loadDevice,audit:loadAudit}[v]||(()=>{}))();
 }
 $$('#nav a').forEach(a=>a.onclick=()=>nav(a.dataset.v));
 
@@ -775,6 +816,88 @@ async function loadEval(){
   const da=ev['F1 DA-2K'];if(da)rows.push(['F1 单目深度','DA-2K 点对准确率',da.accuracy,'95.3%']);
   const rc=ev['F2 RefCOCO'];if(rc&&rc.results){Object.entries(rc.results).forEach(([sp,r])=>{rows.push(['F2 指代定位','RefCOCO '+sp+' Top-1',r.accuracy+'%（'+r.n_refs+' 条）','论文 '+r.paper_accuracy+'%']);});}
   $('#evalTable tbody').innerHTML=rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')||'<tr><td colspan="4">暂无结果</td></tr>';
+}
+let DH=null, DHPOINT={u:null,v:null};
+async function loadDataHub(){
+  try{
+    DH=await api('/api/data-hub/ranging-overview');
+    const lock=DH.lock||{}, b=lock.method_b||{}, c=lock.method_c||{};
+    $('#dhLock').innerHTML=[
+      `<div>版本：${lock.version||'—'}</div>`,
+      `<div>B：a=${b.a??'—'} · y_h=${b.y_h??'—'} · AbsRel=${b.absrel??'—'}</div>`,
+      `<div>C：a=${c.a??'—'} · b=${c.b??'—'} · AbsRel=${c.absrel??'—'}</div>`,
+      `<div>alpha_fuse：${lock.alpha_fuse??'—'}</div>`,
+      `<div>数据集：${(lock.dataset&&lock.dataset.files)||'—'} 张 / ${(lock.dataset&&lock.dataset.points)||'—'} 点</div>`
+    ].join('');
+    const q=DH.quota||{};
+    $('#dhQuota').innerHTML=Object.keys(q).length?Object.entries(q).map(([k,v])=>`<div>${k}：${v} 张</div>`).join(''):'暂无';
+    const a=Number(b.a??90.12), yh=Number(b.y_h??-12);
+    $('#dhA').value=a; $('#dhYh').value=yh;
+    const sel=$('#dhImg'), imgs=DH.images||[], cur=sel.value;
+    sel.innerHTML=imgs.map(f=>`<option value="${f}">${f}</option>`).join('')||'<option value="">无标定图</option>';
+    if(cur && imgs.includes(cur)) sel.value=cur;
+    dhPickImage();
+    dhRecalc();
+  }catch(e){$('#dhMsg').textContent='加载失败：'+e.message}
+}
+function dhRecalc(){
+  if(!DH)return;
+  const a=Number($('#dhA').value), yh=Number($('#dhYh').value);
+  $('#dhAV').textContent=a.toFixed(2); $('#dhYhV').textContent=yh.toFixed(0);
+  const pts=(DH.points||[]).map(p=>{
+    const den=Number(p.v_px)-yh;
+    const z=den>1?a/den:null;
+    const err=z?Math.abs(z-p.gt_m)/p.gt_m*100:null;
+    return {...p,z,err};
+  });
+  const errs=pts.map(p=>p.err).filter(x=>x!=null);
+  const mean=errs.length?errs.reduce((x,y)=>x+y,0)/errs.length:null;
+  $('#dhSummary').innerHTML=`预览 AbsRel：<b>${mean==null?'—':mean.toFixed(2)+'%'}</b>（${errs.length}/${pts.length} 点有效）<br><span class="small">滑块只做预览；提交时后端按 CSV 重新拟合 B，并通过金丝雀门禁。</span>`;
+  $('#dhTable tbody').innerHTML=pts.map(p=>`<tr><td>${p.file||''}</td><td>${p.object||''}</td><td>${p.v_px}</td><td>${p.gt_m}</td><td>${p.z==null?'—':p.z.toFixed(3)}</td><td>${p.err==null?'—':p.err.toFixed(1)+'%'}</td></tr>`).join('')||'<tr><td colspan="6">暂无标定点</td></tr>';
+}
+function dhReset(){
+  if(!DH)return;
+  const b=(DH.lock||{}).method_b||{};
+  $('#dhA').value=Number(b.a??90.12); $('#dhYh').value=Number(b.y_h??-12); dhRecalc();
+}
+function dhPickImage(){
+  const f=$('#dhImg').value, img=$('#dhPic'), dot=$('#dhDot');
+  DHPOINT={u:null,v:null}; dot.style.display='none';
+  $('#dhPoint').textContent='未选点'; $('#dhSaveMsg').textContent='';
+  if(!f){img.removeAttribute('src');return;}
+  img.src='/api/data-hub/image/'+encodeURIComponent(f);
+}
+function dhClick(e){
+  const img=$('#dhPic');
+  if(!img.naturalWidth) return;
+  const u=e.offsetX*img.naturalWidth/img.clientWidth;
+  const v=e.offsetY*img.naturalHeight/img.clientHeight;
+  DHPOINT={u:Math.round(u*10)/10,v:Math.round(v*10)/10};
+  const dot=$('#dhDot');
+  dot.style.left=e.offsetX+'px'; dot.style.top=e.offsetY+'px'; dot.style.display='block';
+  $('#dhPoint').textContent=`u=${DHPOINT.u.toFixed(1)} · v=${DHPOINT.v.toFixed(1)}（原图 ${img.naturalWidth}×${img.naturalHeight}）`;
+}
+async function dhSavePoint(){
+  if(DHPOINT.u==null){$('#dhSaveMsg').textContent='先在图片上点物体底部接触点';return;}
+  const file=$('#dhImg').value;
+  if(!file){$('#dhSaveMsg').textContent='没有可标注的图片';return;}
+  try{
+    const r=await api('/api/data-hub/measurement',{method:'POST',body:JSON.stringify({
+      file, object:$('#dhObj').value, distance_m:Number($('#dhDist').value),
+      u_px:DHPOINT.u, v_px:DHPOINT.v,
+      surface:$('#dhSurface').value, light:$('#dhLight').value
+    })});
+    const msg=`<div class="chip ok">已保存</div> ${r.row.object} · ${r.row.distance_m}m · u=${r.row.u_px}, v=${r.row.v_px}`;
+    await loadDataHub();
+    $('#dhSaveMsg').innerHTML=msg;
+  }catch(e){$('#dhSaveMsg').innerHTML=`<div class="chip bad">保存失败</div> ${e.message}`}
+}
+async function dhCommit(force){
+  try{
+    const r=await api('/api/data-hub/recalibrate-commit',{method:'POST',body:JSON.stringify({force:!!force})});
+    $('#dhMsg').innerHTML=`<div class="chip ok">已写入</div> a=${r.fit.a} · y_h=${r.fit.y_h} · AbsRel=${(r.fit.absrel*100).toFixed(2)}% · 金丝雀=${r.canary_passed?'通过':'强制跳过'}`;
+    await loadDataHub();
+  }catch(e){$('#dhMsg').innerHTML=`<div class="chip bad">提交失败</div> ${e.message}`}
 }
 async function loadDevice(){
   const st=await api('/api/control/state');$('#deviceState').innerHTML=JSON.stringify(st,null,1);
