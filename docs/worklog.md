@@ -489,6 +489,15 @@ NYU `.mat` 的图像与深度是转置存储（旋转+镜像），还原后 AbsR
 ### 🐛 修复
 
 - `recalibrate-commit` 在 `y_h == v_px` 时先做除法导致 `ZeroDivisionError`；改为先跳过冲突 `y_h` 再计算。
+- `det_run.py` 的 `run_la` 把 512 缩放图上的归一化框直接当原图坐标，导致 LA 与 GT 完全对不上（AP/F1 全 0）；改为乘回原图宽高。
+
+### ✅ 30 帧双模型对比（GDINO vs LocateAnything）
+
+- 输入：`submission/2026-11-17/evidence/gt30_frames` 30 张 + `gt30_gt.jsonl` 87 个计分框；
+- GDINO：P 0.846 / R 0.506 / F1 **0.633** / AP@0.5 **0.5416** / 1959ms；
+- LocateAnything：P 0.137 / R 0.701 / F1 **0.229** / AP@0.5 **0.1113** / 3560ms / FP 384；
+- LA 无置信度（score 固定 1.0），阈值不可调，FP 多；只作 F2 对照臂，主线仍 Grounding DINO；
+- 产物：`results/det_la_30.jsonl`、`results/gt_eval.md`。
 
 ### 🧪 验证
 
