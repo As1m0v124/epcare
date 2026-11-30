@@ -1,0 +1,432 @@
+[
+  {
+    "id": 25,
+    "kind": "patrol",
+    "payload": {
+      "side_m": 0.3,
+      "square": true,
+      "forward_speed": 0.35,
+      "turn_speed": 60.0
+    },
+    "status": "finished",
+    "result": {
+      "steps": [
+        {
+          "corner": 1,
+          "action": "forward 0.3m",
+          "result": "ok"
+        },
+        {
+          "corner": 1,
+          "action": "turn 90°",
+          "result": "ok"
+        },
+        {
+          "corner": 2,
+          "action": "forward 0.3m",
+          "result": "ok"
+        },
+        {
+          "corner": 2,
+          "action": "turn 90°",
+          "result": "ok"
+        },
+        {
+          "corner": 3,
+          "action": "forward 0.3m",
+          "result": "ok"
+        },
+        {
+          "corner": 3,
+          "action": "turn 90°",
+          "result": "ok"
+        },
+        {
+          "corner": 4,
+          "action": "forward 0.3m",
+          "result": "ok"
+        },
+        {
+          "corner": 4,
+          "action": "turn 90°",
+          "result": "ok"
+        }
+      ],
+      "shots": [
+        "results/patrol/loop_25_1.jpg",
+        "results/patrol/loop_25_2.jpg",
+        "results/patrol/loop_25_3.jpg",
+        "results/patrol/loop_25_4.jpg"
+      ]
+    },
+    "created": "2026-11-29T16:00:56",
+    "finished": "2026-11-29T16:01:14"
+  },
+  {
+    "id": 26,
+    "kind": "patrol",
+    "payload": {
+      "side_m": 0.3,
+      "square": true,
+      "forward_speed": 1.0,
+      "turn_speed": 60.0
+    },
+    "status": "finished",
+    "result": {
+      "steps": [
+        {
+          "corner": 1,
+          "action": "forward 0.3m",
+          "result": "ok"
+        },
+        {
+          "corner": 1,
+          "action": "turn 90°",
+          "result": "ok"
+        },
+        {
+          "corner": 2,
+          "action": "forward 0.3m",
+          "result": "ok"
+        },
+        {
+          "corner": 2,
+          "action": "turn 90°",
+          "result": "ok"
+        },
+        {
+          "corner": 3,
+          "action": "forward 0.3m",
+          "result": "ok"
+        },
+        {
+          "corner": 3,
+          "action": "turn 90°",
+          "result": "ok"
+        },
+        {
+          "corner": 4,
+          "action": "forward 0.3m",
+          "result": "ok"
+        },
+        {
+          "corner": 4,
+          "action": "turn 90°",
+          "result": "ok"
+        }
+      ],
+      "shots": [
+        "results/patrol/loop_26_1.jpg",
+        "results/patrol/loop_26_2.jpg",
+        "results/patrol/loop_26_3.jpg",
+        "results/patrol/loop_26_4.jpg"
+      ]
+    },
+    "created": "2026-11-29T16:01:23",
+    "finished": "2026-11-29T16:01:34"
+  },
+  {
+    "id": 27,
+    "kind": "patrol",
+    "payload": {
+      "side_m": 0.3,
+      "square": true,
+      "forward_speed": 1.0,
+      "turn_speed": 60.0
+    },
+    "status": "finished",
+    "result": {
+      "steps": [
+        {
+          "corner": 1,
+          "action": "forward 0.3m",
+          "result": "ok"
+        },
+        {
+          "corner": 1,
+          "action": "turn 90°",
+          "result": "ok"
+        },
+        {
+          "corner": 2,
+          "action": "forward 0.3m",
+          "result": "ok"
+        },
+        {
+          "corner": 2,
+          "action": "turn 90°",
+          "result": "ok"
+        },
+        {
+          "corner": 3,
+          "action": "forward 0.3m",
+          "result": "ok"
+        },
+        {
+          "corner": 3,
+          "action": "turn 90°",
+          "result": "ok"
+        },
+        {
+          "corner": 4,
+          "action": "forward 0.3m",
+          "result": "ok"
+        },
+        {
+          "corner": 4,
+          "action": "turn 90°",
+          "result": "ok"
+        }
+      ],
+      "shots": [
+        "results/patrol/loop_27_1.jpg",
+        "results/patrol/loop_27_2.jpg",
+        "results/patrol/loop_27_3.jpg",
+        "results/patrol/loop_27_4.jpg"
+      ]
+    },
+    "created": "2026-11-29T16:01:52",
+    "finished": "2026-11-29T16:02:04"
+  },
+  {
+    "id": 28,
+    "kind": "patrol",
+    "payload": {
+      "side_m": 0.3,
+      "square": true,
+      "forward_speed": 0.35,
+      "turn_speed": 60.0
+    },
+    "status": "aborted",
+    "result": {
+      "steps": [
+        {
+          "corner": 1,
+          "action": "forward 0.3m",
+          "result": "ok"
+        },
+        {
+          "corner": 1,
+          "action": "turn 90°",
+          "result": "ok"
+        },
+        {
+          "corner": 2,
+          "action": "forward 0.3m",
+          "result": "ok"
+        },
+        {
+          "corner": 2,
+          "action": "turn 90°",
+          "result": "ok"
+        },
+        {
+          "corner": 3,
+          "result": "aborted: estop"
+        }
+      ],
+      "shots": [
+        "results/patrol/loop_28_1.jpg",
+        "results/patrol/loop_28_2.jpg"
+      ]
+    },
+    "created": "2026-11-29T16:08:40",
+    "finished": "2026-11-29T16:08:48"
+  },
+  {
+    "id": 29,
+    "kind": "route",
+    "payload": {
+      "steps": [
+        {
+          "action": "forward",
+          "note": "",
+          "value": 1.0
+        },
+        {
+          "action": "turn_right",
+          "note": "",
+          "value": 90.0
+        },
+        {
+          "action": "forward",
+          "note": "",
+          "value": 0.3
+        },
+        {
+          "action": "turn_right",
+          "note": "",
+          "value": 90.0
+        },
+        {
+          "action": "forward",
+          "note": "",
+          "value": 1.0
+        },
+        {
+          "action": "turn_right",
+          "note": "",
+          "value": 90.0
+        },
+        {
+          "action": "forward",
+          "note": "",
+          "value": 0.3
+        },
+        {
+          "action": "turn_right",
+          "note": "",
+          "value": 90.0
+        }
+      ],
+      "forward_speed": 0.5,
+      "turn_speed": 60.0
+    },
+    "status": "aborted",
+    "result": {
+      "steps": [
+        {
+          "step": 1,
+          "action": "forward",
+          "result": "failed: 控制服务: {\"detail\":\"动作执行超时：连接可能已失效，请重新连接\"}"
+        },
+        {
+          "step": 2,
+          "action": "turn_right",
+          "result": "skipped"
+        },
+        {
+          "step": 3,
+          "action": "forward",
+          "result": "skipped"
+        },
+        {
+          "step": 4,
+          "action": "turn_right",
+          "result": "skipped"
+        },
+        {
+          "step": 5,
+          "action": "forward",
+          "result": "skipped"
+        },
+        {
+          "step": 6,
+          "action": "turn_right",
+          "result": "skipped"
+        },
+        {
+          "step": 7,
+          "action": "forward",
+          "result": "skipped"
+        },
+        {
+          "step": 8,
+          "action": "turn_right",
+          "result": "skipped"
+        }
+      ],
+      "shots": []
+    },
+    "created": "2026-11-29T16:15:24",
+    "finished": "2026-11-29T16:15:36"
+  },
+  {
+    "id": 30,
+    "kind": "route",
+    "payload": {
+      "steps": [
+        {
+          "action": "forward",
+          "note": "",
+          "value": 1.0
+        },
+        {
+          "action": "turn_right",
+          "note": "",
+          "value": 90.0
+        },
+        {
+          "action": "forward",
+          "note": "",
+          "value": 0.3
+        },
+        {
+          "action": "turn_right",
+          "note": "",
+          "value": 90.0
+        },
+        {
+          "action": "forward",
+          "note": "",
+          "value": 1.0
+        },
+        {
+          "action": "turn_right",
+          "note": "",
+          "value": 90.0
+        },
+        {
+          "action": "forward",
+          "note": "",
+          "value": 0.3
+        },
+        {
+          "action": "turn_right",
+          "note": "",
+          "value": 90.0
+        }
+      ],
+      "forward_speed": 0.5,
+      "turn_speed": 60.0
+    },
+    "status": "aborted",
+    "result": {
+      "steps": [
+        {
+          "step": 1,
+          "action": "forward",
+          "result": "failed: 控制服务: {\"detail\":\"动作执行超时：连接可能已失效，请重新连接\"}"
+        },
+        {
+          "step": 2,
+          "action": "turn_right",
+          "result": "skipped"
+        },
+        {
+          "step": 3,
+          "action": "forward",
+          "result": "skipped"
+        },
+        {
+          "step": 4,
+          "action": "turn_right",
+          "result": "skipped"
+        },
+        {
+          "step": 5,
+          "action": "forward",
+          "result": "skipped"
+        },
+        {
+          "step": 6,
+          "action": "turn_right",
+          "result": "skipped"
+        },
+        {
+          "step": 7,
+          "action": "forward",
+          "result": "skipped"
+        },
+        {
+          "step": 8,
+          "action": "turn_right",
+          "result": "skipped"
+        }
+      ],
+      "shots": []
+    },
+    "created": "2026-11-29T16:16:47",
+    "finished": "2026-11-29T16:16:59"
+  }
+]
