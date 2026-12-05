@@ -12,8 +12,8 @@
 | **本周提交（第 7 周）** | 12/08 进度报告草稿（含导师回复要点） | [submission/2026-12-08/01_进度报告_草稿.md](submission/2026-12-08/01_进度报告_草稿.md) |
 | **本周真机证据** | 真机巡检 `#34–#67`、自动返航 `0.76cm`、急停 `423` 审计与 `analyze_logs.py` 摘要 | [submission/2026-12-08/evidence/patrol_estop_verification.md](submission/2026-12-08/evidence/patrol_estop_verification.md) |
 | **本周测距标定** | 30 张跨材质（瓷砖+木地板）A/B/C 残差对比（C `4.12%` vs B `12.65%` vs A `145.37%`）与锁定参数 | [submission/2026-12-08/evidence/ranging_30pt_2026-12-05.md](submission/2026-12-08/evidence/ranging_30pt_2026-12-05.md)、[data/ep_ranging/calibration_lock.json](data/ep_ranging/calibration_lock.json) |
-| **本周检测优化** | 30 帧 GT `--by-class` 评测表（`mAP 0.1998 → 0.5155`）与 4×3 对比图 | [results/gt_eval.md](results/gt_eval.md)、[results/gt30_joint_compare.jpg](results/gt30_joint_compare.jpg) |
-| **单测与形式验证** | **`pytest` 28 项全绿** + Z3 C0–C5 `10/10` 变异体击杀 | [tests/test_epcare.py](tests/test_epcare.py)、[scripts/verify_epcare_z3_mutants.py](scripts/verify_epcare_z3_mutants.py) |
+| **本周检测优化** | 30 帧 GT `--by-class` 评测表（`mAP 0.1998 → 0.5155`）与 5 层前景/自爪过滤实测对比（背景 `-67.6%` / Top-1 `100%`） | [results/gt_eval.md](results/gt_eval.md)、[results/gt30_joint_compare.jpg](results/gt30_joint_compare.jpg)、[submission/2026-12-08/evidence/bg_filter_verification_2026-12-05.md](submission/2026-12-08/evidence/bg_filter_verification_2026-12-05.md) |
+| **单测与形式验证** | **`pytest` 30 项全绿** + Z3 C0–C5 `10/10` 变异体击杀 | [tests/test_epcare.py](tests/test_epcare.py)、[scripts/verify_epcare_z3_mutants.py](scripts/verify_epcare_z3_mutants.py) |
 | **跨主机交接** | 第 7 周 Mac ↔ RTX 5070 核验与现场待办清单 | [docs/handoff_week7_2026-12-05.md](docs/handoff_week7_2026-12-05.md) |
 | **技术报告 & 工程台账** | 技术报告草稿（v0.5）、双中台方案、问题台账（#1–#34）、每日日志、错题本 | [docs/technical_report_draft.md](docs/technical_report_draft.md)、[docs/dual_hub_plan.md](docs/dual_hub_plan.md)、[docs/known_issues.md](docs/known_issues.md)、[docs/worklog.md](docs/worklog.md)、[LESSONS.md](LESSONS.md) |
 | **AI 编程对话归档** | 本项目脱敏会话归档（含 10/20 – 11/29，Mac 侧已补齐） | [agent-sessions/INDEX.md](agent-sessions/INDEX.md)、[scripts/export_zcode_session.py](scripts/export_zcode_session.py) |
@@ -37,7 +37,7 @@
 
 | 周期 | 目录 | 核心交付内容 |
 |---|---|---|
-| **第 7 周（12/08）** | [submission/2026-12-08/](submission/2026-12-08/) | `--by-class` mAP `0.5155`、真机 `#34–#67`（返航 `0.76cm`）、急停 `423` 审计、`analyze_logs.py` 摘要、定时抓拍样例、双视角视频登记 |
+| **第 7 周（12/08）** | [submission/2026-12-08/](submission/2026-12-08/) | `--by-class` mAP `0.5155`、30 点跨材质测距（C `4.12%`）、5 层前景/自爪过滤（背景 `-67.6%`）、真机 `#34–#67`（返航 `0.76cm`）、急停 `423` 审计、`analyze_logs.py` 摘要、定时抓拍样例、双视角视频登记 |
 | **第 6 周（12/01）** | [submission/2026-12-01/](submission/2026-12-01/) | Z3 `10/10` 变异体、数据中台与 `calibration_lock.json`、LocateAnything-3B 30 帧对照、`#25–#28` 方形巡检 |
 | **第 5 周（11/17）** | [submission/2026-11-17/](submission/2026-11-17/) | 30 帧 EP 人工 GT 集、F1/F2 消融实验、5070 远程推理、工程规范与校验和 |
 | **第 4 周（11/10）** | [submission/2026-11-10/](submission/2026-11-10/) | 36 并发堆积卡死复现/消除、舵机 20 步稳定性、9 点测距标定 pilot、巡检 `#24` |

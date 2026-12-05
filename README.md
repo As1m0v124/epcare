@@ -12,9 +12,9 @@
 | 模块 | 复现/采用方案 | 关键实测指标 | 说明与复现入口 |
 |---|---|---|---|
 | **F1 单目深度与标定测距** | Depth Anything V2 (NeurIPS 2024) + 地平面/深度融合标定 (`calibration_lock.json`) | NYU-D `AbsRel 0.0624 / δ1 0.954`（论文 `0.053 / 0.973`）；DA-2K `94.78%`（论文 `95.3%`）；**30 张跨材质（瓷砖+木地板）留出测试：方法 C（DA-V2）`AbsRel 4.12% / δ1 1.00`** vs 方法 B `12.65%`（单瓷砖 `2.42%` / 单木地板 `3.64%`）vs 方法 A `145.37%` | `scripts/eval_depth_nyu.py`、`scripts/eval_ep_ranging.py`、[30点报告](submission/2026-12-08/evidence/ranging_30pt_2026-12-05.md) |
-| **F2 开放词汇视觉定位** | Grounding DINO (ECCV 2024) + 多类别同句竞争 Prompt + 跨类 NMS（对照 LocateAnything-3B） | COCO 全量 `AP 40.8`（前 500 张 `43.4`）；RefCOCO `val 52.9% / testA 55.5% / testB 43.5%`；**30 帧 EP 实拍 GT 类别感知 `mAP@0.5`：`0.1998 → 0.5155`（2.58×）**，收纳包 `0/33 → 23/33`，`纸箱→水瓶` 误命中 `18 → 0`，耗时 `1958.9ms → 630.2ms` | `scripts/det_run.py`、`scripts/eval_det_gt.py --by-class`、[对比图](results/gt30_joint_compare.jpg) |
+| **F2 开放词汇视觉定位** | Grounding DINO (ECCV 2024) + 多类别同句竞争 Prompt + 跨类 NMS + 5 层前景/自爪门控（对照 LocateAnything-3B） | COCO 全量 `AP 40.8`（前 500 张 `43.4`）；RefCOCO `val 52.9% / testA 55.5% / testB 43.5%`；**30 帧 EP 实拍 GT 类别感知 `mAP@0.5`：`0.1998 → 0.5155`（2.58×）**，收纳包 `0/33 → 23/33`，`纸箱→水瓶` 误命中 `18 → 0`，耗时 `1958.9ms → 630.2ms`；**5 层前景/自爪过滤剔除 `67.6%` 背景框、压减 `88.2%` 非抓取干扰，Top-1 前景命中 `25% → 100%`** | `scripts/det_run.py`、`scripts/eval_det_gt.py --by-class`、[GT对比图](results/gt30_joint_compare.jpg)、[前景过滤证据](submission/2026-12-08/evidence/bg_filter_verification_2026-12-05.md) |
 | **F3 收纳偏好归纳与进化** | TidyBot (Autonomous Robots 2023) + 纠偏 Seen≥3 硬规则 + 影子金丝雀回滚 | 96 场景 `46.9% / 64.3%`（本地 Qwen2.5-3B）；中文 40 场景 `88.3% / 98.3%`；网页端支持纠偏录入、影子金丝雀门禁进化与一键回滚 | `scripts/eval_tidybot.py`、网页「🏠 家庭收纳习惯」 |
-| **安全契约与真机控制闭环** | Z3 SMT 动作前契约（C0–C5）+ 线性 `drive_speed` 40Hz 闭环 + 全局航向锁死 + 基准点自动倒推返航 | Z3 变异体 **`10/10` 击杀**；`pytest` **`28/28` 全绿**；19m 长路线单程自动返航实测回原点偏差 **`0.76cm`（`#59`，航向差 `0.18°`）**、`1.02cm`（`#60`）；急停 `<50ms` 刹停 + `423` 强制拦截 | `scripts/verify_epcare_z3_mutants.py`、`tests/test_epcare.py`、[真机验证证据](submission/2026-12-08/evidence/patrol_estop_verification.md) |
+| **安全契约与真机控制闭环** | Z3 SMT 动作前契约（C0–C5）+ 线性 `drive_speed` 40Hz 闭环 + 全局航向锁死 + 基准点自动倒推返航 | Z3 变异体 **`10/10` 击杀**；`pytest` **`30/30` 全绿**；19m 长路线单程自动返航实测回原点偏差 **`0.76cm`（`#59`，航向差 `0.18°`）**、`1.02cm`（`#60`）；急停 `<50ms` 刹停 + `423` 强制拦截 | `scripts/verify_epcare_z3_mutants.py`、`tests/test_epcare.py`、[真机验证证据](submission/2026-12-08/evidence/patrol_estop_verification.md) |
 
 ---
 
@@ -27,7 +27,7 @@
   - 建成 **数据中台（测距标定滑块/金丝雀/A-B-C 对比/一键抓拍）**、**评估中台（30 帧 3 路画框竞技场 + Z3 C0–C5 实时沙盒）** 与 **TidyBot 纠偏进化回滚闭环**；
   - 重构 **模块化高性能 Web GUI**（`index.html + app.css + app.js`）与底层控制链路：线性速度闭环、全局 `target_yaw` 航向锁死、巡检基准点与单程自动倒推返航（`reverse` / `turn_back`）+ 末尾全向精微对准（`0.76cm`）、按任务时间分文件夹自动定时抓拍、非阻塞防堵转机械爪；
   - 完成 **30 张跨材质测距实拍（瓷砖 15 + 木地板 15）与 A/B/C 残差对比**，实证方法 C（DA-V2）跨材质 `4.12%` 显著优于单一地平面 `12.65%`，已更新 `calibration_lock.json`（`alpha_fuse=0.25`）；
-  - 落地 **`28/28` `pytest` 单元测试**，完成 **双视角真机巡检 + 急停验证录屏与证据归档**（`submission/2026-12-08/evidence/`）；
+  - 落地 **`30/30` `pytest` 单元测试**（含 5 层前景/自爪安全过滤验证），完成 **双视角真机巡检 + 急停验证录屏与证据归档**（`submission/2026-12-08/evidence/`）；
 - ⏳ **待补项**：Windows 5070 主机补导 `11/30` 会话归档（详见 [docs/handoff_week7_2026-12-05.md](docs/handoff_week7_2026-12-05.md)）；后续有暗光条件可继续追加夜晚测距样本。
 
 ---
@@ -48,7 +48,7 @@ bash start.sh real       # 真机模式（STA 组网，EP 需与主机在同一 
 ### 2. 一键运行测试与核验
 
 ```bash
-# 1) 28 项全量单元测试（无需真机即可跑）
+# 1) 30 项全量单元测试（无需真机即可跑）
 ai312/bin/pytest -v tests/test_epcare.py
 
 # 2) Z3 动作前安全契约 10/10 变异体验证
@@ -93,7 +93,7 @@ epcare/
 │   ├── db.py                    SQLite WAL 数据层（任务、告警、规则版本与纠偏、审计）
 │   └── static/                  模块化重构前端（index.html / app.css / app.js）
 │
-├── tests/test_epcare.py         28 项 pytest 单元测试套件
+├── tests/test_epcare.py         30 项 pytest 单元测试套件
 ├── cli/epcare.py                命令行工具
 ├── mcp/epcare_mcp.py            MCP Server (stdio)
 ├── scripts/                     评测、标定、日志分析、跨机部署与会话导出脚本（50 个）
