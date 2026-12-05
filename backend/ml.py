@@ -94,7 +94,7 @@ def rough_distance_m(row_px, img_h=None, disp=None):
     return round(z, 2) if z else None
 
 
-def detect(jpeg_bytes, text, box_threshold=0.3, text_threshold=0.25):
+def detect(jpeg_bytes, text, box_threshold=0.3, text_threshold=0.25, with_depth=True):
     """开放词汇检测：text 为英文短语（多个用 ' . ' 连接）。返回框/分数/粗估距离。"""
     proc, model = _gdino_model()
     img = _pil(jpeg_bytes)
@@ -107,17 +107,18 @@ def detect(jpeg_bytes, text, box_threshold=0.3, text_threshold=0.25):
             out, inp.input_ids, threshold=box_threshold, text_threshold=text_threshold,
             target_sizes=[(h, w)],
         )[0]
-    _, d = depth_map(jpeg_bytes, colorize=False)
+    d = depth_map(jpeg_bytes, colorize=False)[1] if with_depth else None
+    raw_labels = res.get("text_labels") if "text_labels" in res else res.get("labels", [])
     items = []
-    for box, score, label in zip(res["boxes"], res["scores"], res["labels"]):
+    for box, score, label in zip(res["boxes"], res["scores"], raw_labels):
         x1, y1, x2, y2 = [float(v) for v in box]
         bx = int(max(0, min((x1 + x2) / 2, w - 1)))
         by = int(max(0, min(y2, h - 1)))
-        rel = round(float(d[by, bx]), 3)
+        rel = round(float(d[by, bx]), 3) if d is not None else None
         items.append({
             "label": str(label), "score": round(float(score), 3),
             "box": [round(x1, 1), round(y1, 1), round(x2, 1), round(y2, 1)],
-            "dist_m": rough_distance_m(by, h, rel),
+            "dist_m": rough_distance_m(by, h, rel) if with_depth else None,
             "rel_depth": rel,
         })
     items.sort(key=lambda x: -x["score"])

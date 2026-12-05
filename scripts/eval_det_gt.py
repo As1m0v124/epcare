@@ -25,9 +25,11 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LABEL_ALIASES = {
     "水瓶": "水瓶", "water bottle": "水瓶", "bottle": "水瓶",
     "plastic bottle": "水瓶", "drink bottle": "水瓶", "beverage bottle": "水瓶",
+    "beverage carton": "水瓶", "drink carton": "水瓶",
     "收纳包": "收纳包", "storage bag": "收纳包", "pouch": "收纳包",
     "bag": "收纳包", "backpack": "收纳包", "handbag": "收纳包",
-    "tote bag": "收纳包", "zipper bag": "收纳包", "cosmetic bag": "收纳包",
+    "tote bag": "收纳包", "zipper bag": "收纳包", "zipper case": "收纳包",
+    "zippered case": "收纳包", "cosmetic bag": "收纳包",
     "pencil case": "收纳包", "fabric bag": "收纳包", "cloth bag": "收纳包",
     "canvas bag": "收纳包", "small bag": "收纳包", "zippered pouch": "收纳包",
     "makeup bag": "收纳包", "clutch bag": "收纳包", "duffel bag": "收纳包",
