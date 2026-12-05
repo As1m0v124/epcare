@@ -585,6 +585,19 @@ def test_real_driver_drive_seq_prevents_stale_stop_and_arm_lock_isolation():
     assert drv._drive_active is False
     assert sent[-1] == (0.0, 0.0, 0.0)
 
+    # 3) 模拟网页刷新（旧标签页 seq=363，刷新后新页面发 seq=1 且超过 2s 窗口）-> 自动重置，绝不锁死
+    assert drv.stop_drive(seq=363) is True
+    assert drv.drive_hold(0.35, 0.0, 0.0, seq=1) is False  # 窗口内仍拦截乱序旧包
+    drv._drive_seq_ts -= 2.5  # 超过 2s 防乱序窗口
+    assert drv.drive_hold(0.35, 0.0, 0.0, seq=1) is True
+    assert drv._drive_active is True
+    assert drv._drive_seq == 1
+    # epoch 毫秒级 seq（前端刷新后新时间戳）即使在 0s 内也严格递增并立刻生效
+    epoch_seq = int(time.time() * 1000) * 100
+    assert drv.drive_hold(0.5, 0.0, 0.0, seq=epoch_seq) is True
+    assert drv.stop_drive(seq=epoch_seq + 1) is True
+    assert drv._drive_active is False
+
 
 def test_real_driver_jpeg_cache_and_instant_gripper():
     """验证 JPEG 按帧缓存避免重复编码，以及机械爪直发无阻塞（<50ms，支持 open/close/pause）。"""

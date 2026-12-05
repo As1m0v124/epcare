@@ -179,6 +179,7 @@ class RealEPDriver(BaseDriver):
         self._cancel_move = threading.Event()
         self._drive = (0.0, 0.0, 0.0)
         self._drive_seq = 0
+        self._drive_seq_ts = 0.0
         self._drive_active = False
         self._drive_running = False
         self._drive_thread = None
@@ -549,13 +550,24 @@ class RealEPDriver(BaseDriver):
             self._drive_thread = threading.Thread(target=self._drive_loop, daemon=True)
             self._drive_thread.start()
 
+    def _accept_drive_seq(self, seq):
+        """2 秒窗口内拒绝乱序旧包；超过窗口（如网页刷新/新标签页重置序号）自动重置，避免永久锁死。"""
+        now = time.time()
+        if seq is None:
+            self._drive_seq_ts = now
+            return True
+        s = int(seq)
+        if s < self._drive_seq and (now - self._drive_seq_ts) < 2.0:
+            return False
+        self._drive_seq = s
+        self._drive_seq_ts = now
+        return True
+
     def drive_hold(self, x, y, z, seq=None):
         """按住走：常驻线程 20Hz 下发速度，支持单调递增 seq 防止旧松手包覆盖新按键。"""
         with self._drive_state_lock:
-            if seq is not None and int(seq) < self._drive_seq:
+            if not self._accept_drive_seq(seq):
                 return False
-            if seq is not None:
-                self._drive_seq = int(seq)
             self._drive = (float(x), float(y), float(z))
             self._drive_deadline = time.time() + 1.5
             self._drive_active = bool(x or y or z)
@@ -661,10 +673,8 @@ class RealEPDriver(BaseDriver):
     def stop_drive(self, seq=None):
         """松手停车：毫秒级清零速度目标，不销毁常驻线程、不发重型 chassis.stop()，防旧包覆盖新按键。"""
         with self._drive_state_lock:
-            if seq is not None and int(seq) < self._drive_seq:
+            if not self._accept_drive_seq(seq):
                 return False
-            if seq is not None:
-                self._drive_seq = int(seq)
             self._drive = (0.0, 0.0, 0.0)
             self._drive_active = False
         if self._lock.acquire(timeout=0.1):
