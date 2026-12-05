@@ -993,9 +993,141 @@ def verify_z3_motion(request: Request, payload: dict = Body(...)):
     """动作前安全契约校验（C0–C5），返回 SAT/UNSAT 与冲突契约。"""
     require(request)
     from .z3_ep_safety_verifier import verify
-    action = str(payload.pop("action", "move"))
-    surface = str(payload.pop("surface", "tile"))
-    return verify(payload, surface=surface, action=action)
+    p = dict(payload)
+    action = str(p.pop("action", "move"))
+    surface = str(p.pop("surface", "tile"))
+    return verify(p, surface=surface, action=action)
+
+
+def _find_gt30_assets():
+    """定位 30 帧 GT 标注与图片目录（兼容本机 data/ 与仓库 evidence/）。"""
+    gt_candidates = [
+        os.path.join(ROOT, "data", "gt_gt30", "gt.jsonl"),
+        os.path.join(ROOT, "submission", "2026-12-01", "evidence", "gt30_gt.jsonl"),
+        os.path.join(ROOT, "submission", "2026-11-17", "evidence", "gt30_gt.jsonl"),
+    ]
+    frame_candidates = [
+        os.path.join(ROOT, "data", "gt_gt30", "frames"),
+        os.path.join(ROOT, "submission", "2026-11-17", "evidence", "gt30_frames"),
+    ]
+    gt_path = next((p for p in gt_candidates if os.path.exists(p)), None)
+    frame_dir = next((d for d in frame_candidates if os.path.isdir(d)), None)
+    return gt_path, frame_dir
+
+
+@app.get("/api/eval-hub/frame/{name}")
+def eval_hub_frame(request: Request, name: str):
+    """读取 30 帧 GT 原图（供双模型竞技场 Canvas 渲染）。"""
+    require(request)
+    _, frame_dir = _find_gt30_assets()
+    if not frame_dir:
+        raise HTTPException(404, "未找到 GT 帧目录")
+    base = os.path.abspath(frame_dir)
+    p = os.path.abspath(os.path.join(base, os.path.basename(name)))
+    if not p.startswith(base) or not os.path.exists(p):
+        raise HTTPException(404, "帧图片不存在")
+    return FileResponse(p)
+
+
+@app.get("/api/eval-hub/arena")
+def eval_hub_arena(request: Request, iou_thr: float = 0.5, score_thr: float = 0.3):
+    """双模型竞技场数据：30 帧 GT 上并列返回定位 AP vs 类别感知 mAP 与逐帧框。"""
+    require(request)
+    from collections import Counter, defaultdict
+    from scripts import eval_det_gt as edg
+
+    gt_path, frame_dir = _find_gt30_assets()
+    if not gt_path:
+        raise HTTPException(404, "未找到 gt30_gt.jsonl")
+
+    ignore = {"其他"}
+    gt_rows = edg.load_jsonl(gt_path)
+    gts, ignores, gts_labeled, gt_by_frame = {}, {}, {}, {}
+    gts_by_class = defaultdict(lambda: defaultdict(list))
+    class_counts = Counter()
+    frames = []
+    for r in gt_rows:
+        fn = r["file"]
+        frames.append(fn)
+        keep, ign, kept_labeled = [], [], []
+        gt_by_frame[fn] = r["boxes"]
+        for b in r["boxes"]:
+            lab = b.get("label", "")
+            if lab in ignore:
+                ign.append(b["xyxy"])
+            else:
+                keep.append(b["xyxy"])
+                kept_labeled.append((b["xyxy"], lab))
+                gts_by_class[lab][fn].append(b["xyxy"])
+                class_counts[lab] += 1
+        gts[fn] = keep
+        ignores[fn] = ign
+        gts_labeled[fn] = kept_labeled
+
+    classes = sorted(class_counts.keys(), key=lambda c: (-class_counts[c], c))
+    model_specs = [
+        ("gdino", "Grounding DINO（旧单类基线）", os.path.join(ROOT, "results", "det_gdino_gt30.jsonl")),
+        ("gdino_joint", "Grounding DINO（同句+跨类NMS）", os.path.join(ROOT, "results", "det_gdino_joint_gt30.jsonl")),
+        ("la", "LocateAnything-3B（5070对照）", os.path.join(ROOT, "results", "det_la_30.jsonl")),
+    ]
+    models_out = []
+    for mid, title, path in model_specs:
+        if not os.path.exists(path):
+            continue
+        rows = edg.load_jsonl(path)
+        dets = [(it["score"], r["file"], it["box"]) for r in rows for it in r.get("items", [])]
+        dets_labeled = [
+            (it["score"], r["file"], it["box"], edg.normalize_label(it.get("label", ""), classes))
+            for r in rows for it in r.get("items", [])
+        ]
+        lat = [r.get("latency_ms") for r in rows if r.get("latency_ms") is not None]
+        mean_lat = round(sum(lat) / len(lat), 1) if lat else None
+        bf = edg.best_f1(dets, gts, iou_thr, ignores) or {}
+        ap_loc, _, _ = edg.ap_at_iou(dets, gts, iou_thr, ignores)
+        bc = edg.eval_by_class(dets_labeled, gts_by_class, classes, iou_thr, score_thr, ignores)
+        same_cls, cross = edg.diagnose_cross_class(
+            dets_labeled, gts_labeled, iou_thr, bf.get("score_thr", 0.0)
+        )
+        boxes_by_frame = {}
+        for r in rows:
+            boxes_by_frame[r["file"]] = [
+                {
+                    "label": edg.normalize_label(it.get("label", ""), classes),
+                    "raw_label": it.get("label", ""),
+                    "score": it["score"],
+                    "box": it["box"],
+                }
+                for it in r.get("items", [])
+            ]
+        models_out.append({
+            "id": mid,
+            "title": title,
+            "latency_ms": mean_lat,
+            "loc": {"ap": ap_loc, "best_f1": bf.get("f1"), "best_thr": bf.get("score_thr"),
+                    "precision": bf.get("precision"), "recall": bf.get("recall"),
+                    "tp": bf.get("tp"), "fp": bf.get("fp")},
+            "by_class": bc,
+            "cross_class": {
+                "same": same_cls,
+                "wrong": sum(cross.values()),
+                "detail": [{"pred": pc, "gt": gc, "count": cnt} for (pc, gc), cnt in cross.most_common()],
+            },
+            "boxes_by_frame": boxes_by_frame,
+        })
+
+    return {
+        "n_frames": len(frames),
+        "n_gt": sum(class_counts.values()),
+        "n_ignore": sum(len(v) for v in ignores.values()),
+        "classes": classes,
+        "class_counts": dict(class_counts),
+        "iou_thr": iou_thr,
+        "score_thr": score_thr,
+        "has_frames": bool(frame_dir),
+        "frames": frames,
+        "gt_by_frame": gt_by_frame,
+        "models": models_out,
+    }
 
 
 @app.get("/api/tasks/{task_id}")

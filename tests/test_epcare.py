@@ -127,6 +127,29 @@ def test_api_eval_hub_verify_z3_motion_sat_and_unsat(isolated_env):
     assert "C3_ARM_GRASP_REACH_ENVELOPE" in body["unsat_core"]
 
 
+def test_eval_hub_arena_and_frame_serving(tmp_path, monkeypatch):
+    db_file = tmp_path / "epcare_arena.db"
+    monkeypatch.setattr(backend_db, "DB_PATH", str(db_file))
+    backend_db.init()
+    client = TestClient(backend_app.app)
+    _login(client, "admin", "admin123")
+
+    r = client.get("/api/eval-hub/arena")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["n_frames"] == 30
+    assert data["n_gt"] == 87
+    by_id = {m["id"]: m for m in data["models"]}
+    assert {"gdino", "gdino_joint", "la"} <= set(by_id.keys())
+    assert by_id["gdino_joint"]["by_class"]["mAP"] > 0.50
+    assert by_id["gdino"]["cross_class"]["wrong"] == 18
+
+    # 帧图服务 + 路径穿越拦截
+    r_ok = client.get("/api/eval-hub/frame/gt_02_1.jpg")
+    assert r_ok.status_code == 200 and r_ok.content.startswith(b"\xff\xd8")
+    assert client.get("/api/eval-hub/frame/..%2F..%2Fetc%2Fpasswd").status_code == 404
+
+
 # -------------------- 2. DataHub 接口与金丝雀门禁测试 --------------------
 
 def test_datahub_overview_and_image_serving(isolated_env):
