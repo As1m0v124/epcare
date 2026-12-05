@@ -974,7 +974,8 @@ def recalibrate_commit(request: Request, payload: dict = Body(...)):
     rmse, a, yh = best
     absrel = sum(abs(a / (v - yh) - g) / g for v, g in pts) / len(pts)
     cur = rcal.load_lock()
-    cur_absrel = float(cur["method_b"].get("absrel") or 1.0)
+    raw_absrel = cur["method_b"].get("absrel")
+    cur_absrel = 1.0 if raw_absrel is None else float(raw_absrel)
     canary_ok = absrel <= cur_absrel + 1e-9
     if not canary_ok and not payload.get("force"):
         raise HTTPException(409, f"金丝雀不通过：新 AbsRel {absrel:.3f} > 旧 {cur_absrel:.3f}")

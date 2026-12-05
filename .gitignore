@@ -6,6 +6,7 @@ ai312/
 __pycache__/
 *.pyc
 .venv/
+.pytest_cache/
 
 # macOS
 .DS_Store
