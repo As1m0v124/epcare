@@ -138,9 +138,11 @@ class ReplayDriver(BaseDriver):
         ok, buf = cv2.imencode(".jpg", self._frames[self._idx])
         return buf.tobytes() if ok else None
 
-    def move(self, x, y, z, wait=True, speed=0.5, z_speed=90, timeout=None):
-        self.last_cmd = {"move": [x, y, z, speed, z_speed], "timeout": timeout, "ts": time.time()}
-        audit("move", mode="replay", x=x, y=y, z=z, wait=wait, speed=speed, z_speed=z_speed, timeout=timeout)
+    def move(self, x, y, z, wait=True, speed=0.5, z_speed=90, timeout=None, target_yaw=None):
+        self.last_cmd = {"move": [x, y, z, speed, z_speed], "timeout": timeout,
+                         "target_yaw": target_yaw, "ts": time.time()}
+        audit("move", mode="replay", x=x, y=y, z=z, wait=wait, speed=speed, z_speed=z_speed,
+              timeout=timeout, target_yaw=target_yaw)
         return True
 
     def drive_hold(self, x, y, z, seq=None):
@@ -454,8 +456,8 @@ class RealEPDriver(BaseDriver):
             return self._jpeg_cache
 
     # ---------- 动作 ----------
-    def _linear_translate(self, x, y, speed, t_out):
-        """使用 drive_speed + 20Hz 里程计闭环进行平滑线性平移（与按住 W 同一速度环）。"""
+    def _linear_translate(self, x, y, speed, t_out, target_yaw=None):
+        """使用 drive_speed + 里程计闭环 + 全局航向锁定(target_yaw) 进行平滑直线平移。"""
         dist = math.hypot(x, y)
         if dist < 1e-3:
             return
@@ -463,7 +465,7 @@ class RealEPDriver(BaseDriver):
         use_odom = (self._chassis_pos is not None) and (time.time() - self._pos_ts < 1.0)
         use_yaw = (self._chassis_yaw is not None) and (time.time() - self._att_ts < 1.0)
         x0, y0 = (self._chassis_pos[0], self._chassis_pos[1]) if use_odom else (0.0, 0.0)
-        yaw0 = self._chassis_yaw if use_yaw else 0.0
+        yaw0 = float(target_yaw) if (target_yaw is not None and use_yaw) else (self._chassis_yaw if use_yaw else 0.0)
         t_start = time.time()
         est_dur = dist / speed
         # 防急起急停的末端柔和减速区间（最后 8cm 线性降速至 0.12 m/s）
@@ -492,11 +494,11 @@ class RealEPDriver(BaseDriver):
                     if rem_t <= 0.0:
                         break
                     cur_spd = speed if rem_t > 0.2 else max(0.12, speed * (rem_t / 0.2))
-                # 直线航向微调：抑制麦轮微偏航（drive_speed +z 为顺时针右偏，yaw 右偏增大时给负 z 修正）
+                # 全局航向锁死微调：抑制麦轮长距离微偏航（drive_speed +z 为顺时针右偏，yaw 右偏增大时给负 z 修正）
                 vz_corr = 0.0
                 if use_yaw and (time.time() - self._att_ts < 1.0):
                     yaw_err = unwrap_angle_deg(self._chassis_yaw, yaw0)
-                    vz_corr = max(-15.0, min(15.0, -1.2 * yaw_err))
+                    vz_corr = max(-18.0, min(18.0, -1.5 * yaw_err))
                 self.ep.chassis.drive_speed(x=ux * cur_spd, y=uy * cur_spd, z=vz_corr)
                 time.sleep(0.03)
         finally:
@@ -507,8 +509,8 @@ class RealEPDriver(BaseDriver):
             if not self._cancel_move.is_set():
                 time.sleep(0.05)
 
-    def _linear_rotate(self, z_deg, z_speed, t_out):
-        """使用 40Hz drive_speed + 有符号航向角闭环 + 补偿系数(yaw_scale) 进行精准平滑旋转。"""
+    def _linear_rotate(self, z_deg, z_speed, t_out, target_yaw=None):
+        """使用 40Hz drive_speed + 有符号航向角闭环 + 全局目标角锁死(target_yaw) 进行精准平滑旋转。"""
         raw_target = abs(float(z_deg))
         if raw_target < 0.5:
             return
@@ -517,6 +519,8 @@ class RealEPDriver(BaseDriver):
         # RoboMaster SDK drive_speed: +z 为顺时针右转(yaw增大)，-z 为逆时针左转(yaw减小)；/move 约定 z>0 左转、z<0 右转
         direction = -1.0 if z_deg > 0 else 1.0
         use_yaw = (self._chassis_yaw is not None) and (time.time() - self._att_ts < 1.0)
+        # 当 yaw_scale==1 且单步 <=135° 且指定全局 target_yaw 时，直接闭环锁死到绝对航向，零累计误差
+        use_abs_yaw = (target_yaw is not None) and use_yaw and (raw_target <= 135.0) and (abs(scale - 1.0) < 1e-4)
         prev_yaw = self._chassis_yaw if use_yaw else 0.0
         turned = 0.0
         t_start = time.time()
@@ -533,13 +537,12 @@ class RealEPDriver(BaseDriver):
                     raise TimeoutError(f"linear rotate 超过 {t_out:.1f}s 未完成")
                 if use_yaw and (time.time() - self._att_ts < 1.0):
                     cur_yaw = self._chassis_yaw
-                    # 有符号积分：杜绝反方向微抖动被 abs() 误累加成正向转角导致欠转
                     turned += unwrap_angle_deg(cur_yaw, prev_yaw) * direction
                     prev_yaw = cur_yaw
-                    rem = target - turned
-                    if -1.5 <= rem <= 0.5:
+                    rem = (unwrap_angle_deg(float(target_yaw), cur_yaw) * direction) if use_abs_yaw else (target - turned)
+                    if -1.2 <= rem <= 0.5:
                         break
-                    if rem < -1.5:
+                    if rem < -1.2:
                         # 轻微过冲时柔和回拉修正（最多 12 个周期，防震荡）
                         trim_ticks += 1
                         if trim_ticks > 12:
@@ -550,6 +553,7 @@ class RealEPDriver(BaseDriver):
                         continue
                     if turned < 1.0 and elapsed >= max(1.5, est_dur * 1.1):
                         use_yaw = False
+                        use_abs_yaw = False
                         continue
                     cur_zs = z_speed if rem > ramp_deg else max(10.0, z_speed * (rem / max(ramp_deg, 1e-3)))
                 else:
@@ -567,15 +571,16 @@ class RealEPDriver(BaseDriver):
             if not self._cancel_move.is_set():
                 time.sleep(0.08)
             audit("rotate_done", target_deg=round(raw_target, 2), effective_deg=round(target, 2),
-                  turned_deg=round(turned, 2), yaw_scale=scale, dur_s=round(time.time() - t_start, 2))
+                  turned_deg=round(turned, 2), target_yaw=target_yaw, yaw_scale=scale,
+                  dur_s=round(time.time() - t_start, 2))
 
-    def move(self, x, y, z, wait=True, speed=0.5, z_speed=90, timeout=None):
+    def move(self, x, y, z, wait=True, speed=0.5, z_speed=90, timeout=None, target_yaw=None):
         speed = max(0.1, min(1.5, float(speed)))
         z_speed = max(10.0, min(180.0, float(z_speed)))
         t_out = float(timeout) if timeout is not None else calc_move_timeout(x, y, z, speed, z_speed)
         move_mode = os.environ.get("EP_MOVE_MODE", "linear").strip().lower()
         audit("move", mode="real", impl=move_mode, x=x, y=y, z=z, wait=wait,
-              speed=speed, z_speed=z_speed, timeout=t_out)
+              speed=speed, z_speed=z_speed, timeout=t_out, target_yaw=target_yaw)
         self._cancel_move.clear()
         try:
             with self._lock:
@@ -593,9 +598,9 @@ class RealEPDriver(BaseDriver):
                 else:
                     # 默认：drive_speed 连续线性速度控制 + 里程计/航向角实时闭环（与按住 W 一致）
                     if math.hypot(float(x), float(y)) >= 1e-3:
-                        self._linear_translate(float(x), float(y), speed, t_out)
+                        self._linear_translate(float(x), float(y), speed, t_out, target_yaw=target_yaw)
                     if not self._cancel_move.is_set() and abs(float(z)) >= 0.5:
-                        self._linear_rotate(float(z), z_speed, t_out)
+                        self._linear_rotate(float(z), z_speed, t_out, target_yaw=target_yaw)
             self._last_cmd_ts = time.time()
             self._keepalive_failures = 0
             return True

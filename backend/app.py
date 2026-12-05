@@ -927,10 +927,12 @@ def simulate_route_pose(steps: list, plan_fwd: float = 0.35, plan_turn: float = 
     }
 
 
-def _execute_route_steps(steps, plan_fwd, plan_turn, task_id, shot_dir, phase="outbound", start_idx=1):
-    """按块执行路线步骤，精确记录每一小块已完成的运动（供半路急停后精确原路倒推返航）。"""
+def _execute_route_steps(steps, plan_fwd, plan_turn, task_id, shot_dir,
+                         phase="outbound", start_idx=1, ref_yaw=None):
+    """按块执行路线步骤，全程锁死全局目标航向(ref_yaw)消除累计偏航，并精确记录已完成块。"""
     done, shots, executed_motion = [], [], []
     aborted = False
+    cur_yaw = float(ref_yaw) if ref_yaw is not None else None
     for offset, step in enumerate(steps):
         i = start_idx + offset
         if aborted:
@@ -963,6 +965,8 @@ def _execute_route_steps(steps, plan_fwd, plan_turn, task_id, shot_dir, phase="o
                     sub = dict(step)
                     sub["value"] = part
                     mv = _step_to_move(sub, plan_fwd, plan_turn)
+                    if cur_yaw is not None:
+                        mv["target_yaw"] = round(cur_yaw, 2)
                     ctrl_json("/move", "POST", mv, timeout=_move_http_timeout(mv))
                     executed_motion.append({k2: v2 for k2, v2 in sub.items()
                                             if k2 in ("action", "value", "speed", "turn_speed")})
@@ -978,6 +982,10 @@ def _execute_route_steps(steps, plan_fwd, plan_turn, task_id, shot_dir, phase="o
                     sub = dict(step)
                     sub["value"] = part
                     mv = _step_to_move(sub, plan_fwd, plan_turn)
+                    if cur_yaw is not None:
+                        # EP 航向角顺时针右转为正 (+part)，逆时针左转为负 (-part)
+                        cur_yaw = _wrap_deg(cur_yaw + (-part if act == "turn_left" else part))
+                        mv["target_yaw"] = round(cur_yaw, 2)
                     ctrl_json("/move", "POST", mv, timeout=_move_http_timeout(mv))
                     executed_motion.append({k2: v2 for k2, v2 in sub.items()
                                             if k2 in ("action", "value", "speed", "turn_speed")})
@@ -992,7 +1000,58 @@ def _execute_route_steps(steps, plan_fwd, plan_turn, task_id, shot_dir, phase="o
         except HTTPException as e:
             done.append({"step": i, "phase": phase, "action": step["action"], "result": f"failed: {e.detail}"})
             aborted = True
-    return done, shots, executed_motion, aborted
+    return done, shots, executed_motion, aborted, cur_yaw
+
+
+def _homing_trim_to_anchor(anc: dict, step_idx: int) -> dict | None:
+    """返航末尾闭环精微对准：利用 EP 全向麦轮平移 + 航向锁死，把里程计残差拉回基准点 (<2cm, <0.8°)。"""
+    if not anc or not anc.get("chassis_pos") or anc.get("chassis_yaw") is None:
+        return None
+    try:
+        st = ctrl_json("/state", timeout=3)
+    except Exception:
+        return None
+    if not st.get("connected") or st.get("estop") or not st.get("chassis_pos") or st.get("chassis_yaw") is None:
+        return None
+
+    anc_yaw = float(anc["chassis_yaw"])
+    cur_yaw = float(st["chassis_yaw"])
+    yaw_err_cw = _wrap_deg(anc_yaw - cur_yaw)  # >0 需右转(-z)，<0 需左转(+z)
+    trimmed = False
+
+    # 1) 先把车头角度对准基准航向（仅在 0.8°–35° 合理残差区间内微调）
+    if 0.8 < abs(yaw_err_cw) <= 35.0:
+        mv_z = {"x": 0.0, "y": 0.0, "z": round(-yaw_err_cw, 2), "speed": 0.22,
+                "z_speed": 40.0, "target_yaw": round(anc_yaw, 2)}
+        try:
+            ctrl_json("/move", "POST", mv_z, timeout=_move_http_timeout(mv_z))
+            trimmed = True
+            st = ctrl_json("/state", timeout=3)
+        except Exception:
+            return None
+
+    # 2) 再将世界系残差 (x0 - x, y0 - y) 投影到当前车体系（+x 前，+y 右）做一次慢速全向平移
+    apos = anc["chassis_pos"]
+    cpos = st.get("chassis_pos") or [0.0, 0.0, 0.0]
+    ex = float(apos[0]) - float(cpos[0])
+    ey = float(apos[1]) - float(cpos[1])
+    dist = math.hypot(ex, ey)
+    if 0.02 < dist <= 0.80:
+        rad = math.radians(float(st.get("chassis_yaw", anc_yaw)))
+        dx_body = round(ex * math.cos(rad) + ey * math.sin(rad), 3)
+        dy_body = round(-ex * math.sin(rad) + ey * math.cos(rad), 3)
+        mv_xy = {"x": dx_body, "y": dy_body, "z": 0.0, "speed": 0.22, "target_yaw": round(anc_yaw, 2)}
+        try:
+            ctrl_json("/move", "POST", mv_xy, timeout=_move_http_timeout(mv_xy))
+            trimmed = True
+        except Exception:
+            pass
+    if not trimmed:
+        return None
+    return {
+        "step": step_idx, "phase": "return", "action": "homing_trim",
+        "value": round(dist, 3), "result": "ok",
+    }
 
 
 def _anchor_odom_diff(anchor: dict, st: dict) -> dict | None:
@@ -1226,21 +1285,28 @@ def run_route(request: Request, payload: dict = Body(...)):
             }, ensure_ascii=False), "running", "{}", u["username"], db.now()))
         task_id = cur.lastrowid
 
+    init_yaw = float(st["chassis_yaw"]) if st.get("chassis_yaw") is not None else None
     with _AutoCaptureSession(task_id, cap_interval, shot_dir, also_save_ranging=cap_ranging) as cap:
-        done, shots, exec_out, aborted = _execute_route_steps(
-            steps, plan_fwd, plan_turn, task_id, shot_dir, phase="outbound", start_idx=1
+        done, shots, exec_out, aborted, yaw_after_out = _execute_route_steps(
+            steps, plan_fwd, plan_turn, task_id, shot_dir,
+            phase="outbound", start_idx=1, ref_yaw=init_yaw,
         )
 
         ret_done = []
         ret_aborted = False
         if auto_return and not aborted and exec_out:
             actual_ret = build_return_steps(exec_out, return_mode)
-            ret_done, ret_shots, exec_ret, ret_aborted = _execute_route_steps(
-                actual_ret, plan_fwd, plan_turn, task_id, shot_dir, phase="return", start_idx=len(done) + 1
+            ret_done, ret_shots, exec_ret, ret_aborted, _ = _execute_route_steps(
+                actual_ret, plan_fwd, plan_turn, task_id, shot_dir,
+                phase="return", start_idx=len(done) + 1, ref_yaw=yaw_after_out,
             )
             done.extend(ret_done)
             shots.extend(ret_shots)
             if not ret_aborted:
+                trim_step = _homing_trim_to_anchor(anc, len(done) + 1)
+                if trim_step:
+                    ret_done.append(trim_step)
+                    done.append(trim_step)
                 anc["pending_return_steps"] = []
             else:
                 # 若返航半路中断，保留原去程叠加已完成返航的净待返步（供再次返航）
@@ -1323,10 +1389,16 @@ def return_home(request: Request, payload: dict | None = Body(default=None)):
             }, ensure_ascii=False), "running", "{}", u["username"], db.now()))
         task_id = cur.lastrowid
 
+    init_yaw = float(st["chassis_yaw"]) if st.get("chassis_yaw") is not None else None
     with _AutoCaptureSession(task_id, cap_interval, shot_dir, also_save_ranging=cap_ranging) as cap:
-        done, shots, exec_ret, aborted = _execute_route_steps(
-            ret_steps, plan_fwd, plan_turn, task_id, shot_dir, phase="return", start_idx=1
+        done, shots, exec_ret, aborted, _ = _execute_route_steps(
+            ret_steps, plan_fwd, plan_turn, task_id, shot_dir,
+            phase="return", start_idx=1, ref_yaw=init_yaw,
         )
+        if not aborted:
+            trim_step = _homing_trim_to_anchor(anc, len(done) + 1)
+            if trim_step:
+                done.append(trim_step)
     shots.extend(cap.paths)
     if not aborted:
         anc["pending_return_steps"] = []
@@ -1342,7 +1414,7 @@ def return_home(request: Request, payload: dict | None = Body(default=None)):
         pass
 
     ok_n = sum(1 for d in done if d["result"] == "ok")
-    status = "finished" if (not aborted and ok_n == len(ret_steps)) else "aborted"
+    status = "finished" if (not aborted and ok_n == len(done)) else "aborted"
     res_obj = {
         "steps": done, "shots": shots, "auto_shots": cap.items,
         "auto_capture_count": len(cap.items), "return_mode": return_mode,

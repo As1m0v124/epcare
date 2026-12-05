@@ -873,3 +873,47 @@ def test_patrol_auto_capture_saves_photos_and_lists_gallery(isolated_env, monkey
     assert gal.status_code == 200
     assert gal.json()["total"] == d["auto_capture_count"]
     assert client.get(gal.json()["shots"][0]["url"]).status_code == 200
+
+
+def test_global_target_yaw_lock_and_homing_trim(monkeypatch):
+    """验证全局目标航向锁死消除多段累计偏航，以及返航末尾世界→车体精微对准变换正确。"""
+    # 1) 驱动层：初始已偏航 +3.0°，下发右转 90° 并指定 target_yaw=90.0 -> 应精准停在 ~90° 而非 93°
+    monkeypatch.setenv("EP_MOVE_MODE", "linear")
+    drv = ctrl_driver.RealEPDriver()
+    drv.connected = True
+    drv._yaw_scale = 1.0
+    drv._chassis_yaw = 3.0
+    drv._att_ts = time.time()
+
+    def _sim_drive(x=0.0, y=0.0, z=0.0):
+        drv._chassis_yaw = drv._chassis_yaw + z * 0.05
+        drv._att_ts = time.time()
+
+    drv.ep = SimpleNamespace(chassis=SimpleNamespace(drive_speed=_sim_drive))
+    assert drv.move(0.0, 0.0, -90.0, z_speed=60.0, timeout=5.0, target_yaw=90.0) is True
+    assert abs(drv._chassis_yaw - 90.0) <= 1.2
+
+    # 2) 后端层：基准点 (0, 0, yaw=-90°)，返航后实机停在 (-0.10, +0.05, yaw=-93°)
+    #    先旋转 +3°（左转→正 z=+3.0）对齐到 -90°，此时车头朝 -Y，右侧朝 +X：
+    #    世界误差 ex=+0.10, ey=-0.05 -> 车体前向 dx_body=+0.05, 车体右向 dy_body=+0.10
+    cur_state = {"connected": True, "estop": False, "chassis_pos": [-0.10, 0.05, 0.0], "chassis_yaw": -93.0}
+    sent = []
+
+    def _fake_ctrl_json(path, method="GET", body=None, timeout=20):
+        if path == "/state":
+            return dict(cur_state)
+        if path == "/move":
+            sent.append(body)
+            if abs(body.get("z", 0)) > 0:
+                cur_state["chassis_yaw"] = -90.0
+            return {"ok": True}
+        return {"ok": True}
+
+    monkeypatch.setattr(backend_app, "ctrl_json", _fake_ctrl_json)
+    anc = {"chassis_pos": [0.0, 0.0, 0.0], "chassis_yaw": -90.0}
+    step = backend_app._homing_trim_to_anchor(anc, 10)
+    assert step is not None and step["action"] == "homing_trim" and step["result"] == "ok"
+    assert len(sent) == 2
+    assert sent[0]["z"] == pytest.approx(-3.0, abs=0.1)  # -93° -> -90° 需顺时针右转 3° -> /move z=-3.0
+    assert sent[1]["x"] == pytest.approx(0.05, abs=0.01)
+    assert sent[1]["y"] == pytest.approx(0.10, abs=0.01)

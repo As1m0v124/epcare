@@ -193,6 +193,7 @@ class MoveReq(BaseModel):
     wait: bool = True
     speed: float = 0.5      # m/s，平移速度（巡检分段限速写这里）
     z_speed: float = 90.0   # deg/s，转向速度
+    target_yaw: Optional[float] = None  # 可选：全局绝对航向锁定（消除多段累计偏航）
 
 
 class DriveReq(BaseModel):
@@ -316,7 +317,7 @@ def move(req: MoveReq):
     q_timeout = max(ACTION_TIMEOUT, drv_timeout + 4.0)
     try:
         submit_action(d.move, req.x, req.y, req.z, True if not LEGACY else req.wait,
-                      req.speed, req.z_speed, drv_timeout, timeout=q_timeout)
+                      req.speed, req.z_speed, drv_timeout, req.target_yaw, timeout=q_timeout)
     except HTTPException:
         raise
     except TimeoutError as e:
