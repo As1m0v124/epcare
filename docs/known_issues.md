@@ -77,6 +77,15 @@
 | 29 | 前端 keyup 偶发 `e.key` undefined | 合成/特殊按键事件无 key | `(e.key || '').toLowerCase()` | ✅ 已解 |
 | 30 | Windows 下 curl 中文 JSON 乱码 | 控制台代码页转码 | `--data-binary @file` 发 UTF-8 文件 | ✅ 已解 |
 
+## 第 7 周排障专项（2026-12-05）
+
+| # | 问题 | 根因 | 处理 | 状态 |
+|---|---|---|---|---|
+| 31 | 30 帧 GT 评测「纸箱框水瓶算对、收纳包 0/33」 | `eval_det_gt.py` 未实现 `--by-class`（L137 丢弃 GT 类别）；`det_run.py` 逐类循环 4 次缺同句竞争与跨类 NMS，且 `"storage bag"` 对 GDINO 语义偏差大 | 实现 `--by-class` 并列报定位 AP vs 类别 mAP 与跨类误命中；`det_run.py` 升级多类别同句竞争（`water bottle . beverage carton . pouch . zipper case . backpack . cardboard box .`）+ 跨类 NMS（0.5）；mAP@0.5 `0.1998 → 0.5155`，收纳包 `0/33 → 23/33`，`纸箱→水瓶` `18 → 0` | ✅ 已解 |
+| 32 | 自定义路线 `#29/#30` 首步 `1.0m` 在 12s 报 504 超时 | `server.py` `ACTION_TIMEOUT=12` 与 `driver.py` `wait_for_completed(timeout=12)` 相同触发竞态；`driver.py` 未检查 `wait_for_completed` 返回值；长时间空闲/急停后无 SDK 心跳保活；分块 `0.8m` 无块间停顿 | `driver.py` 改动态超时 `calc_move_timeout()`、校验 `wait_for_completed` 返回值与 `is_completed`（超时主动停车重连）、增后台 `_keepalive_loop`；`server.py` 队列超时设为 `drv_timeout + 4s`；`app.py` 默认分块 `0.5m` + `0.15s` 块间停顿 + 动态 HTTP 超时 | ✅ 代码已解（待真机复测） |
+| 33 | DataHub 金丝雀门禁在旧 `absrel == 0.0` 时失效 | `backend/app.py` 写 `float(cur["method_b"].get("absrel") or 1.0)`，`0.0` 为 falsy 被回退成 `1.0` 放行退化拟合 | 改为显式判空 `1.0 if raw is None else float(raw)`，由 `tests/test_epcare.py` 回归锁定 | ✅ 已解 |
+| 34 | 在线 `/api/detect` 与 `/api/tasks/find` 搜「收纳包」无英文映射且缺跨类 NMS | `backend/app.py` `ZH2EN` 缺失 `"收纳包"` 且 `ml.detect()` 未做跨类 NMS | 增 `_query_to_prompt()` 展开同义短语，`ml.detect()` 内置 `cross_class_nms(nms_iou=0.5)` | ✅ 已解 |
+
 ## 环境遗留（非阻塞）
 
 - 仿真（CoppeliaSim 4.10 + robomaster_sim）：macOS 无插件二进制，按计划在 Windows 台式机补；
