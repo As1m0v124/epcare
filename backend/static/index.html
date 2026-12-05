@@ -555,6 +555,7 @@ async function clearEstop(){
 const pressed=new Set();
 let lastDrive='';
 let driveHb=null;
+let driveSeq=0;
 function driveBody(){
   return {
     x:(pressed.has('w')?0.3:0)-(pressed.has('s')?0.3:0),
@@ -567,24 +568,26 @@ async function sendDrive(){
   const b=driveBody(); const key=JSON.stringify(b);
   const moving=!!(b.x||b.y||b.z);
   if(key===lastDrive) return; lastDrive=key;
+  const seq=++driveSeq;
   try{
     const ks=document.querySelector('#keyState');
     if(ks) ks.textContent='底盘：x='+b.x.toFixed(1)+' y='+b.y.toFixed(1)+' z='+b.z.toFixed(0)+(moving?'（按住中）':'（已停）');
     if(moving){
-      await api('/api/control/drive_hold',{method:'POST',body:JSON.stringify(b)});
-      if(!driveHb) driveHb=setInterval(()=>{const nb=driveBody(); if(nb.x||nb.y||nb.z) api('/api/control/drive_hold',{method:'POST',body:JSON.stringify(nb)}).catch(()=>{});},400);
+      await api('/api/control/drive_hold',{method:'POST',body:JSON.stringify({...b,seq})});
+      if(!driveHb) driveHb=setInterval(()=>{const nb=driveBody(); if(nb.x||nb.y||nb.z) api('/api/control/drive_hold',{method:'POST',body:JSON.stringify({...nb,seq:++driveSeq})}).catch(()=>{});},350);
     }else{
       if(driveHb){clearInterval(driveHb);driveHb=null;}
-      await api('/api/control/stop_drive',{method:'POST'});
+      await api('/api/control/stop_drive',{method:'POST',body:JSON.stringify({seq})});
     }
   }catch(err){
+    lastDrive=''; // 失败时清空缓存，确保下次按键不会被误跳过
     const m=''+err.message;
     if(m.includes('423')||m.includes('急停')){toast('急停中：先点右上角「解除急停」');}
     else toast('遥控失败：'+m);
     const ks=document.querySelector('#keyState'); if(ks) ks.textContent='遥控失败：'+m;
   }
 }
-function stopAll(){ pressed.clear(); lastDrive=''; if(driveHb){clearInterval(driveHb);driveHb=null;} api('/api/control/stop_drive',{method:'POST'}).catch(()=>{}); armStopAll(); }
+function stopAll(){ pressed.clear(); lastDrive=''; if(driveHb){clearInterval(driveHb);driveHb=null;} api('/api/control/stop_drive',{method:'POST',body:JSON.stringify({seq:++driveSeq})}).catch(()=>{}); armStopAll(); }
 document.addEventListener('keydown',e=>{
   if(!$('#v-cockpit').classList.contains('on'))return;
   const k=(e.key||'').toLowerCase();
@@ -673,8 +676,8 @@ document.addEventListener('keydown',e=>{
   }
   const a=armKeyAction(e);
   if(a){ e.preventDefault(); if(!e.repeat) armStart(a); return; }
-  if(e.key==='Enter'){ e.preventDefault(); grabAct('close'); }
-  else if(e.key==='Backspace'){ e.preventDefault(); grabAct('open'); }
+  if(e.key==='Enter'){ e.preventDefault(); if(!e.repeat) grabAct('close'); }
+  else if(e.key==='Backspace'){ e.preventDefault(); if(!e.repeat) grabAct('open'); }
 });
 document.addEventListener('keyup',e=>{
   const a=armKeyAction(e);

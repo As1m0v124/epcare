@@ -115,13 +115,15 @@ class ReplayDriver(BaseDriver):
         audit("move", mode="replay", x=x, y=y, z=z, wait=wait, speed=speed, z_speed=z_speed, timeout=timeout)
         return True
 
-    def drive_hold(self, x, y, z):
-        self.last_cmd = {"drive_hold": [x, y, z], "ts": time.time()}
-        audit("drive_hold", mode="replay", x=x, y=y, z=z)
+    def drive_hold(self, x, y, z, seq=None):
+        self.last_cmd = {"drive_hold": [x, y, z], "seq": seq, "ts": time.time()}
+        audit("drive_hold", mode="replay", x=x, y=y, z=z, seq=seq)
+        return True
 
-    def stop_drive(self):
-        self.last_cmd = {"stop_drive": True, "ts": time.time()}
-        audit("stop_drive", mode="replay")
+    def stop_drive(self, seq=None):
+        self.last_cmd = {"stop_drive": True, "seq": seq, "ts": time.time()}
+        audit("stop_drive", mode="replay", seq=seq)
+        return True
 
     def stop(self):
         self.last_cmd = {"stop": True, "ts": time.time()}
@@ -164,9 +166,13 @@ class RealEPDriver(BaseDriver):
         self._chassis_yaw = None
         self._pos_ts = 0.0
         self._att_ts = 0.0
-        self._lock = threading.Lock()
+        self._lock = threading.Lock()         # 底盘动作/连接锁
+        self._arm_lock = threading.Lock()     # 机械臂与爪子独立锁（绝不阻塞底盘遥控）
+        self._drive_state_lock = threading.Lock()
         self._cancel_move = threading.Event()
         self._drive = (0.0, 0.0, 0.0)
+        self._drive_seq = 0
+        self._drive_active = False
         self._drive_running = False
         self._drive_thread = None
         self._drive_deadline = 0.0
@@ -174,7 +180,8 @@ class RealEPDriver(BaseDriver):
         self._arm_running = False
         self._arm_thread = None
         self._arm_deadline = 0.0
-        self._arm_direct_ok = True
+        # 实测 EP 固件对 0x33/0x13 不回 ACK 会白等 3s，默认直接走独立锁快步进（可设 EP_ARM_DIRECT=1 开启）
+        self._arm_direct_ok = os.environ.get("EP_ARM_DIRECT", "0") == "1"
         self._last_frame_ts = 0.0
         self._last_telemetry_ts = 0.0
         self._last_cmd_ts = 0.0
@@ -208,6 +215,7 @@ class RealEPDriver(BaseDriver):
         self._sub_battery()
         self._sub_arm()
         self._sub_chassis()
+        self._start_drive_loop()
         self._start_keepalive()
         return True
 
@@ -323,7 +331,7 @@ class RealEPDriver(BaseDriver):
             time.sleep(self._keepalive_interval)
             if not self._running or not self.connected or self.ep is None:
                 continue
-            if self._drive_running or self._arm_running:
+            if self._drive_active or self._arm_running:
                 continue  # 遥控行驶或机械臂连动中不发同步探测，避免抢占 SDK 通道
             last_ok = max(self._last_telemetry_ts, self._last_cmd_ts, self._last_frame_ts)
             if time.time() - last_ok < self._keepalive_stale:
@@ -513,30 +521,63 @@ class RealEPDriver(BaseDriver):
             self._mark_unhealthy(f"move 超时/失败（{e}），连接需重置")
             raise
 
-    def drive_hold(self, x, y, z):
-        """按住走：后台 10Hz 重发速度，1.5 秒没有新指令自动停（防失联）。"""
-        self._drive = (x, y, z)
-        self._drive_deadline = time.time() + 1.5
-        self._last_cmd_ts = time.time()
+    def _start_drive_loop(self):
+        """启动常驻底盘速度发送线程：按住 20Hz 平滑下发，松手单次发 0 速度且不销毁线程。"""
         if self._drive_thread is None or not self._drive_thread.is_alive():
             self._drive_running = True
             self._drive_thread = threading.Thread(target=self._drive_loop, daemon=True)
             self._drive_thread.start()
-        audit("drive_hold", mode="real", x=x, y=y, z=z)
+
+    def drive_hold(self, x, y, z, seq=None):
+        """按住走：常驻线程 20Hz 下发速度，支持单调递增 seq 防止旧松手包覆盖新按键。"""
+        with self._drive_state_lock:
+            if seq is not None and int(seq) < self._drive_seq:
+                return False
+            if seq is not None:
+                self._drive_seq = int(seq)
+            self._drive = (float(x), float(y), float(z))
+            self._drive_deadline = time.time() + 1.5
+            self._drive_active = bool(x or y or z)
+        self._last_cmd_ts = time.time()
+        self._start_drive_loop()
+        audit("drive_hold", mode="real", x=x, y=y, z=z, seq=seq)
+        return True
 
     def _drive_loop(self):
-        while self._drive_running:
-            if time.time() > self._drive_deadline:
+        was_moving = False
+        while self._running and self._drive_running:
+            with self._drive_state_lock:
+                active = self._drive_active
+                dx, dy, dz = self._drive
+                deadline = self._drive_deadline
+            if active and time.time() > deadline:
+                with self._drive_state_lock:
+                    self._drive = (0.0, 0.0, 0.0)
+                    self._drive_active = False
+                active = False
+                dx = dy = dz = 0.0
                 audit("drive_ttl_stop", mode="real")
-                self._hard_stop()
-                return
-            dx, dy, dz = self._drive
-            with self._lock:
-                try:
-                    self.ep.chassis.drive_speed(x=dx, y=dy, z=dz)
-                except Exception:
-                    pass
-            time.sleep(0.1)
+            if active and (dx or dy or dz):
+                was_moving = True
+                if self._lock.acquire(timeout=0.05):
+                    try:
+                        self.ep.chassis.drive_speed(x=dx, y=dy, z=dz)
+                    except Exception:
+                        pass
+                    finally:
+                        self._lock.release()
+                time.sleep(0.05)
+            else:
+                if was_moving:
+                    was_moving = False
+                    if self._lock.acquire(timeout=0.15):
+                        try:
+                            self.ep.chassis.drive_speed(x=0.0, y=0.0, z=0.0)
+                        except Exception:
+                            pass
+                        finally:
+                            self._lock.release()
+                time.sleep(0.03)
 
     def _mark_unhealthy(self, reason):
         self.last_error = reason
@@ -569,6 +610,7 @@ class RealEPDriver(BaseDriver):
                 self._sub_battery()
                 self._sub_arm()
                 self._sub_chassis()
+                self._start_drive_loop()
                 self._start_keepalive()
                 break
             except Exception as e:
@@ -578,14 +620,12 @@ class RealEPDriver(BaseDriver):
     def _hard_stop(self):
         """急停：立刻打断线性移动闭环、机械臂连动并停车，不无限等锁。"""
         self._cancel_move.set()
-        self._drive_running = False
+        with self._drive_state_lock:
+            self._drive = (0.0, 0.0, 0.0)
+            self._drive_active = False
         self._arm_running = False
         self._arm_dir = (0, 0)
-        self._drive = (0.0, 0.0, 0.0)
-        t = self._drive_thread
-        if t and t.is_alive() and t is not threading.current_thread():
-            t.join(timeout=1.0)
-        got = self._lock.acquire(timeout=1.0)
+        got = self._lock.acquire(timeout=0.3)
         try:
             # 拿不到锁也必须发停止（紧急路径，优先停车）
             self.ep.chassis.drive_speed(x=0.0, y=0.0, z=0.0)
@@ -596,9 +636,24 @@ class RealEPDriver(BaseDriver):
             if got:
                 self._lock.release()
 
-    def stop_drive(self):
-        audit("stop_drive", mode="real")
-        self._hard_stop()
+    def stop_drive(self, seq=None):
+        """松手停车：毫秒级清零速度目标，不销毁常驻线程、不发重型 chassis.stop()，防旧包覆盖新按键。"""
+        with self._drive_state_lock:
+            if seq is not None and int(seq) < self._drive_seq:
+                return False
+            if seq is not None:
+                self._drive_seq = int(seq)
+            self._drive = (0.0, 0.0, 0.0)
+            self._drive_active = False
+        if self._lock.acquire(timeout=0.1):
+            try:
+                self.ep.chassis.drive_speed(x=0.0, y=0.0, z=0.0)
+            except Exception:
+                pass
+            finally:
+                self._lock.release()
+        audit("stop_drive", mode="real", seq=seq)
+        return True
 
     def stop(self):
         audit("stop", mode="real")
@@ -606,12 +661,13 @@ class RealEPDriver(BaseDriver):
 
     def grab(self, action):
         audit("grab", mode="real", action=action)
-        with self._lock:
+        with self._arm_lock:
             if action == "open":
                 self.ep.gripper.open(power=50)
             else:
                 self.ep.gripper.close(power=50)
-        time.sleep(1.0)
+        time.sleep(0.5)
+        self._last_cmd_ts = time.time()
         return True
 
     def arm_hold(self, dx_mm, dy_mm):
@@ -653,7 +709,7 @@ class RealEPDriver(BaseDriver):
                 time.sleep(0.05)
                 continue
             used_direct = False
-            with self._lock:
+            with self._arm_lock:
                 if self._arm_direct_ok:
                     try:
                         ok = self._send_arm_direct(dx, dy)
@@ -671,7 +727,7 @@ class RealEPDriver(BaseDriver):
                         sx = int(math.copysign(min(30, max(15, abs(dx) * 2)), dx)) if dx else 0
                         sy = int(math.copysign(min(30, max(15, abs(dy) * 2)), dy)) if dy else 0
                         act = self.ep.robotic_arm.move(x=sx, y=sy)
-                        act.wait_for_completed(timeout=2.5)
+                        act.wait_for_completed(timeout=2.0)
                         self._last_cmd_ts = time.time()
                     except Exception:
                         pass
@@ -680,7 +736,7 @@ class RealEPDriver(BaseDriver):
     def arm_move(self, x_mm, y_mm, wait=True):
         audit("arm", mode="real", x=x_mm, y=y_mm, wait=wait)
         try:
-            with self._lock:
+            with self._arm_lock:
                 action = self.ep.robotic_arm.move(x=x_mm, y=y_mm)
                 if wait:
                     ok = action.wait_for_completed(timeout=10)
