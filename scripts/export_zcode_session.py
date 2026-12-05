@@ -26,7 +26,7 @@ DEFAULT_DB = os.path.join(HOME, ".zcode", "cli", "db", "db.sqlite")
 def redact(s):
     s = str(s).replace(HOME, "~")
     s = re.sub(r"sk-[A-Za-z0-9_-]{12,}", "[REDACTED_API_KEY]", s)
-    s = re.sub(r"ghp_[A-Za-z0-9]{20,}", "[REDACTED_GITHUB_TOKEN]", s)
+    s = re.sub(r"gh[po]_[A-Za-z0-9]{20,}", "[REDACTED_GITHUB_TOKEN]", s)
     s = re.sub(r"github_pat_[A-Za-z0-9_]{20,}", "[REDACTED_GITHUB_TOKEN]", s)
     s = re.sub(r"AKIA[0-9A-Z]{16}", "[REDACTED_AWS_KEY]", s)
     s = re.sub(r"(?i)(bearer\s+)[A-Za-z0-9._-]{10,}", r"\1[REDACTED]", s)
@@ -43,7 +43,11 @@ def clean_user(s):
 
 
 def load_session(session_id, db):
-    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    try:
+        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        con.execute("select 1 from session limit 1")
+    except sqlite3.OperationalError:
+        con = sqlite3.connect(f"file:{db}?immutable=1", uri=True)
     con.row_factory = sqlite3.Row
     s = con.execute("select * from session where id=?", (session_id,)).fetchone()
     if not s:
@@ -195,7 +199,8 @@ def main():
                "| 日期 | 消息数 | 用户 | 助手 | 工具调用 | 文件 |", "|---|---|---|---|---|---|"]
         for day, n, st in summary:
             idx.append(f"| {day} | {n} | {st['user']} | {st['assistant']} | {st['tool']} | `{day}/zcode-{args.title}-{day}.md` |")
-        idx += ["", "> 没有列出的日期表示当天没有本项目的 ZCode 会话。"]
+        idx += ["", "> 没有列出的日期表示当天没有本项目的 ZCode 会话（Windows/5070 侧会话需在该主机单独导出）。",
+                ">", "> 完整会话（跨日）见 `_full/zcode-epcare-full.md`。"]
         open(os.path.join("agent-sessions", "INDEX.md"), "w", encoding="utf-8").write("\n".join(idx) + "\n")
         print(f"共 {len(summary)} 天，索引 agent-sessions/INDEX.md")
         return

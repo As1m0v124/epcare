@@ -5,6 +5,6 @@
 - 会话：`sess_87ed69ab-f6fb-4b1c-abaa-4bdcbeb6bce8`（RoboMaster EP 巡检机器人项目步骤梳理）
 - 导出：`scripts/export_zcode_session.py`，来自 ZCode 本地 SQLite 会话
 - 范围：仅本项目；不含其它课程/私人项目、reasoning、系统提示、memory、普通工具输出
-- 统计：用户 156 条、助手文本 653 条、工具调用 1322 次（报错 24 次）
+- 统计：用户 184 条、助手文本 679 条、工具调用 1513 次（报错 28 次）
 
 如需复核，运行同一脚本并指定同一 session id 即可重新生成。
