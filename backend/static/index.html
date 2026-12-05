@@ -200,17 +200,43 @@ th{color:var(--muted);font-weight:600}
   </section>
 
   <section class="view" id="v-rules">
-    <h2>家庭收纳习惯</h2>
+    <h2>家庭收纳习惯 · TidyBot 纠偏进化闭环</h2>
     <div class="grid g2">
       <div class="panel"><h3>家属示例（每行一条：物品:位置）</h3>
         <textarea id="ruleEx" style="width:100%;height:120px">白袜子:脏衣篮
 降压药:床头柜
 遥控器:茶几
 拖鞋:门口</textarea>
-        <div class="row"><input id="ruleHouse" placeholder="家庭名称（可选）" style="flex:1"><button class="btn-acc" onclick="induceRules()">归纳规则</button></div>
+        <div class="row"><input id="ruleHouse" value="默认家庭" placeholder="家庭名称" style="flex:1"><button class="btn-acc" onclick="induceRules()">归纳规则</button></div>
         <div id="ruleResult" class="small">…</div>
       </div>
-      <div class="panel"><h3>已保存的规则</h3><div id="ruleList" class="small">…</div></div>
+      <div class="panel">
+        <h3>纠偏样本录入（Seen ≥ 3 自动升级硬规则）</h3>
+        <div class="row">
+          <input id="corrItem" placeholder="物品名（如 老花镜）" style="flex:1">
+          <input id="corrPred" placeholder="原预测位置（可选）" style="width:130px">
+          <input id="corrPlace" placeholder="纠正目标位置" style="flex:1">
+        </div>
+        <div class="row" style="margin:6px 0">
+          <span class="small">快捷选位：</span>
+          <button onclick="$('#corrPlace').value='床头柜'">床头柜</button>
+          <button onclick="$('#corrPlace').value='茶几'">茶几</button>
+          <button onclick="$('#corrPlace').value='脏衣篮'">脏衣篮</button>
+          <button onclick="$('#corrPlace').value='门口'">门口</button>
+          <button onclick="$('#corrPlace').value='书桌'">书桌</button>
+        </div>
+        <div class="row">
+          <button class="btn-acc" onclick="submitCorrection()">提交纠偏</button>
+          <button class="btn-ok" onclick="evolveRules()">影子金丝雀进化</button>
+          <button onclick="loadRules()">刷新</button>
+        </div>
+        <div id="corrMsg" class="small" style="margin-top:6px"></div>
+        <div id="corrList" class="small" style="margin-top:8px">暂无纠偏样本</div>
+      </div>
+    </div>
+    <div class="grid g2" style="margin-top:12px">
+      <div class="panel"><h3>规则版本与一键回滚</h3><div id="ruleVersions" class="small">暂无版本</div></div>
+      <div class="panel"><h3>历史归纳记录</h3><div id="ruleList" class="small">…</div></div>
     </div>
   </section>
 
@@ -853,12 +879,54 @@ async function taskFind(){
   }catch(e){toast('找东西失败：'+e.message)}
 }
 async function loadRules(){
-  try{const rules=await api('/api/rules');$('#ruleList').innerHTML=rules.length?rules.map(r=>`<div class="panel" style="margin-bottom:8px"><div class="small">${r.created} · ${r.household}</div><div>${r.rules_text.replace(/\n/g,'<br>')}</div></div>`).join(''):'还没有规则'}catch(e){}}
+  const hh=($('#ruleHouse')&&$('#ruleHouse').value.trim())||'默认家庭';
+  try{
+    const rules=await api('/api/rules');
+    $('#ruleList').innerHTML=rules.length?rules.map(r=>`<div class="panel" style="margin-bottom:8px"><div class="small">${r.created} · ${r.household}</div><div>${r.rules_text.replace(/\n/g,'<br>')}</div></div>`).join(''):'还没有规则';
+    const evo=await api('/api/rules/evolution?household='+encodeURIComponent(hh));
+    const corrs=evo.corrections||[];
+    $('#corrList').innerHTML=corrs.length?corrs.map(c=>{
+      const badge=c.seen_count>=3?'<span class="chip ok">硬规则 Seen '+c.seen_count+'x</span>':`<span class="chip">Seen ${c.seen_count}x</span>`;
+      return `<div style="margin:4px 0">${badge} <b>${c.item}</b> ${c.predicted_place?'('+c.predicted_place+' → ':''}<b>${c.correct_place}</b>${c.predicted_place?')':''}</div>`;
+    }).join(''):'暂无纠偏样本';
+    const vers=evo.versions||[];
+    $('#ruleVersions').innerHTML=vers.length?vers.map(v=>{
+      const tag=v.active?'<span class="chip ok">ACTIVE v'+v.version+'</span>':`<span class="chip">v${v.version}</span> <button onclick="rollbackRule(${v.id})">一键回滚</button>`;
+      const acc=v.canary_acc!=null?` · 准确率 ${(v.canary_acc*100).toFixed(1)}%`:'';
+      return `<div class="panel" style="margin-bottom:8px"><div>${tag}${acc} <span class="small">${v.created}</span></div><div class="small">${v.note||''}</div><div>${(v.rules_text||'').replace(/\n/g,'<br>')}</div></div>`;
+    }).join(''):'还没有版本化规则（先点「归纳规则」）';
+  }catch(e){}
+}
 async function induceRules(){
   const lines=$('#ruleEx').value.split('\n').map(s=>s.trim()).filter(Boolean);
-  try{const r=await api('/api/rules',{method:'POST',body:JSON.stringify({examples:lines,household:$('#ruleHouse').value||undefined})});
-    $('#ruleResult').innerHTML=`<div class="chip">${r.model}</div><div>${r.rules.replace(/\n/g,'<br>')}</div>`;loadRules();
+  try{const r=await api('/api/rules',{method:'POST',body:JSON.stringify({examples:lines,household:$('#ruleHouse').value||'默认家庭'})});
+    $('#ruleResult').innerHTML=`<div class="chip">${r.model} · v${r.version||1}</div><div>${r.rules.replace(/\n/g,'<br>')}</div>`;loadRules();
   }catch(e){toast('归纳失败：'+e.message)}
+}
+async function submitCorrection(){
+  const hh=$('#ruleHouse').value.trim()||'默认家庭';
+  const item=$('#corrItem').value.trim(), correct_place=$('#corrPlace').value.trim(), predicted_place=$('#corrPred').value.trim();
+  if(!item||!correct_place){$('#corrMsg').textContent='请填写物品名和纠正目标位置';return;}
+  try{
+    const r=await api('/api/rules/correct',{method:'POST',body:JSON.stringify({household:hh,item,predicted_place,correct_place})});
+    $('#corrMsg').innerHTML=`<span class="chip ok">已记录</span> ${r.item} → ${r.correct_place}（Seen ${r.seen_count}x${r.hard_rule_ready?' · 已升硬规则':''}）`;
+    loadRules();
+  }catch(e){$('#corrMsg').innerHTML=`<span class="chip bad">失败</span> ${e.message}`}
+}
+async function evolveRules(){
+  const hh=$('#ruleHouse').value.trim()||'默认家庭';
+  try{
+    const r=await api('/api/rules/evolve',{method:'POST',body:JSON.stringify({household:hh})});
+    $('#corrMsg').innerHTML=`<span class="chip ok">进化成功 v${r.version}</span> 影子金丝雀准确率 ${(r.old_acc*100).toFixed(1)}% → <b>${(r.new_acc*100).toFixed(1)}%</b>（应用 ${r.applied_count} 条）`;
+    loadRules();
+  }catch(e){$('#corrMsg').innerHTML=`<span class="chip bad">金丝雀拦截</span> ${e.message}`}
+}
+async function rollbackRule(vid){
+  const hh=$('#ruleHouse').value.trim()||'默认家庭';
+  try{
+    const r=await api('/api/rules/rollback',{method:'POST',body:JSON.stringify({household:hh,version_id:vid})});
+    toast('已回滚至 v'+r.active_version); loadRules();
+  }catch(e){toast('回滚失败：'+e.message)}
 }
 async function loadRooms(){
   const rooms=await api('/api/rooms');
