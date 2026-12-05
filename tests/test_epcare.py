@@ -424,7 +424,8 @@ def test_control_service_replay_move_and_estop_guard():
     assert client.post("/disconnect").status_code == 200
 
 
-def test_real_driver_move_timeout_triggers_stop_and_unhealthy():
+def test_real_driver_move_timeout_triggers_stop_and_unhealthy(monkeypatch):
+    monkeypatch.setenv("EP_MOVE_MODE", "sdk")
     drv = ctrl_driver.RealEPDriver()
     drv.connected = True
     stopped = []
@@ -451,6 +452,48 @@ def test_real_driver_move_timeout_triggers_stop_and_unhealthy():
 
     assert stopped == [True]
     assert len(unhealthy_reasons) == 1 and "move" in unhealthy_reasons[0]
+
+
+def test_real_driver_linear_move_uses_drive_speed_and_odom(monkeypatch):
+    """默认线性移动模式走 drive_speed + 里程计/航向角闭环，并保持旋转符号正确。"""
+    monkeypatch.setenv("EP_MOVE_MODE", "linear")
+    drv = ctrl_driver.RealEPDriver()
+    drv.connected = True
+    drv._chassis_pos = (0.0, 0.0, 0.0)
+    drv._chassis_yaw = 0.0
+    drv._pos_ts = time.time()
+    drv._att_ts = time.time()
+    cmds = []
+
+    class _FakeChassis:
+        def drive_speed(self, x=0.0, y=0.0, z=0.0):
+            cmds.append((round(x, 3), round(y, 3), round(z, 2)))
+            now = time.time()
+            # 模拟每次 50ms 周期推进距离与航向角
+            px, py, pz = drv._chassis_pos
+            drv._chassis_pos = (px + x * 0.15, py + y * 0.15, pz)
+            drv._pos_ts = now
+            drv._chassis_yaw = drv._chassis_yaw + z * 0.15
+            drv._att_ts = now
+
+    drv.ep = SimpleNamespace(chassis=_FakeChassis())
+
+    # 1) 直线前进 0.5m（speed=0.35 m/s，不强制拉到 0.5）
+    assert drv.move(0.5, 0.0, 0.0, speed=0.35, timeout=5.0) is True
+    assert any(0.30 <= c[0] <= 0.36 for c in cmds)
+    assert cmds[-1] == (0.0, 0.0, 0.0)
+
+    # 2) 右转 90°（z=-90 -> drive_speed 应发 +z 顺时针）
+    cmds.clear()
+    assert drv.move(0.0, 0.0, -90.0, z_speed=60.0, timeout=5.0) is True
+    assert any(c[2] > 0 for c in cmds)
+    assert cmds[-1] == (0.0, 0.0, 0.0)
+
+    # 3) 左转 90°（z=+90 -> drive_speed 应发 -z 逆时针）
+    cmds.clear()
+    assert drv.move(0.0, 0.0, 90.0, z_speed=60.0, timeout=5.0) is True
+    assert any(c[2] < 0 for c in cmds)
+    assert cmds[-1] == (0.0, 0.0, 0.0)
 
 
 def test_real_driver_keepalive_detects_stale_disconnect():
