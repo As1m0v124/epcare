@@ -483,6 +483,34 @@ def test_real_driver_keepalive_detects_stale_disconnect():
     assert len(reasons) == 1 and "心跳保活" in reasons[0]
 
 
+def test_real_driver_keepalive_handles_none_version_timeout():
+    """真机实测：RoboMaster SDK 超时时 get_version() 返回 None 而不抛异常，保活必须将其判为失败。"""
+    drv = ctrl_driver.RealEPDriver()
+    drv.connected = True
+    drv._running = True
+    drv._keepalive_interval = 0.02
+    drv._keepalive_stale = 0.01
+    drv._last_telemetry_ts = time.time() - 10.0
+    drv._last_cmd_ts = time.time() - 10.0
+
+    reasons = []
+
+    def _mark(reason):
+        reasons.append(reason)
+        drv._running = False
+        drv.connected = False
+
+    drv.ep = SimpleNamespace(get_version=lambda: None)
+    drv._mark_unhealthy = _mark
+
+    t = threading.Thread(target=drv._keepalive_loop, daemon=True)
+    t.start()
+    t.join(timeout=1.0)
+
+    assert drv._keepalive_failures >= 2
+    assert len(reasons) == 1 and "心跳保活" in reasons[0]
+
+
 # -------------------- 5. 标定测距模块安全边界测试 --------------------
 
 def test_ranging_calib_horizon_guard_and_safe_distance():

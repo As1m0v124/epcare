@@ -278,7 +278,9 @@ class RealEPDriver(BaseDriver):
                 continue  # 正有动作在执行，不抢锁
             need_reset = False
             try:
-                self.ep.get_version()
+                ver = self.ep.get_version()
+                if not ver:
+                    raise RuntimeError("get_version 超时返回空")
                 self._last_telemetry_ts = time.time()
                 self._keepalive_failures = 0
             except Exception as e:
