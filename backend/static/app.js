@@ -1050,12 +1050,44 @@ async function rtRun() {
   }
 }
 
+async function saveYawScaleFromPatrol() {
+  const val = parseFloat($('#rtYawScale')?.value || '1.0');
+  if (!Number.isFinite(val) || val < 0.8 || val > 1.35) return toast('转向补偿需在 0.80–1.35 之间');
+  try {
+    const r = await api('/api/control/limits', { method: 'POST', body: JSON.stringify({ yaw_scale: val }) });
+    toast(`✅ 转向补偿已保存并生效：${r.yaw_scale}`);
+    pollState(true);
+  } catch (e) { toast('保存失败：' + e.message); }
+}
+
+async function testTurn90(dir) {
+  const act = dir === 'left' ? 'turn_left' : 'turn_right';
+  const turn = parseFloat($('#rtTurn')?.value || '60');
+  try {
+    toast(`正在测试${dir === 'left' ? '左转' : '右转'} 90°…`);
+    const r = await api('/api/tasks/run_route', {
+      method: 'POST',
+      body: JSON.stringify({
+        steps: [{ action: act, value: 90 }],
+        confirm_real: true,
+        auto_return: false,
+        save_as_anchor: false,
+        turn_speed: turn,
+      }),
+    });
+    toast(`90° 测试完成：${r.status}`);
+    pollState(true);
+  } catch (e) { toast('测试失败：' + e.message); }
+}
+
 async function loadPatrol() {
-  const [rooms, rt, tasks] = await Promise.all([
+  const [rooms, rt, tasks, st] = await Promise.all([
     api('/api/rooms'),
     api('/api/routes').catch(() => ({ routes: [] })),
     api('/api/tasks'),
+    api('/api/control/state').catch(() => null),
   ]);
+  if (st && st.yaw_scale != null && $('#rtYawScale')) $('#rtYawScale').value = Number(st.yaw_scale).toFixed(2);
   $('#patrolRoom').innerHTML = rooms.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
   $('#rtSaved').innerHTML = '<option value="">载入已存路线…</option>' +
     (rt.routes || []).map(x => `<option value="${x.name}">${x.name}（${x.steps} 步）</option>`).join('');
@@ -1460,6 +1492,7 @@ async function loadDevice() {
   const [st, a] = await Promise.all([api('/api/control/state'), api('/api/audit')]);
   setText($('#deviceState'), JSON.stringify(st, null, 2));
   $('#limSpeed').value = st.speed_limit; $('#limMove').value = st.max_move; $('#limArm').value = st.arm_limit_mm;
+  if ($('#limYawScale') && st.yaw_scale != null) $('#limYawScale').value = Number(st.yaw_scale).toFixed(2);
   $('#ctrlAudit').innerHTML = (a.control || []).slice(-20).map(e =>
     `<div>${e.ts || ''} · ${e.event} ${JSON.stringify(Object.fromEntries(Object.entries(e).filter(([k]) => !['ts', 'event'].includes(k))))}</div>`).join('') || '暂无';
 }
@@ -1477,7 +1510,12 @@ async function setLimits() {
   try {
     await api('/api/control/limits', {
       method: 'POST',
-      body: JSON.stringify({ speed_limit: +$('#limSpeed').value, max_move: +$('#limMove').value, arm_limit_mm: +$('#limArm').value }),
+      body: JSON.stringify({
+        speed_limit: +$('#limSpeed').value,
+        max_move: +$('#limMove').value,
+        arm_limit_mm: +$('#limArm').value,
+        yaw_scale: $('#limYawScale') ? +$('#limYawScale').value : undefined,
+      }),
     });
     toast('已保存限幅'); pollState(true);
   } catch (e) { toast('失败：' + e.message); }

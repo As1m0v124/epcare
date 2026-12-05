@@ -26,7 +26,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from logutil import JsonlLogger
-from .driver import ReplayDriver, RealEPDriver, audit, calc_move_timeout
+from .driver import ReplayDriver, RealEPDriver, audit, calc_move_timeout, load_yaw_scale, save_yaw_scale
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -78,7 +78,8 @@ _action_q = pyqueue.Queue(maxsize=QMAX)
 _worker = {"thread": None}
 
 _state = {"driver": None, "estop": False, "speed_limit": SPEED_LIMIT,
-          "max_move": MAX_MOVE, "arm_limit_mm": ARM_LIMIT_MM, "events": 0}
+          "max_move": MAX_MOVE, "arm_limit_mm": ARM_LIMIT_MM,
+          "yaw_scale": load_yaw_scale(), "events": 0}
 
 
 def driver():
@@ -225,6 +226,7 @@ class LimitsReq(BaseModel):
     speed_limit: Optional[float] = None
     max_move: Optional[float] = None
     arm_limit_mm: Optional[int] = None
+    yaw_scale: Optional[float] = None
 
 
 @app.get("/health")
@@ -237,7 +239,7 @@ def state():
     d = driver()
     st = {"connected": False, "mode": None, "estop": _state["estop"],
           "speed_limit": _state["speed_limit"], "max_move": _state["max_move"],
-          "arm_limit_mm": _state["arm_limit_mm"]}
+          "arm_limit_mm": _state["arm_limit_mm"], "yaw_scale": _state["yaw_scale"]}
     if d:
         st.update(d.state() if d.connected else {"mode": d.mode, "connected": d.connected})
     st["queue"] = {"size": _action_q.qsize(), "max": QMAX, "legacy": LEGACY}
@@ -251,6 +253,7 @@ def connect(req: ConnectReq):
         d.close()
     if req.mode == "real":
         d = RealEPDriver()
+        d._yaw_scale = _state["yaw_scale"]
     elif req.mode == "replay":
         d = ReplayDriver()
     else:
@@ -404,8 +407,13 @@ def set_limits(req: LimitsReq):
         _state["max_move"] = max(0.1, min(2.0, req.max_move))
     if req.arm_limit_mm is not None:
         _state["arm_limit_mm"] = max(10, min(150, req.arm_limit_mm))
+    if req.yaw_scale is not None:
+        _state["yaw_scale"] = save_yaw_scale(req.yaw_scale)
+        d = driver()
+        if d is not None and hasattr(d, "_yaw_scale"):
+            d._yaw_scale = _state["yaw_scale"]
     audit("set_limits", **{k: v for k, v in _state.items() if k != "driver"})
-    return {"ok": True, **{k: _state[k] for k in ("speed_limit", "max_move", "arm_limit_mm")}}
+    return {"ok": True, **{k: _state[k] for k in ("speed_limit", "max_move", "arm_limit_mm", "yaw_scale")}}
 
 
 @app.get("/stream.mjpg")

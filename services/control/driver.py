@@ -20,8 +20,34 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 PHOTOS = sorted(glob.glob(os.path.join(ROOT, "results", "selfcheck_photos", "photo_*.jpg")))
 AUDIT = os.path.join(ROOT, "logs", "control_audit.jsonl")
+YAW_CALIB_FILE = os.path.join(ROOT, "data", "yaw_calib.json")
 os.makedirs(os.path.dirname(AUDIT), exist_ok=True)
 _AUDIT_LOG = JsonlLogger(AUDIT)
+
+
+def load_yaw_scale() -> float:
+    """读取旋转角度补偿系数（默认 1.0，范围 0.80–1.35；实测转角偏小时适当调大）。"""
+    env_v = os.environ.get("EP_YAW_SCALE", "").strip()
+    if env_v:
+        try:
+            return round(max(0.80, min(1.35, float(env_v))), 4)
+        except ValueError:
+            pass
+    if os.path.exists(YAW_CALIB_FILE):
+        try:
+            d = json.load(open(YAW_CALIB_FILE, encoding="utf-8"))
+            return round(max(0.80, min(1.35, float(d.get("yaw_scale", 1.0)))), 4)
+        except Exception:
+            pass
+    return 1.0
+
+
+def save_yaw_scale(scale: float) -> float:
+    val = round(max(0.80, min(1.35, float(scale))), 4)
+    os.makedirs(os.path.dirname(YAW_CALIB_FILE), exist_ok=True)
+    json.dump({"yaw_scale": val, "updated": time.strftime("%Y-%m-%dT%H:%M:%S")},
+              open(YAW_CALIB_FILE, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    return val
 
 
 def audit(event, **kw):
@@ -199,6 +225,7 @@ class RealEPDriver(BaseDriver):
         self._keepalive_failures = 0
         self._keepalive_interval = max(5.0, float(os.environ.get("EP_KEEPALIVE_INTERVAL", "15")))
         self._keepalive_stale = max(10.0, float(os.environ.get("EP_KEEPALIVE_STALE", "45")))
+        self._yaw_scale = load_yaw_scale()
 
     # ---------- 连接 ----------
     def connect(self):
@@ -404,7 +431,8 @@ class RealEPDriver(BaseDriver):
         return {"mode": "real", "connected": self.connected, "battery": self.battery(),
                 "arm_pos": self._arm_pos, "gripper_status": self._gripper_status,
                 "chassis_pos": self._chassis_pos,
-                "chassis_yaw": self._chassis_yaw, "last_error": self.last_error,
+                "chassis_yaw": self._chassis_yaw, "yaw_scale": self._yaw_scale,
+                "last_error": self.last_error,
                 "telemetry_age_s": age, "keepalive_failures": self._keepalive_failures}
 
     def frame_jpeg(self):
@@ -452,7 +480,7 @@ class RealEPDriver(BaseDriver):
                     px, py, _ = self._chassis_pos
                     traveled = math.hypot(px - x0, py - y0)
                     rem = dist - traveled
-                    if rem <= 0.015:
+                    if rem <= 0.008:
                         break
                     # 若里程计 1.5s 内完全无变化且时间已接近理论时长，退回时间兜底防失控
                     if traveled < 0.005 and elapsed >= max(1.5, est_dur * 1.1):
@@ -470,26 +498,31 @@ class RealEPDriver(BaseDriver):
                     yaw_err = unwrap_angle_deg(self._chassis_yaw, yaw0)
                     vz_corr = max(-15.0, min(15.0, -1.2 * yaw_err))
                 self.ep.chassis.drive_speed(x=ux * cur_spd, y=uy * cur_spd, z=vz_corr)
-                time.sleep(0.05)
+                time.sleep(0.03)
         finally:
             try:
                 self.ep.chassis.drive_speed(x=0.0, y=0.0, z=0.0)
             except Exception:
                 pass
+            if not self._cancel_move.is_set():
+                time.sleep(0.05)
 
     def _linear_rotate(self, z_deg, z_speed, t_out):
-        """使用 drive_speed + 20Hz 航向角闭环进行平滑旋转（z>0 左转=-vz，z<0 右转=+vz）。"""
-        target = abs(float(z_deg))
-        if target < 0.5:
+        """使用 40Hz drive_speed + 有符号航向角闭环 + 补偿系数(yaw_scale) 进行精准平滑旋转。"""
+        raw_target = abs(float(z_deg))
+        if raw_target < 0.5:
             return
-        # RoboMaster SDK drive_speed: +z 为顺时针右转，-z 为逆时针左转；/move 约定 z>0 左转、z<0 右转
+        scale = max(0.80, min(1.35, float(getattr(self, "_yaw_scale", 1.0))))
+        target = raw_target * scale
+        # RoboMaster SDK drive_speed: +z 为顺时针右转(yaw增大)，-z 为逆时针左转(yaw减小)；/move 约定 z>0 左转、z<0 右转
         direction = -1.0 if z_deg > 0 else 1.0
         use_yaw = (self._chassis_yaw is not None) and (time.time() - self._att_ts < 1.0)
         prev_yaw = self._chassis_yaw if use_yaw else 0.0
         turned = 0.0
         t_start = time.time()
         est_dur = target / z_speed
-        ramp_deg = min(15.0, target * 0.25)
+        ramp_deg = min(22.0, target * 0.3)
+        trim_ticks = 0
         try:
             while True:
                 if self._cancel_move.is_set():
@@ -500,27 +533,41 @@ class RealEPDriver(BaseDriver):
                     raise TimeoutError(f"linear rotate 超过 {t_out:.1f}s 未完成")
                 if use_yaw and (time.time() - self._att_ts < 1.0):
                     cur_yaw = self._chassis_yaw
-                    turned += abs(unwrap_angle_deg(cur_yaw, prev_yaw))
+                    # 有符号积分：杜绝反方向微抖动被 abs() 误累加成正向转角导致欠转
+                    turned += unwrap_angle_deg(cur_yaw, prev_yaw) * direction
                     prev_yaw = cur_yaw
                     rem = target - turned
-                    if rem <= 1.5:
+                    if -1.5 <= rem <= 0.5:
                         break
+                    if rem < -1.5:
+                        # 轻微过冲时柔和回拉修正（最多 12 个周期，防震荡）
+                        trim_ticks += 1
+                        if trim_ticks > 12:
+                            break
+                        trim_zs = max(8.0, min(20.0, abs(rem) * 2.5))
+                        self.ep.chassis.drive_speed(x=0.0, y=0.0, z=-direction * trim_zs)
+                        time.sleep(0.025)
+                        continue
                     if turned < 1.0 and elapsed >= max(1.5, est_dur * 1.1):
                         use_yaw = False
                         continue
-                    cur_zs = z_speed if rem > ramp_deg else max(15.0, z_speed * (rem / max(ramp_deg, 1e-3)))
+                    cur_zs = z_speed if rem > ramp_deg else max(10.0, z_speed * (rem / max(ramp_deg, 1e-3)))
                 else:
                     rem_t = est_dur - elapsed
                     if rem_t <= 0.0:
                         break
-                    cur_zs = z_speed if rem_t > 0.2 else max(15.0, z_speed * (rem_t / 0.2))
+                    cur_zs = z_speed if rem_t > 0.25 else max(10.0, z_speed * (rem_t / 0.25))
                 self.ep.chassis.drive_speed(x=0.0, y=0.0, z=direction * cur_zs)
-                time.sleep(0.05)
+                time.sleep(0.025)
         finally:
             try:
                 self.ep.chassis.drive_speed(x=0.0, y=0.0, z=0.0)
             except Exception:
                 pass
+            if not self._cancel_move.is_set():
+                time.sleep(0.08)
+            audit("rotate_done", target_deg=round(raw_target, 2), effective_deg=round(target, 2),
+                  turned_deg=round(turned, 2), yaw_scale=scale, dur_s=round(time.time() - t_start, 2))
 
     def move(self, x, y, z, wait=True, speed=0.5, z_speed=90, timeout=None):
         speed = max(0.1, min(1.5, float(speed)))
