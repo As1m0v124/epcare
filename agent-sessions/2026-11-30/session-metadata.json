@@ -1,0 +1,20 @@
+{
+  "session_id": "session_295102c697a4cce9c0ad6cd0e503d1a7",
+  "title": "ep机器人",
+  "date": "2026-11-30",
+  "directory": "~\\.zcode\\workspace\\draft-c0c908df-2bc1-4b48-b0f6-a40084f31d96",
+  "source": "~\\.zcode\\cli\\db\\db.sqlite",
+  "messages": 656,
+  "user_turns": 31,
+  "assistant_texts": 171,
+  "tool_calls": 679,
+  "tool_errors": 20,
+  "excluded": [
+    "reasoning",
+    "system",
+    "memory",
+    "step",
+    "timeline",
+    "tool outputs (non-error)"
+  ]
+}

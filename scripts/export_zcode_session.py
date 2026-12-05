@@ -24,7 +24,10 @@ DEFAULT_DB = os.path.join(HOME, ".zcode", "cli", "db", "db.sqlite")
 
 
 def redact(s):
-    s = str(s).replace(HOME, "~")
+    s = str(s)
+    for variant in (HOME, HOME.replace("\\", "\\\\"), HOME.replace("\\", "/")):
+        if variant:
+            s = s.replace(variant, "~")
     s = re.sub(r"sk-[A-Za-z0-9_-]{12,}", "[REDACTED_API_KEY]", s)
     s = re.sub(r"gh[po]_[A-Za-z0-9]{20,}", "[REDACTED_GITHUB_TOKEN]", s)
     s = re.sub(r"github_pat_[A-Za-z0-9_]{20,}", "[REDACTED_GITHUB_TOKEN]", s)
@@ -109,6 +112,7 @@ def render_messages(msgs):
                 or head.startswith("Called the ")
                 or head.startswith("This session is being continued")
                 or head.startswith("The TodoWrite tool hasn't been used recently")
+                or head.startswith("Available agent types for the Agent tool")
                 or "Result of the " in head[:120]
                 or "# Memory Index" in head
                 or head.startswith("# agentsMd")
@@ -148,7 +152,7 @@ def main():
     ap.add_argument("--split-by-day", action="store_true",
                     help="按消息时间把会话拆成 agent-sessions/<日期>/ 每天一份")
     args = ap.parse_args()
-    if not re.match(r"^sess_[A-Za-z0-9._-]+$", args.session_id):
+    if not re.match(r"^sess(?:ion)?_[A-Za-z0-9._-]+$", args.session_id):
         raise SystemExit("session id 格式不对")
     sess, msgs = load_session(args.session_id, args.db)
     # 截止到老师提出“第四样提交物”之前，避免把导出工具自身的对话也写进去
@@ -188,7 +192,7 @@ def main():
             out = os.path.join(out_dir, f"zcode-{args.title}-{day}.md")
             open(out, "w", encoding="utf-8").write("\n".join(lines).rstrip() + "\n")
             json.dump({"session_id": args.session_id, "date": day, "messages": len(group), **st},
-                      open(os.path.join(out_dir, "session-metadata.json"), "w"),
+                      open(os.path.join(out_dir, "session-metadata.json"), "w", encoding="utf-8"),
                       ensure_ascii=False, indent=2)
             summary.append((day, len(group), st))
             print(f"  {day}: {len(group)} 条 -> {out}")
@@ -239,6 +243,7 @@ def main():
                 or head.startswith("Called the ")
                 or head.startswith("This session is being continued")
                 or head.startswith("The TodoWrite tool hasn't been used recently")
+                or head.startswith("Available agent types for the Agent tool")
                 or "Result of the " in head[:120]
                 or "# Memory Index" in head
                 or head.startswith("# agentsMd")
@@ -268,11 +273,11 @@ def main():
     out = os.path.join(out_dir, f"zcode-{args.title}-{args.date}.md")
     open(out, "w", encoding="utf-8").write("\n".join(lines).rstrip() + "\n")
     meta = {"session_id": args.session_id, "title": sess.get("title"), "date": args.date,
-            "directory": sess.get("directory"), "source": args.db,
+            "directory": redact(sess.get("directory") or ""), "source": redact(args.db),
             "messages": len(msgs), "user_turns": n_user, "assistant_texts": n_asst,
             "tool_calls": n_tool, "tool_errors": n_err,
             "excluded": ["reasoning", "system", "memory", "step", "timeline", "tool outputs (non-error)"]}
-    json.dump(meta, open(os.path.join(out_dir, "session-metadata.json"), "w"), ensure_ascii=False, indent=2)
+    json.dump(meta, open(os.path.join(out_dir, "session-metadata.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
     readme = f"""# agent-sessions / {args.date}
 
 本目录是 302 毕设项目在 ZCode 里的对话导出，用于老师分析编程方法、提示词写法与 bug。
