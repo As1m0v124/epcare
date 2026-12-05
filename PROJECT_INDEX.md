@@ -9,7 +9,7 @@
 | 类别 | 内容 | 入口链接 |
 |---|---|---|
 | **总览** | 项目介绍、核心指标与启动方式 | [README.md](README.md)、[REPRO.md](REPRO.md) |
-| **本周提交（第 7 周）** | 12/08 进度报告草稿（含导师回复要点） | [submission/2026-12-08/01_进度报告_草稿.md](submission/2026-12-08/01_进度报告_草稿.md) |
+| **本周提交（第 7 周）** | 12/08 正式进度报告（已定稿，仅保留进度报告与实测证据） | [submission/2026-12-08/01_进度报告.md](submission/2026-12-08/01_进度报告.md) |
 | **本周真机证据** | 真机巡检 `#34–#67`、自动返航 `0.76cm`、急停 `423` 审计与 `analyze_logs.py` 摘要 | [submission/2026-12-08/evidence/patrol_estop_verification.md](submission/2026-12-08/evidence/patrol_estop_verification.md) |
 | **本周测距标定** | 30 张跨材质（瓷砖+木地板）A/B/C 残差对比（C `4.12%` vs B `12.65%` vs A `145.37%`）与锁定参数 | [submission/2026-12-08/evidence/ranging_30pt_2026-12-05.md](submission/2026-12-08/evidence/ranging_30pt_2026-12-05.md)、[data/ep_ranging/calibration_lock.json](data/ep_ranging/calibration_lock.json) |
 | **本周检测优化** | 30 帧 GT `--by-class` 评测表（`mAP 0.1998 → 0.5155`）与 5 层前景/自爪过滤实测对比（背景 `-67.6%` / Top-1 `100%`） | [results/gt_eval.md](results/gt_eval.md)、[results/gt30_joint_compare.jpg](results/gt30_joint_compare.jpg)、[submission/2026-12-08/evidence/bg_filter_verification_2026-12-05.md](submission/2026-12-08/evidence/bg_filter_verification_2026-12-05.md) |
@@ -37,7 +37,7 @@
 
 | 周期 | 目录 | 核心交付内容 |
 |---|---|---|
-| **第 7 周（12/08）** | [submission/2026-12-08/](submission/2026-12-08/) | `--by-class` mAP `0.5155`、30 点跨材质测距（C `4.12%`）、5 层前景/自爪过滤（背景 `-67.6%`）、真机 `#34–#67`（返航 `0.76cm`）、急停 `423` 审计、`analyze_logs.py` 摘要、定时抓拍样例、双视角视频登记 |
+| **第 7 周（12/08）** | [submission/2026-12-08/01_进度报告.md](submission/2026-12-08/01_进度报告.md) | `--by-class` mAP `0.5155`（5070 稳态 `191.1ms`）、30 点跨材质测距（C `4.12%`）、5 层前景/自爪过滤（背景 `-67.6%`）、真机 `#34–#67`（返航 `0.76cm`）、急停 `423` 审计、`30/30` 单测与双主机完整会话归档 |
 | **第 6 周（12/01）** | [submission/2026-12-01/](submission/2026-12-01/) | Z3 `10/10` 变异体、数据中台与 `calibration_lock.json`、LocateAnything-3B 30 帧对照、`#25–#28` 方形巡检 |
 | **第 5 周（11/17）** | [submission/2026-11-17/](submission/2026-11-17/) | 30 帧 EP 人工 GT 集、F1/F2 消融实验、5070 远程推理、工程规范与校验和 |
 | **第 4 周（11/10）** | [submission/2026-11-10/](submission/2026-11-10/) | 36 并发堆积卡死复现/消除、舵机 20 步稳定性、9 点测距标定 pilot、巡检 `#24` |

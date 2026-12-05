@@ -36,4 +36,3 @@
 - [estop_and_rotate_audit_2026-12-05.json](estop_and_rotate_audit_2026-12-05.json)：急停触发/拦截/解除与 `rotate_done` 转向精度审计记录（96 条）
 - [log_analysis_2026-12-05.txt](log_analysis_2026-12-05.txt) / [log_analysis_2026-12-05.json](log_analysis_2026-12-05.json)：`scripts/analyze_logs.py` 全量运行日志汇总（后端 21,051 请求 p50 `4.57ms` / p95 `9.61ms`；控制动作 635 条，614 成功；423 急停拦截 38 次）
 - `patrol_samples/`：任务 `#43` 巡检后台自动定时抓拍实景样例（4 张）
-- 双视角同框视频说明：[../videos/README.md](../videos/README.md)
