@@ -167,7 +167,8 @@ class RealEPDriver(BaseDriver):
         self._pos_ts = 0.0
         self._att_ts = 0.0
         self._lock = threading.Lock()         # 底盘动作/连接锁
-        self._arm_lock = threading.Lock()     # 机械臂与爪子独立锁（绝不阻塞底盘遥控）
+        self._arm_lock = threading.Lock()     # 机械臂独立锁（绝不阻塞底盘遥控）
+        self._gripper_lock = threading.Lock() # 机械爪独立轻锁（直发 4 字节指令，~25ms 返回）
         self._drive_state_lock = threading.Lock()
         self._cancel_move = threading.Event()
         self._drive = (0.0, 0.0, 0.0)
@@ -224,6 +225,7 @@ class RealEPDriver(BaseDriver):
             self.ep.camera._stream_sdk(1, "360p")
             self.ep.camera._video_stream(1, "360p")
             ip, port = self.ep.camera.video_stream_addr
+            self._last_frame_ts = time.time()
             self._running = True
             self._video_thread = threading.Thread(target=self._video_loop, args=(ip, port), daemon=True)
             self._video_thread.start()
@@ -630,6 +632,7 @@ class RealEPDriver(BaseDriver):
             # 拿不到锁也必须发停止（紧急路径，优先停车）
             self.ep.chassis.drive_speed(x=0.0, y=0.0, z=0.0)
             self.ep.chassis.stop()
+            self.ep.gripper.pause()
         except Exception:
             pass
         finally:
@@ -660,13 +663,15 @@ class RealEPDriver(BaseDriver):
         self._hard_stop()
 
     def grab(self, action):
+        """机械爪直发开合/暂停（独立轻锁、零 sleep，~25ms 立即响应且不阻塞底盘/机械臂）。"""
         audit("grab", mode="real", action=action)
-        with self._arm_lock:
+        with self._gripper_lock:
             if action == "open":
                 self.ep.gripper.open(power=50)
+            elif action == "pause":
+                self.ep.gripper.pause()
             else:
                 self.ep.gripper.close(power=50)
-        time.sleep(0.5)
         self._last_cmd_ts = time.time()
         return True
 

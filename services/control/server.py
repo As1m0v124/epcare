@@ -357,10 +357,11 @@ def stop():
 def grab(req: GrabReq):
     d = require_driver()
     guard_motion(d)
-    if req.action not in ("open", "close"):
-        raise HTTPException(400, "action 只能是 open/close")
-    submit_action(d.grab, req.action)
-    return {"ok": True}
+    if req.action not in ("open", "close", "pause"):
+        raise HTTPException(400, "action 只能是 open/close/pause")
+    # 机械爪为 4 字节轻量直发指令（~25ms），不挤占慢动作队列，连按不报 429
+    d.grab(req.action)
+    return {"ok": True, "action": req.action}
 
 
 @app.post("/arm")
