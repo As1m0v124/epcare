@@ -1,0 +1,141 @@
+{
+  "backend": {
+    "label": "backend",
+    "n": 21051,
+    "status": {
+      "200": 20373,
+      "503": 434,
+      "404": 79,
+      "423": 38,
+      "400": 32,
+      "409": 32,
+      "403": 26,
+      "429": 19,
+      "401": 16,
+      "502": 1,
+      "405": 1
+    },
+    "top_paths": {
+      "/api/control/state": 9350,
+      "/api/client-log": 7087,
+      "/api/control/drive_hold": 1779,
+      "/api/control/stop_drive": 550,
+      "/api/control/arm_hold": 527,
+      "/api/login": 152,
+      "/api/patrol/anchor": 144,
+      "/api/control/grab": 130,
+      "/api/data-hub/measurement": 91,
+      "/api/rooms": 90
+    },
+    "p50_ms": 4.57,
+    "p95_ms": 9.61,
+    "max_ms": 75012.9,
+    "users": {
+      "admin": 20832,
+      "anonymous": 167,
+      "family1": 52
+    }
+  },
+  "control_requests": {
+    "label": "control",
+    "n": 14028,
+    "status": {
+      "200": 13889,
+      "423": 62,
+      "409": 26,
+      "400": 23,
+      "429": 19,
+      "502": 4,
+      "404": 2,
+      "504": 2,
+      "405": 1
+    },
+    "top_paths": {
+      "/state": 9989,
+      "/drive_hold": 1779,
+      "/arm_hold": 557,
+      "/stop_drive": 550,
+      "/move": 540,
+      "/grab": 170,
+      "/frame.jpg": 143,
+      "/stop_arm": 81,
+      "/stream.mjpg": 78,
+      "/connect": 41
+    },
+    "p50_ms": 1.5,
+    "p95_ms": 56.94,
+    "max_ms": 30035.28,
+    "users": {
+      "anonymous": 14028
+    }
+  },
+  "frontend": {
+    "n": 24286,
+    "kinds": {
+      "api": 24052,
+      "nav": 206,
+      "api_network_error": 22,
+      "login": 5,
+      "logout": 1
+    },
+    "top_errors": {
+      "api_network_error: Failed to fetch": 22
+    },
+    "views": {
+      "find": 9714,
+      "cockpit": 6504,
+      "dashboard": 6019,
+      "patrol": 1967,
+      "rooms": 34,
+      "eval": 29,
+      "device": 9,
+      "alerts": 6,
+      "rules": 2,
+      "audit": 2
+    }
+  },
+  "control_actions": {
+    "n": 635,
+    "actions": {
+      "move": 513,
+      "grab": 88,
+      "arm_move": 34
+    },
+    "outcomes": {
+      "ok": 614,
+      "http_429": 19,
+      "http_504": 2
+    },
+    "p50_ms": 1294.27,
+    "p95_ms": 2793.72,
+    "queue_size_max": 2
+  },
+  "control_audit": {
+    "n": 6990,
+    "events": {
+      "drive_hold": 2751,
+      "arm": 1008,
+      "stop_drive": 963,
+      "move": 773,
+      "arm_hold": 533,
+      "grab": 316,
+      "connect": 86,
+      "connect_ok": 86,
+      "stop_arm": 81,
+      "reject": 79
+    }
+  },
+  "infer": {
+    "n": 2,
+    "queries": {
+      "水瓶": 2
+    },
+    "p50_ms": 1806.9,
+    "p95_ms": 2040.81,
+    "avg_boxes": 1.0,
+    "with_depth": 0,
+    "clients": {
+      "127.0.0.1": 2
+    }
+  }
+}

@@ -1,0 +1,31 @@
+# EPCare 运行日志汇总
+
+## 后端请求
+
+- 请求 21051 条；p50 4.57 ms / p95 9.61 ms / max 75012.9 ms
+- 状态码：{'200': 20373, '503': 434, '404': 79, '423': 38, '400': 32, '409': 32, '403': 26, '429': 19, '401': 16, '502': 1, '405': 1}
+- 用户：{'admin': 20832, 'anonymous': 167, 'family1': 52}
+- 高频路径：{'/api/control/state': 9350, '/api/client-log': 7087, '/api/control/drive_hold': 1779, '/api/control/stop_drive': 550, '/api/control/arm_hold': 527, '/api/login': 152, '/api/patrol/anchor': 144, '/api/control/grab': 130, '/api/data-hub/measurement': 91, '/api/rooms': 90}
+
+## 前端事件
+
+- 事件 24286 条；类型：{'api': 24052, 'nav': 206, 'api_network_error': 22, 'login': 5, 'logout': 1}
+- 高频视图：{'find': 9714, 'cockpit': 6504, 'dashboard': 6019, 'patrol': 1967, 'rooms': 34, 'eval': 29, 'device': 9, 'alerts': 6, 'rules': 2, 'audit': 2}
+- 错误 Top：
+  - 22× api_network_error: Failed to fetch
+
+## 控制动作
+
+- 动作 635 条；p50 1294.27 ms / p95 2793.72 ms；队列最大 2
+- 动作分布：{'move': 513, 'grab': 88, 'arm_move': 34}
+- 结果分布：{'ok': 614, 'http_429': 19, 'http_504': 2}
+
+## 控制审计
+
+- 审计 6990 条；事件：{'drive_hold': 2751, 'arm': 1008, 'stop_drive': 963, 'move': 773, 'arm_hold': 533, 'grab': 316, 'connect': 86, 'connect_ok': 86, 'stop_arm': 81, 'reject': 79}
+
+## 远程推理
+
+- 请求 2 条；p50 1806.9 ms / p95 2040.81 ms；平均框数 1.0
+- query 分布：{'水瓶': 2}
+- with_depth：0；客户端：{'127.0.0.1': 2}
