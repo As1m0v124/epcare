@@ -2,7 +2,7 @@
 
 - 会话 ID：`sess_87ed69ab-f6fb-4b1c-abaa-4bdcbeb6bce8`
 - 会话标题：RoboMaster EP 巡检机器人项目步骤梳理
-- 当日消息：165 条（含工具调用）
+- 当日消息：171 条（含工具调用）
 - 范围：仅本 302 毕设项目；已剔除 reasoning、系统提示、memory、step/timeline、普通工具输出与其它会话。
 - 说明：由 `scripts/export_zcode_session.py --split-by-day` 按消息时间切分。
 
@@ -776,3 +776,36 @@ ai312/bin/python scripts/md_report_html.py submission/2026-11-17/01_进度报告
 下次截止是 11 月 17 日（周二）24:00（北京时间）。仓库 GitHub - As1m0v124/epcare: 基于 RoboMaster EP 的居家地面巡检整理机器人（毕设）：单目深度估计 + 开放词汇定位 + 大模型收纳偏好归纳；第一周复现与真机自检结 我打开了：`agent-sessions/2026-11-09/` 里有一份 `zcode-epcare-2026-11-09.md`。11/04–11/08 的按日目录还没有看到。下次请把本周其余编码日的对话（可脱敏）也按日期放进这个仓库。只交本项目。这点能完成吗
 
 > 工具 `Bash`：`{"command": "cd ~/ep-project && ai312/bin/python - <<'EOF'\nimport sqlite3, json, os, collections, datetime\ndb=os.path.expanduser(\"~/.zcode/cli/db/db.sqlite\")\ncon=sqlite3.connect(f\"file:{db}?mode=ro\",uri=True); con.row_factory=sqlite3.Row\nsid=\"sess_87e …`
+
+
+
+
+
+
+
+## 助手
+
+**一段话总结**：本周把开发主力从 Mac 迁到 RTX 5070（Windows 11），在本机跑通了系统 replay 和 CUDA 推理环境；把「上传图片找东西」接进主网页——Mac 网页选图、输入要找什么，经后端 `/api/remote_find` 转发给 5070 的 Grounding DINO + Depth Anything 推理，返回标注图和框列表，实验室标定图「水瓶」0.92/256ms、宿舍实拍图「盒子」0.644/200ms，两张图都进了 11/17 进度报告；同时用 9 张真机标定图跑通 NVIDIA LocateAnything-3B（9/9 出框、平均 1.2s/张、显存 7.98GB），作为 F2 对照臂并在报告中说明它与主线 Grounding DINO 的分工；遇到的问题（5070 首次 500、后端日志变量写错、缺 multipart、中文词未映射）已逐条解决，没解决的（俯角≠0 导致粗估距离失效、背景假框、500 根因未确认、低分辨率漏检、缺 GT 精度）也在报告里写明了原因和下一步。
+
+**老师那点能完成，已经做完并推送（`25c6882`）。**
+
+现在 `agent-sessions/` 是按日期分的：
+
+| 日期 | 消息数 | 说明 |
+|---|---|---|
+| 2026-11-08 | 375 | 11/10 检查点准备（卡死复现、标定、巡检） |
+| 2026-11-09 | 32 | 导出对话记录这件事本身 |
+| 2026-10-20 / 10-25 / 10-26 / 10-27 / 10-31 / 11-02 / 11-16 | 各 44–456 | 其余编码日 |
+
+需要如实说明：**11/04–11/07 没有 ZCode 会话**，那几天没有用这个工具写代码，所以仓库里没有对应目录——我不会为了凑日期伪造记录。如果那几天你用过 Cursor 或 Claude Code，用它们自带的导出导本项目对话，放到 `agent-sessions/2026-11-04/` 这样即可。
+
+另外：
+
+- 每天目录里是 `zcode-epcare-<日期>.md` + `session-metadata.json`；
+- `agent-sessions/INDEX.md` 是可点击的按日索引；
+- `agent-sessions/_full/` 是跨日完整版，方便老师整体检索；
+- 只含本项目，已剔除系统提示、memory、reasoning、普通工具输出，其它项目名替换为 `[其它项目]`。
+
+重新生成命令：`ai312/bin/python scripts/export_zcode_session.py --session-id sess_87ed69ab-… --full --split-by-day`。
+
+距 11/17 24:00 还差：周视频按提纲录（重点演示网页上传）、日志总结你自己写、报告通读一遍。
