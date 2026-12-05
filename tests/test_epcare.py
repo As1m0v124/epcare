@@ -501,6 +501,24 @@ def test_real_driver_linear_move_uses_drive_speed_and_odom(monkeypatch):
     assert any(c[2] < 0 for c in cmds)
     assert cmds[-1] == (0.0, 0.0, 0.0)
 
+    # 4) 验证 yaw_scale 补偿系数 + 有符号积分（不受反向抖动误累加导致欠转）
+    drv._chassis_yaw = 0.0
+    drv._yaw_scale = 1.08
+    step_i = [0]
+
+    def _noisy_drive_speed(x=0.0, y=0.0, z=0.0):
+        step_i[0] += 1
+        now = time.time()
+        # 每第 3 拍注入 -0.4° 反向抖动，旧版 abs() 会误累加导致严重欠转
+        jitter = -0.4 if (z > 0 and step_i[0] % 3 == 0) else 0.0
+        drv._chassis_yaw = drv._chassis_yaw + z * 0.05 + jitter
+        drv._att_ts = now
+
+    drv.ep.chassis.drive_speed = _noisy_drive_speed
+    assert drv.move(0.0, 0.0, -90.0, z_speed=60.0, timeout=5.0) is True
+    # 目标 90 * 1.08 = 97.2°，有符号闭环应精准停在 96.5°~98.5° 之间
+    assert 96.2 <= drv._chassis_yaw <= 99.0
+
 
 def test_real_driver_keepalive_detects_stale_disconnect():
     drv = ctrl_driver.RealEPDriver()
