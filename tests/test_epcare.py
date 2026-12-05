@@ -1,0 +1,415 @@
+"""EPCare 核心模块 pytest 单元测试（>=10 项，隔离临时目录，不污染正式库/标定锁）。
+
+覆盖范围：
+  1. Z3 动作前安全契约（基线 SAT、10/10 变异体击杀、HTTP 接口鉴权与校验）
+  2. 数据中台 DataHub 接口（overview、图片防穿越、measurement 校验/dry-run/落盘、recalibrate-commit 金丝雀门禁）
+  3. 检测评测 eval_det_gt --by-class 与 det_run 多类别同句竞争 + 跨类 NMS
+  4. 控制服务动态超时、路线分块、Replay 模式急停拦截、RealEPDriver 超时停车与 SDK 心跳保活
+  5. 标定测距边界安全下界
+"""
+import csv
+import json
+import os
+import sys
+import threading
+import time
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+from backend import app as backend_app
+from backend import db as backend_db
+from backend import ranging_calib as rcal
+from backend.z3_ep_safety_verifier import HAVE_Z3, verify as z3_verify
+from scripts import det_run, eval_det_gt
+from scripts.verify_epcare_z3_mutants import BASE as Z3_BASE, MUTANTS as Z3_MUTANTS
+from services.control import driver as ctrl_driver
+from services.control import server as ctrl_server
+
+
+# -------------------- Fixtures --------------------
+
+@pytest.fixture()
+def isolated_env(tmp_path, monkeypatch):
+    """隔离 DB、标定锁与 data/ep_ranging 目录，确保测试零副作用。"""
+    db_file = tmp_path / "epcare_test.db"
+    monkeypatch.setattr(backend_db, "DB_PATH", str(db_file))
+    backend_db.init()
+
+    # 复制标定锁与造一份轻量测试标定目录（1 张测试图 + 6 条合法标定点）
+    ranging_dir = tmp_path / "data" / "ep_ranging"
+    img_dir = ranging_dir / "images"
+    img_dir.mkdir(parents=True)
+    # 写入最小有效 JPEG 字节作为测试标定图
+    (img_dir / "sample_01.jpg").write_bytes(b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9")
+
+    # 满足 Z = 90.0 / (v - (-12)) 的干净点（AbsRel 极小）
+    csv_path = ranging_dir / "measurements.csv"
+    fields = ["file", "object", "distance_m", "distance_tiles", "surface", "light",
+              "u_px", "v_px", "note", "ts"]
+    sample_pts = [
+        ("sample_01.jpg", "水瓶", 0.6, 1.0, "瓷砖", "白天", 320, 138.0),
+        ("sample_01.jpg", "水瓶", 0.9, 1.5, "瓷砖", "白天", 320, 88.0),
+        ("sample_01.jpg", "水瓶", 1.2, 2.0, "木地板", "白天", 320, 63.0),
+        ("sample_01.jpg", "盒子", 1.5, 2.5, "木地板", "夜晚", 320, 48.0),
+        ("sample_01.jpg", "收纳包", 1.8, 3.0, "地垫", "白天", 320, 38.0),
+        ("sample_01.jpg", "收纳包", 2.0, 3.33, "地垫", "夜晚", 320, 33.0),
+    ]
+    with open(csv_path, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=fields)
+        w.writeheader()
+        for fn, obj, dm, dt, surf, light, u, v in sample_pts:
+            w.writerow({"file": fn, "object": obj, "distance_m": dm, "distance_tiles": dt,
+                        "surface": surf, "light": light, "u_px": u, "v_px": v,
+                        "note": "pytest", "ts": "2026-12-05T11:00:00"})
+
+    lock_path = ranging_dir / "calibration_lock.json"
+    init_lock = {
+        "version": "test-1",
+        "method_b": {"a": 90.1205, "y_h": -12.0, "absrel": 0.0304},
+        "method_c": {"a": 0.84908, "b": 0.032706, "absrel": 0.0321},
+        "alpha_fuse": 1.0,
+        "dataset": {"files": 1, "points": 6, "sha256": "test"},
+    }
+    lock_path.write_text(json.dumps(init_lock, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    monkeypatch.setattr(backend_app, "ROOT", str(tmp_path))
+    monkeypatch.setattr(rcal, "LOCK_PATH", str(lock_path))
+    return {"tmp": tmp_path, "csv": csv_path, "lock": lock_path, "img_dir": img_dir}
+
+
+def _login(client: TestClient, username: str, password: str):
+    r = client.post("/api/login", json={"username": username, "password": password})
+    assert r.status_code == 200, r.text
+
+
+# -------------------- 1. Z3 安全契约测试 --------------------
+
+def test_z3_baseline_sat():
+    res = z3_verify(Z3_BASE, action="move")
+    assert res["status"] == "SAT"
+    assert res["ok"] is True
+    assert res["unsat_core"] == []
+    if HAVE_Z3:
+        assert res["backend"] == "z3"
+
+
+def test_z3_all_10_mutants_killed():
+    for name, action, patch, expected_contract in Z3_MUTANTS:
+        res = z3_verify({**Z3_BASE, **patch}, action=action)
+        assert res["status"] == "UNSAT", f"{name} 应被拒绝"
+        assert expected_contract in res["unsat_core"], f"{name} 未命中 {expected_contract}: {res}"
+
+
+def test_api_eval_hub_verify_z3_motion_sat_and_unsat(isolated_env):
+    client = TestClient(backend_app.app)
+    # 未登录应拒绝
+    r0 = client.post("/api/eval-hub/verify-z3-motion", json=Z3_BASE)
+    assert r0.status_code == 401
+
+    _login(client, "admin", "admin123")
+    r_sat = client.post("/api/eval-hub/verify-z3-motion", json={**Z3_BASE, "action": "move"})
+    assert r_sat.status_code == 200
+    assert r_sat.json()["status"] == "SAT"
+
+    r_unsat = client.post(
+        "/api/eval-hub/verify-z3-motion",
+        json={**Z3_BASE, "action": "grab", "d_pred": 0.58},
+    )
+    assert r_unsat.status_code == 200
+    body = r_unsat.json()
+    assert body["status"] == "UNSAT"
+    assert "C3_ARM_GRASP_REACH_ENVELOPE" in body["unsat_core"]
+
+
+# -------------------- 2. DataHub 接口与金丝雀门禁测试 --------------------
+
+def test_datahub_overview_and_image_serving(isolated_env):
+    client = TestClient(backend_app.app)
+    _login(client, "admin", "admin123")
+
+    r = client.get("/api/data-hub/ranging-overview")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["n_points"] == 6
+    assert "瓷砖/白天" in data["quota"]
+    assert "木地板/白天" in data["quota"]
+    assert "sample_01.jpg" in data["images"]
+    assert data["mean_err_b_pct"] is not None and data["mean_err_b_pct"] < 1.0
+
+    # 正常读图与不存在/路径穿越防护
+    r_img = client.get("/api/data-hub/image/sample_01.jpg")
+    assert r_img.status_code == 200
+    assert r_img.content.startswith(b"\xff\xd8")
+    assert client.get("/api/data-hub/image/not_exists.jpg").status_code == 404
+    assert client.get("/api/data-hub/image/..%2F..%2Fetc%2Fpasswd").status_code == 404
+
+
+def test_datahub_measurement_validation_and_dry_run(isolated_env):
+    client = TestClient(backend_app.app)
+    # family 角色无权标注
+    _login(client, "family1", "family123")
+    r_forbid = client.post("/api/data-hub/measurement", json={
+        "file": "sample_01.jpg", "object": "水瓶", "distance_m": 1.0, "u_px": 300, "v_px": 78
+    })
+    assert r_forbid.status_code == 403
+
+    _login(client, "admin", "admin123")
+    # 负数距离 -> 400
+    r_bad = client.post("/api/data-hub/measurement", json={
+        "file": "sample_01.jpg", "object": "水瓶", "distance_m": -0.5, "u_px": 300, "v_px": 78
+    })
+    assert r_bad.status_code == 400
+    # 图片不存在 -> 404
+    r_missing = client.post("/api/data-hub/measurement", json={
+        "file": "missing.jpg", "object": "水瓶", "distance_m": 1.0, "u_px": 300, "v_px": 78
+    })
+    assert r_missing.status_code == 404
+    # dry_run 不写 CSV
+    before_lines = len(isolated_env["csv"].read_text(encoding="utf-8").splitlines())
+    r_dry = client.post("/api/data-hub/measurement", json={
+        "file": "sample_01.jpg", "object": "收纳包", "distance_m": 1.0,
+        "u_px": 310, "v_px": 78, "surface": "地垫", "light": "白天", "dry_run": True
+    })
+    assert r_dry.status_code == 200
+    assert r_dry.json()["dry_run"] is True
+    assert len(isolated_env["csv"].read_text(encoding="utf-8").splitlines()) == before_lines
+
+
+def test_datahub_measurement_persist_and_audit(isolated_env):
+    client = TestClient(backend_app.app)
+    _login(client, "admin", "admin123")
+
+    r = client.post("/api/data-hub/measurement", json={
+        "file": "sample_01.jpg", "object": "药盒", "distance_m": 1.0,
+        "u_px": 305, "v_px": 78, "surface": "木地板", "light": "夜晚"
+    })
+    assert r.status_code == 200
+    assert r.json()["ok"] is True
+
+    ov = client.get("/api/data-hub/ranging-overview").json()
+    assert ov["n_points"] == 7
+    assert ov["quota"]["木地板/夜晚"] == 2
+
+
+def test_datahub_recalibrate_commit_canary_reject_and_pass(isolated_env):
+    client = TestClient(backend_app.app)
+    _login(client, "admin", "admin123")
+
+    # 1) 干净数据拟合后 AbsRel 极低 (<0.0304)，金丝雀放行并写入 lock
+    r_ok = client.post("/api/data-hub/recalibrate-commit", json={})
+    assert r_ok.status_code == 200
+    body = r_ok.json()
+    assert body["canary_passed"] is True
+    assert body["fit"]["absrel"] < 0.01
+
+    # 2) 注入严重噪声点让新 AbsRel 退化，金丝雀必须以 409 拦截
+    r_noise = client.post("/api/data-hub/measurement", json={
+        "file": "sample_01.jpg", "object": "噪声", "distance_m": 5.0,
+        "u_px": 300, "v_px": 138.0, "surface": "瓷砖", "light": "白天"
+    })
+    assert r_noise.status_code == 200
+    r_reject = client.post("/api/data-hub/recalibrate-commit", json={})
+    assert r_reject.status_code == 409
+    assert "金丝雀不通过" in r_reject.json()["detail"]
+
+    # 3) 显式 force=True 允许强制提交
+    r_force = client.post("/api/data-hub/recalibrate-commit", json={"force": True})
+    assert r_force.status_code == 200
+    assert r_force.json()["canary_passed"] is False
+
+
+# -------------------- 3. eval_det_gt --by-class 与 det_run NMS 测试 --------------------
+
+def test_eval_det_gt_by_class_catches_cross_class_confusion():
+    # 纸箱预测框精准叠在水瓶 GT 上：类别无关 AP=1.0，但类别感知 mAP 必须=0.0
+    gts_by_class = {"水瓶": {"a.jpg": [[10, 10, 50, 50]]}, "纸箱": {"a.jpg": []}}
+    gts_labeled = {"a.jpg": [([10, 10, 50, 50], "水瓶")]}
+    dets_labeled = [(0.9, "a.jpg", [10, 10, 50, 50], eval_det_gt.normalize_label("cardboard box", ["水瓶", "纸箱"]))]
+
+    ap_ag, tp_ag, fp_ag = eval_det_gt.ap_at_iou(
+        [(0.9, "a.jpg", [10, 10, 50, 50])], {"a.jpg": [[10, 10, 50, 50]]}, 0.5
+    )
+    assert ap_ag == 1.0 and tp_ag == 1 and fp_ag == 0
+
+    bc = eval_det_gt.eval_by_class(dets_labeled, gts_by_class, ["水瓶", "纸箱"], 0.5, 0.3)
+    assert bc["mAP"] == 0.0
+    assert bc["per_class"]["水瓶"]["ap"] == 0.0
+
+    same, cross = eval_det_gt.diagnose_cross_class(dets_labeled, gts_labeled, 0.5, 0.3)
+    assert same == 0
+    assert cross[("纸箱", "水瓶")] == 1
+
+
+def test_eval_det_gt_reproduces_gt30_baseline_and_joint_gain():
+    gt_path = os.path.join(ROOT, "submission", "2026-12-01", "evidence", "gt30_gt.jsonl")
+    old_det = os.path.join(ROOT, "results", "det_gdino_gt30.jsonl")
+    new_det = os.path.join(ROOT, "results", "det_gdino_joint_gt30.jsonl")
+    gt_rows = eval_det_gt.load_jsonl(gt_path)
+
+    gts_by_class = {}
+    ignores = {}
+    for r in gt_rows:
+        ign = []
+        for b in r["boxes"]:
+            if b["label"] == "其他":
+                ign.append(b["xyxy"])
+            else:
+                gts_by_class.setdefault(b["label"], {}).setdefault(r["file"], []).append(b["xyxy"])
+        ignores[r["file"]] = ign
+    classes = ["水瓶", "收纳包", "纸箱"]
+
+    def _eval(path):
+        rows = eval_det_gt.load_jsonl(path)
+        dets = [
+            (it["score"], r["file"], it["box"], eval_det_gt.normalize_label(it["label"], classes))
+            for r in rows for it in r.get("items", [])
+        ]
+        return eval_det_gt.eval_by_class(dets, gts_by_class, classes, 0.5, 0.3, ignores)
+
+    old_bc = _eval(old_det)
+    new_bc = _eval(new_det)
+    assert old_bc["mAP"] < 0.25
+    assert old_bc["per_class"]["收纳包"]["best"]["tp"] == 0
+    assert new_bc["mAP"] > 0.50
+    assert new_bc["per_class"]["水瓶"]["ap"] == 1.0
+    assert new_bc["per_class"]["收纳包"]["best"]["tp"] >= 20
+
+
+def test_det_run_joint_prompt_and_cross_class_nms():
+    prompt, p2c = det_run.build_joint_prompt(["水瓶", "收纳包", "纸箱"])
+    assert "water bottle" in prompt and "pouch" in prompt and "cardboard box" in prompt
+    assert det_run.resolve_joint_label("zipper case cardboard box", p2c) == "cardboard box"
+    assert det_run.resolve_joint_label("zipper case", p2c) == "storage bag"
+    assert det_run.resolve_joint_label("beverage carton", p2c) == "water bottle"
+
+    # 跨类 NMS：同一位置高分 water bottle 抑制低分 cardboard box，远离的框保留
+    kept = det_run.cross_class_nms([
+        {"label": "cardboard box", "score": 0.45, "box": [10, 10, 50, 50]},
+        {"label": "water bottle", "score": 0.85, "box": [12, 10, 51, 50]},
+        {"label": "storage bag", "score": 0.35, "box": [200, 200, 240, 230]},
+    ], iou_thr=0.5)
+    assert len(kept) == 2
+    assert kept[0]["label"] == "water bottle"
+    assert kept[1]["label"] == "storage bag"
+
+
+# -------------------- 4. 控制服务超时、路线分块与 SDK 保活测试 --------------------
+
+def test_calc_move_timeout_scales_with_distance_and_speed():
+    assert ctrl_driver.calc_move_timeout(0.3, 0, 0, speed=0.5) == 10.0
+    slow_long = ctrl_driver.calc_move_timeout(0.8, 0, 0, speed=0.15)
+    assert 16.0 <= slow_long <= 20.0
+    slow_turn = ctrl_driver.calc_move_timeout(0, 0, 90, z_speed=10.0)
+    assert slow_turn == 24.0
+    # 上限封顶 30s
+    assert ctrl_driver.calc_move_timeout(1.0, 0, 180, speed=0.1, z_speed=10.0) == 30.0
+
+
+def test_route_chunking_and_http_timeout():
+    chunks = backend_app._split_chunks(1.0, 0.5)
+    assert chunks == [0.5, 0.5]
+    mv = {"x": 0.5, "y": 0, "z": 0, "speed": 0.25}
+    drv_t = ctrl_driver.calc_move_timeout(mv["x"], mv["y"], mv["z"], mv["speed"])
+    http_t = backend_app._move_http_timeout(mv)
+    assert http_t > drv_t + 4.0
+
+
+def test_control_service_replay_move_and_estop_guard():
+    ctrl_server.start_worker()
+    ctrl_server._state["estop"] = False
+    client = TestClient(ctrl_server.app)
+
+    assert client.post("/connect", json={"mode": "replay"}).status_code == 200
+    r_mv = client.post("/move", json={"x": 0.5, "y": 0, "z": 0, "speed": 0.35})
+    assert r_mv.status_code == 200
+    assert r_mv.json()["timeout_s"] >= 10.0
+
+    # 超出单次限幅 -> 400
+    assert client.post("/move", json={"x": 1.5, "y": 0, "z": 0}).status_code == 400
+
+    # 急停拦截 -> 423；解除后恢复 200
+    assert client.post("/estop").status_code == 200
+    assert client.post("/move", json={"x": 0.3, "y": 0, "z": 0}).status_code == 423
+    assert client.post("/clear-estop").status_code == 200
+    assert client.post("/move", json={"x": 0.3, "y": 0, "z": 0}).status_code == 200
+    assert client.post("/disconnect").status_code == 200
+
+
+def test_real_driver_move_timeout_triggers_stop_and_unhealthy():
+    drv = ctrl_driver.RealEPDriver()
+    drv.connected = True
+    stopped = []
+    unhealthy_reasons = []
+
+    class _FakeAction:
+        is_completed = False
+
+        def wait_for_completed(self, timeout=None):
+            return False
+
+    class _FakeChassis:
+        def move(self, **kw):
+            return _FakeAction()
+
+        def stop(self):
+            stopped.append(True)
+
+    drv.ep = SimpleNamespace(chassis=_FakeChassis(), close=lambda: None)
+    drv._mark_unhealthy = lambda reason: unhealthy_reasons.append(reason)
+
+    with pytest.raises(TimeoutError):
+        drv.move(0.5, 0.0, 0.0, wait=True, speed=0.5, timeout=2.0)
+
+    assert stopped == [True]
+    assert len(unhealthy_reasons) == 1 and "move" in unhealthy_reasons[0]
+
+
+def test_real_driver_keepalive_detects_stale_disconnect():
+    drv = ctrl_driver.RealEPDriver()
+    drv.connected = True
+    drv._running = True
+    drv._keepalive_interval = 0.02
+    drv._keepalive_stale = 0.01
+    drv._last_telemetry_ts = time.time() - 10.0
+    drv._last_cmd_ts = time.time() - 10.0
+
+    reasons = []
+
+    def _fail_version():
+        raise RuntimeError("socket dead")
+
+    def _mark(reason):
+        reasons.append(reason)
+        drv._running = False
+        drv.connected = False
+
+    drv.ep = SimpleNamespace(get_version=_fail_version)
+    drv._mark_unhealthy = _mark
+
+    t = threading.Thread(target=drv._keepalive_loop, daemon=True)
+    t.start()
+    t.join(timeout=1.0)
+
+    assert drv._keepalive_failures >= 2
+    assert len(reasons) == 1 and "心跳保活" in reasons[0]
+
+
+# -------------------- 5. 标定测距模块安全边界测试 --------------------
+
+def test_ranging_calib_horizon_guard_and_safe_distance():
+    lock = {"method_b": {"a": 90.1205, "y_h": -12.0}, "method_c": {"a": 0.84908, "b": 0.032706}, "alpha_fuse": 1.0}
+    # 贴近地平线应返回 None，避免除零或无穷大
+    assert rcal.row_to_distance(-12.0, lock) is None
+    assert rcal.row_to_distance(-11.5, lock) is None
+    # 正常底部接触点返回合理距离
+    z = rcal.row_to_distance(138.0, lock)
+    assert z is not None and abs(z - 0.6) < 0.02
+    # 安全下界扣除 k*sigma(surface)，且不低于 0
+    assert rcal.safe_distance(0.6, surface="tile", k=2.0) == pytest.approx(0.6 - 0.07)
+    assert rcal.safe_distance(0.05, surface="carpet", k=2.0) == 0.0
