@@ -436,3 +436,50 @@ def test_ranging_calib_horizon_guard_and_safe_distance():
     # 安全下界扣除 k*sigma(surface)，且不低于 0
     assert rcal.safe_distance(0.6, surface="tile", k=2.0) == pytest.approx(0.6 - 0.07)
     assert rcal.safe_distance(0.05, surface="carpet", k=2.0) == 0.0
+
+
+# -------------------- 6. TidyBot 收纳纠偏进化与一键回滚测试 --------------------
+
+def test_tidybot_correction_seen3x_canary_evolution_and_rollback(isolated_env):
+    client = TestClient(backend_app.app)
+    _login(client, "admin", "admin123")
+
+    # 1) 初始归纳 v1
+    r1 = client.post("/api/rules", json={
+        "household": "测试家庭",
+        "examples": ["降压药:床头柜", "拖鞋:门口", "老花镜:茶几"],
+    })
+    assert r1.status_code == 200
+    assert r1.json()["version"] == 1
+
+    # 2) 连续 3 次纠偏：老花镜应放床头柜 -> Seen 3x 自动升级硬规则
+    for i in range(1, 4):
+        rc = client.post("/api/rules/correct", json={
+            "household": "测试家庭", "item": "老花镜",
+            "predicted_place": "茶几", "correct_place": "床头柜",
+        })
+        assert rc.status_code == 200
+        assert rc.json()["seen_count"] == i
+        assert rc.json()["hard_rule_ready"] is (i >= 3)
+
+    # 3) 影子金丝雀进化 -> 准确率从 2/3 升至 3/3 (1.0)，切为 v2
+    re = client.post("/api/rules/evolve", json={"household": "测试家庭"})
+    assert re.status_code == 200
+    ev = re.json()
+    assert ev["version"] == 2
+    assert ev["canary_passed"] is True
+    assert ev["new_acc"] == 1.0 and ev["old_acc"] < 1.0
+    assert ev["mapping"]["老花镜"] == "床头柜"
+
+    # 4) 查询演化历史并一键回滚回 v1
+    evo = client.get("/api/rules/evolution", params={"household": "测试家庭"}).json()
+    assert evo["active_version"]["version"] == 2
+    assert len(evo["hard_rules"]) == 1
+    v1_id = next(v["id"] for v in evo["versions"] if v["version"] == 1)
+
+    rb = client.post("/api/rules/rollback", json={"household": "测试家庭", "version_id": v1_id})
+    assert rb.status_code == 200
+    assert rb.json()["active_version"] == 1
+    evo_after = client.get("/api/rules/evolution", params={"household": "测试家庭"}).json()
+    assert evo_after["active_version"]["version"] == 1
+    assert client.post("/api/rules/rollback", json={"household": "测试家庭", "version_id": 99999}).status_code == 404

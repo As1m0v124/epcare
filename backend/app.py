@@ -1220,7 +1220,31 @@ def resolve_alert(request: Request, alert_id: int):
     return {"ok": True}
 
 
-# ---------------- 收纳规则 ----------------
+# ---------------- 收纳规则与纠偏进化闭环（TidyBot） ----------------
+def _parse_rule_pairs(examples_raw):
+    pairs = []
+    for line in examples_raw:
+        if ":" in line:
+            o, p = line.split(":", 1)
+        elif "：" in line:
+            o, p = line.split("：", 1)
+        elif "放" in line:
+            o, p = line.split("放", 1)
+        else:
+            continue
+        o, p = o.strip(), p.strip()
+        if o and p:
+            pairs.append((o, p))
+    return pairs
+
+
+def _eval_mapping_acc(mapping: dict, truth_pairs: list):
+    if not truth_pairs:
+        return 1.0, 0, 0
+    hits = sum(1 for item, place in truth_pairs if mapping.get(item) == place)
+    return round(hits / len(truth_pairs), 4), hits, len(truth_pairs)
+
+
 @app.get("/api/rules")
 def get_rules(request: Request):
     require(request)
@@ -1232,25 +1256,174 @@ def get_rules(request: Request):
 def add_rules(request: Request, payload: dict = Body(...)):
     u = require(request)
     examples_raw = payload.get("examples", [])
-    pairs = []
-    for line in examples_raw:
-        if ":" in line:
-            o, p = line.split(":", 1)
-        elif "放" in line:
-            o, p = line.split("放", 1)
-        else:
-            continue
-        pairs.append((o.strip(), p.strip()))
+    pairs = _parse_rule_pairs(examples_raw)
     if len(pairs) < 2:
         raise HTTPException(400, "至少给两条示例（以冒号或“放”分隔，如 降压药:床头柜）")
+    household = str(payload.get("household") or "默认家庭").strip() or "默认家庭"
     res = ml.tidy_rules(pairs)
+    mapping = {o: p for o, p in pairs}
+    acc, _, _ = _eval_mapping_acc(mapping, pairs)
+    now_ts = db.now()
     with db.conn() as c:
         cur = c.execute(
             "INSERT INTO rules(household, examples, rules_text, created) VALUES(?,?,?,?)",
-            (payload.get("household", "默认家庭"), json.dumps(examples_raw, ensure_ascii=False),
-             res["rules"], db.now()))
+            (household, json.dumps(examples_raw, ensure_ascii=False), res["rules"], now_ts))
+        max_v = c.execute(
+            "SELECT COALESCE(MAX(version), 0) v FROM rule_versions WHERE household=?",
+            (household,)).fetchone()["v"]
+        c.execute("UPDATE rule_versions SET active=0 WHERE household=?", (household,))
+        c.execute(
+            "INSERT INTO rule_versions(household, version, mapping_json, rules_text, canary_acc, active, note, created) "
+            "VALUES(?,?,?,?,?,?,?,?)",
+            (household, max_v + 1, json.dumps(mapping, ensure_ascii=False),
+             res["rules"], acc, 1, f"初始归纳（{len(pairs)} 条示例）", now_ts))
     db.audit(u["username"], "tidy_rules", res.get("model", ""))
-    return {"id": cur.lastrowid, "rules": res["rules"], "model": res.get("model", "")}
+    return {"id": cur.lastrowid, "rules": res["rules"], "model": res.get("model", ""),
+            "version": max_v + 1, "mapping": mapping}
+
+
+@app.get("/api/rules/evolution")
+def get_rule_evolution(request: Request, household: str = "默认家庭"):
+    """返回某家庭的线上规则版本、历史版本、纠偏记录与 Seen≥3 硬规则列表。"""
+    require(request)
+    household = household.strip() or "默认家庭"
+    with db.conn() as c:
+        vers = [dict(r) for r in c.execute(
+            "SELECT * FROM rule_versions WHERE household=? ORDER BY version DESC LIMIT 20",
+            (household,))]
+        corrs = [dict(r) for r in c.execute(
+            "SELECT * FROM rule_corrections WHERE household=? ORDER BY seen_count DESC, id DESC LIMIT 50",
+            (household,))]
+    for v in vers:
+        try:
+            v["mapping"] = json.loads(v["mapping_json"])
+        except Exception:
+            v["mapping"] = {}
+    active = next((v for v in vers if v.get("active")), vers[0] if vers else None)
+    hard_rules = [x for x in corrs if x["seen_count"] >= 3 or x["promoted"]]
+    return {"household": household, "active_version": active, "versions": vers,
+            "corrections": corrs, "hard_rules": hard_rules}
+
+
+@app.post("/api/rules/correct")
+def correct_rule(request: Request, payload: dict = Body(...)):
+    """记录用户纠偏样本（同物品→同目标位置累计 Seen 计数，>=3 自动标为硬规则候选）。"""
+    u = require(request)
+    household = str(payload.get("household") or "默认家庭").strip() or "默认家庭"
+    item = str(payload.get("item", "")).strip()
+    correct_place = str(payload.get("correct_place", "")).strip()
+    predicted_place = str(payload.get("predicted_place", "")).strip()
+    if not item or not correct_place:
+        raise HTTPException(400, "item 和 correct_place 不能为空")
+    now_ts = db.now()
+    with db.conn() as c:
+        row = c.execute(
+            "SELECT * FROM rule_corrections WHERE household=? AND item=? AND correct_place=?",
+            (household, item, correct_place)).fetchone()
+        if row:
+            seen = int(row["seen_count"]) + 1
+            promoted = 1 if (row["promoted"] or seen >= 3) else 0
+            c.execute(
+                "UPDATE rule_corrections SET seen_count=?, promoted=?, predicted_place=?, updated=? WHERE id=?",
+                (seen, promoted, predicted_place or row["predicted_place"], now_ts, row["id"]))
+            cid = row["id"]
+        else:
+            seen = 1
+            promoted = 0
+            cur = c.execute(
+                "INSERT INTO rule_corrections(household, item, predicted_place, correct_place, "
+                "seen_count, promoted, created, updated) VALUES(?,?,?,?,?,?,?,?)",
+                (household, item, predicted_place, correct_place, 1, 0, now_ts, now_ts))
+            cid = cur.lastrowid
+    db.audit(u["username"], "rule_correct", f"{household}: {item}->{correct_place} (seen={seen})")
+    return {"ok": True, "id": cid, "household": household, "item": item,
+            "correct_place": correct_place, "seen_count": seen,
+            "promoted": bool(promoted), "hard_rule_ready": seen >= 3}
+
+
+@app.post("/api/rules/evolve")
+def evolve_rules(request: Request, payload: dict = Body(...)):
+    """影子金丝雀门禁进化：合并纠偏生成候选规则，准确率不退化才切为线上新版本。"""
+    u = require(request, "caregiver")
+    household = str(payload.get("household") or "默认家庭").strip() or "默认家庭"
+    force = bool(payload.get("force", False))
+    min_seen = max(1, int(payload.get("min_seen", 1)))
+    with db.conn() as c:
+        active = c.execute(
+            "SELECT * FROM rule_versions WHERE household=? AND active=1 ORDER BY version DESC LIMIT 1",
+            (household,)).fetchone()
+        corrs = [dict(r) for r in c.execute(
+            "SELECT * FROM rule_corrections WHERE household=? ORDER BY updated ASC, id ASC",
+            (household,))]
+    if not corrs:
+        raise HTTPException(400, "暂无纠偏样本，无法进化")
+
+    old_mapping = json.loads(active["mapping_json"]) if active else {}
+    # 构造家庭真值集合：旧映射为基础，最新纠偏覆盖同物品真值
+    truth = dict(old_mapping)
+    for r in corrs:
+        truth[r["item"]] = r["correct_place"]
+    truth_pairs = list(truth.items())
+
+    cand_mapping = dict(old_mapping)
+    applied = [r for r in corrs if r["seen_count"] >= min_seen or r["promoted"]]
+    if not applied:
+        raise HTTPException(400, f"没有满足 seen>={min_seen} 的纠偏样本")
+    for r in applied:
+        cand_mapping[r["item"]] = r["correct_place"]
+
+    old_acc, old_hits, total = _eval_mapping_acc(old_mapping, truth_pairs)
+    new_acc, new_hits, _ = _eval_mapping_acc(cand_mapping, truth_pairs)
+    canary_passed = new_acc >= old_acc - 1e-9
+    if not canary_passed and not force:
+        raise HTTPException(409, f"影子金丝雀不通过：候选准确率 {new_acc:.2%} < 线上 {old_acc:.2%}")
+
+    res = ml.tidy_rules(list(cand_mapping.items()))
+    now_ts = db.now()
+    with db.conn() as c:
+        max_v = c.execute(
+            "SELECT COALESCE(MAX(version), 0) v FROM rule_versions WHERE household=?",
+            (household,)).fetchone()["v"]
+        c.execute("UPDATE rule_versions SET active=0 WHERE household=?", (household,))
+        cur = c.execute(
+            "INSERT INTO rule_versions(household, version, mapping_json, rules_text, canary_acc, active, note, created) "
+            "VALUES(?,?,?,?,?,?,?,?)",
+            (household, max_v + 1, json.dumps(cand_mapping, ensure_ascii=False),
+             res["rules"], new_acc, 1,
+             f"纠偏进化（应用 {len(applied)} 条，准确率 {old_acc:.0%}→{new_acc:.0%}）", now_ts))
+        ver_id = cur.lastrowid
+        for r in applied:
+            c.execute("UPDATE rule_corrections SET promoted=1 WHERE id=?", (r["id"],))
+        c.execute(
+            "INSERT INTO rules(household, examples, rules_text, created) VALUES(?,?,?,?)",
+            (household, json.dumps([f"{k}:{v}" for k, v in cand_mapping.items()], ensure_ascii=False),
+             res["rules"], now_ts))
+    db.audit(u["username"], "rule_evolve", f"{household} v{max_v+1} {old_acc:.2%}->{new_acc:.2%}")
+    return {"ok": True, "version_id": ver_id, "version": max_v + 1, "household": household,
+            "old_acc": old_acc, "new_acc": new_acc, "old_hits": old_hits, "new_hits": new_hits,
+            "total": total, "canary_passed": canary_passed, "applied_count": len(applied),
+            "mapping": cand_mapping, "rules_text": res["rules"]}
+
+
+@app.post("/api/rules/rollback")
+def rollback_rules(request: Request, payload: dict = Body(...)):
+    """一键回滚到指定的历史规则版本。"""
+    u = require(request, "caregiver")
+    household = str(payload.get("household") or "默认家庭").strip() or "默认家庭"
+    ver_id = payload.get("version_id")
+    if ver_id is None:
+        raise HTTPException(400, "缺少 version_id")
+    with db.conn() as c:
+        target = c.execute(
+            "SELECT * FROM rule_versions WHERE id=? AND household=?",
+            (int(ver_id), household)).fetchone()
+        if not target:
+            raise HTTPException(404, "目标规则版本不存在")
+        c.execute("UPDATE rule_versions SET active=0 WHERE household=?", (household,))
+        c.execute("UPDATE rule_versions SET active=1 WHERE id=?", (target["id"],))
+    db.audit(u["username"], "rule_rollback", f"{household} -> v{target['version']} (id={target['id']})")
+    return {"ok": True, "household": household, "active_version_id": target["id"],
+            "active_version": target["version"]}
 
 
 # ---------------- 评测 / 看板 / 设备 / 审计 ----------------

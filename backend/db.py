@@ -26,6 +26,13 @@ CREATE TABLE IF NOT EXISTS alerts(
   status TEXT, created TEXT, resolved_by TEXT, resolved_at TEXT);
 CREATE TABLE IF NOT EXISTS rules(
   id INTEGER PRIMARY KEY, household TEXT, examples TEXT, rules_text TEXT, created TEXT);
+CREATE TABLE IF NOT EXISTS rule_corrections(
+  id INTEGER PRIMARY KEY, household TEXT, item TEXT, predicted_place TEXT,
+  correct_place TEXT, seen_count INTEGER DEFAULT 1, promoted INTEGER DEFAULT 0,
+  created TEXT, updated TEXT);
+CREATE TABLE IF NOT EXISTS rule_versions(
+  id INTEGER PRIMARY KEY, household TEXT, version INTEGER, mapping_json TEXT,
+  rules_text TEXT, canary_acc REAL, active INTEGER DEFAULT 0, note TEXT, created TEXT);
 CREATE TABLE IF NOT EXISTS audit(
   id INTEGER PRIMARY KEY, ts TEXT, user TEXT, action TEXT, detail TEXT);
 """
