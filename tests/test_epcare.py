@@ -863,15 +863,22 @@ def test_patrol_auto_capture_saves_photos_and_lists_gallery(isolated_env, monkey
     assert d["status"] == "finished"
     assert d["auto_capture_count"] >= 2
     assert len(d["auto_shots"]) == d["auto_capture_count"]
-    # 验证磁盘真实落盘 + 同步写入测距图库
+    # 验证按任务时间建文件夹落盘（YYYY-MM-DD_HH-MM-SS_task<id>）+ 同步写入测距图库
+    import re
+    folder = d["shot_folder"]
+    assert re.match(r"^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_task\d+$", folder)
     first_rel = d["auto_shots"][0]["path"]
+    assert folder in first_rel
     assert (tmp_path / first_rel).exists()
     assert len(list((tmp_path / "data" / "ep_ranging" / "images").glob("patrol_t*.jpg"))) >= 2
 
-    # 查询巡检相册接口
+    # 查询巡检相册接口（支持按文件夹与 task_id 筛选）
     gal = client.get("/api/patrol/shots", params={"task_id": d["task_id"]})
     assert gal.status_code == 200
     assert gal.json()["total"] == d["auto_capture_count"]
+    assert any(f["name"] == folder for f in gal.json()["folders"])
+    gal_f = client.get("/api/patrol/shots", params={"folder": folder})
+    assert gal_f.status_code == 200 and gal_f.json()["total"] == d["auto_capture_count"]
     assert client.get(gal.json()["shots"][0]["url"]).status_code == 200
 
 

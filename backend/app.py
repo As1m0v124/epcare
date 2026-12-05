@@ -585,8 +585,6 @@ def patrol_loop(request: Request, payload: dict = Body(...)):
     turn = float(payload.get("turn_speed", os.environ.get("PATROL_TURN_SPEED", "60")))
     fwd = max(0.1, min(1.0, fwd))
     turn = max(10.0, min(120.0, turn))
-    shot_dir = os.path.join(ROOT, "results", "patrol")
-    os.makedirs(shot_dir, exist_ok=True)
     cap_interval = _parse_capture_interval(payload.get("auto_capture_interval_s"))
     cap_ranging = bool(payload.get("auto_capture_to_ranging", False))
     steps, shots = [], []
@@ -599,8 +597,9 @@ def patrol_loop(request: Request, payload: dict = Body(...)):
                                    "auto_capture_interval_s": cap_interval}, ensure_ascii=False),
              "running", "{}", u["username"], db.now()))
         task_id = cur.lastrowid
+    task_shot_dir, task_folder = _patrol_task_dir(task_id)
     auto_items = []
-    with _AutoCaptureSession(task_id, cap_interval, shot_dir, also_save_ranging=cap_ranging) as cap:
+    with _AutoCaptureSession(task_id, cap_interval, task_shot_dir, also_save_ranging=cap_ranging) as cap:
         try:
             for corner in range(4):
                 if ctrl_json("/state").get("estop"):
@@ -614,7 +613,8 @@ def patrol_loop(request: Request, payload: dict = Body(...)):
                 steps.append({"corner": corner + 1, "action": "turn 90°", "result": "ok"})
                 try:
                     jpg = ctrl("/frame.jpg")[0]
-                    p = os.path.join(shot_dir, f"loop_{task_id}_{corner+1}.jpg")
+                    os.makedirs(task_shot_dir, exist_ok=True)
+                    p = os.path.join(task_shot_dir, f"loop_{task_id}_{corner+1}.jpg")
                     open(p, "wb").write(jpg)
                     shots.append(os.path.relpath(p, ROOT))
                 except Exception:
@@ -628,12 +628,13 @@ def patrol_loop(request: Request, payload: dict = Body(...)):
     with db.conn() as c:
         c.execute("UPDATE tasks SET status=?, result=?, finished=? WHERE id=?",
                   (status, json.dumps({"steps": steps, "shots": shots,
+                                       "shot_folder": task_folder,
                                        "auto_shots": auto_items,
                                        "auto_capture_count": len(auto_items)}, ensure_ascii=False),
                    db.now(), task_id))
     db.audit(u["username"], "patrol_loop", f"task {task_id} side={side} auto_shots={len(auto_items)}")
     return {"task_id": task_id, "status": status, "steps": steps, "shots": shots,
-            "auto_shots": auto_items, "auto_capture_count": len(auto_items)}
+            "shot_folder": task_folder, "auto_shots": auto_items, "auto_capture_count": len(auto_items)}
 
 
 # ---------------- 自定义巡检路线（步骤自由编辑） ----------------
@@ -762,14 +763,20 @@ def _parse_capture_interval(raw) -> float:
     return round(max(0.05, min(30.0, v)), 2)
 
 
-class _AutoCaptureSession:
-    """巡检期间后台定时抓拍：直接读控制服务缓存 JPEG（~2ms），绝不阻塞底盘行驶。"""
+def _patrol_task_dir(task_id: int) -> tuple[str, str]:
+    """按巡检任务开始时间生成分类目录：results/patrol/YYYY-MM-DD_HH-MM-SS_task<id>/。"""
+    folder = f"{time.strftime('%Y-%m-%d_%H-%M-%S')}_task{task_id}"
+    return os.path.join(ROOT, "results", "patrol", folder), folder
 
-    def __init__(self, task_id: int, interval_s: float, base_dir: str,
+
+class _AutoCaptureSession:
+    """巡检期间后台定时抓拍：直接读控制服务缓存 JPEG（~2ms），按任务时间文件夹分类保存。"""
+
+    def __init__(self, task_id: int, interval_s: float, task_dir: str,
                  also_save_ranging: bool = False, max_shots: int = 120):
         self.task_id = task_id
         self.interval_s = float(interval_s or 0.0)
-        self.task_dir = os.path.join(base_dir, f"task_{task_id}")
+        self.task_dir = task_dir
         self.also_save_ranging = bool(also_save_ranging)
         self.max_shots = int(max_shots)
         self._stop = threading.Event()
@@ -952,6 +959,7 @@ def _execute_route_steps(steps, plan_fwd, plan_turn, task_id, shot_dir,
                 done.append({"step": i, "phase": phase, "action": act, "result": "ok"})
             elif act == "photo":
                 jpg = ctrl("/frame.jpg")[0]
+                os.makedirs(shot_dir, exist_ok=True)
                 p = os.path.join(shot_dir, f"route_{task_id}_{i}.jpg")
                 open(p, "wb").write(jpg)
                 rel = os.path.relpath(p, ROOT)
@@ -1128,17 +1136,20 @@ def clear_patrol_anchor(request: Request):
 
 
 @app.get("/api/patrol/shots")
-def list_patrol_shots(request: Request, task_id: int | None = None, limit: int = 60):
-    """查询巡检自动抓拍与路线拍照留存的相册列表（按时间倒序）。"""
+def list_patrol_shots(request: Request, folder: str | None = None,
+                      task_id: int | None = None, limit: int = 60):
+    """查询巡检自动抓拍与路线拍照留存相册（按任务时间文件夹分类，时间倒序）。"""
     require(request)
     base = os.path.join(ROOT, "results", "patrol")
     if not os.path.exists(base):
-        return {"shots": [], "total": 0}
-    target_dir = os.path.join(base, f"task_{task_id}") if task_id else base
-    if not os.path.exists(target_dir):
-        return {"shots": [], "total": 0}
-    rows = []
-    for dirpath, _, filenames in os.walk(target_dir):
+        return {"folders": [], "shots": [], "total": 0}
+
+    # 汇总所有任务时间子文件夹
+    folder_map = {}
+    all_rows = []
+    for dirpath, _, filenames in os.walk(base):
+        rel_dir = os.path.relpath(dirpath, base)
+        group = "patrol" if rel_dir == "." else rel_dir.replace("\\", "/")
         for fn in filenames:
             if not fn.lower().endswith((".jpg", ".jpeg", ".png")):
                 continue
@@ -1148,19 +1159,35 @@ def list_patrol_shots(request: Request, task_id: int | None = None, limit: int =
             except OSError:
                 continue
             rel = os.path.relpath(full, ROOT)
-            parent = os.path.basename(dirpath)
-            rows.append({
+            t_str = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(st.st_mtime))
+            row = {
                 "file": fn,
                 "rel": rel,
                 "url": "/files/" + rel.replace("\\", "/"),
-                "group": parent if parent.startswith("task_") else "patrol",
+                "group": group,
                 "size": st.st_size,
                 "mtime": st.st_mtime,
-                "time": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(st.st_mtime)),
-            })
+                "time": t_str,
+            }
+            all_rows.append(row)
+            finfo = folder_map.setdefault(group, {"name": group, "count": 0, "latest_mtime": 0.0, "latest": ""})
+            finfo["count"] += 1
+            if st.st_mtime >= finfo["latest_mtime"]:
+                finfo["latest_mtime"] = st.st_mtime
+                finfo["latest"] = t_str
+
+    folders = sorted(folder_map.values(), key=lambda x: (x["name"], x["latest_mtime"]), reverse=True)
+    folders = [{"name": f["name"], "count": f["count"], "latest": f["latest"]} for f in folders]
+
+    rows = all_rows
+    if folder:
+        rows = [r for r in rows if r["group"] == folder]
+    elif task_id is not None:
+        suf = f"_task{task_id}"
+        rows = [r for r in rows if r["group"].endswith(suf) or r["group"] == f"task_{task_id}"]
     rows.sort(key=lambda x: x["mtime"], reverse=True)
     lim = max(1, min(200, int(limit)))
-    return {"shots": rows[:lim], "total": len(rows)}
+    return {"folders": folders, "shots": rows[:lim], "total": len(rows)}
 
 
 @app.get("/api/routes")
@@ -1270,8 +1297,6 @@ def run_route(request: Request, payload: dict = Body(...)):
         }
         _save_anchor(anc)
 
-    shot_dir = os.path.join(ROOT, "results", "patrol")
-    os.makedirs(shot_dir, exist_ok=True)
     cap_interval = _parse_capture_interval(payload.get("auto_capture_interval_s"))
     cap_ranging = bool(payload.get("auto_capture_to_ranging", False))
     with db.conn() as c:
@@ -1285,6 +1310,7 @@ def run_route(request: Request, payload: dict = Body(...)):
             }, ensure_ascii=False), "running", "{}", u["username"], db.now()))
         task_id = cur.lastrowid
 
+    shot_dir, task_folder = _patrol_task_dir(task_id)
     init_yaw = float(st["chassis_yaw"]) if st.get("chassis_yaw") is not None else None
     with _AutoCaptureSession(task_id, cap_interval, shot_dir, also_save_ranging=cap_ranging) as cap:
         done, shots, exec_out, aborted, yaw_after_out = _execute_route_steps(
@@ -1331,7 +1357,7 @@ def run_route(request: Request, payload: dict = Body(...)):
     any_aborted = aborted or ret_aborted
     status = "finished" if (not any_aborted and ok_n == total_expected) else ("aborted" if any_aborted else "failed")
     res_obj = {
-        "steps": done, "shots": shots, "auto_shots": cap.items,
+        "steps": done, "shots": shots, "shot_folder": task_folder, "auto_shots": cap.items,
         "auto_capture_count": len(cap.items), "auto_capture_interval_s": cap_interval,
         "auto_return": auto_return, "return_mode": return_mode,
         "pending_return_count": len(anc.get("pending_return_steps") or []),
@@ -1374,8 +1400,6 @@ def return_home(request: Request, payload: dict | None = Body(default=None)):
     if st.get("battery") is not None and st["battery"] < 20:
         raise HTTPException(409, f"电量过低（{st['battery']}%）")
 
-    shot_dir = os.path.join(ROOT, "results", "patrol")
-    os.makedirs(shot_dir, exist_ok=True)
     cap_interval = _parse_capture_interval(body.get("auto_capture_interval_s"))
     cap_ranging = bool(body.get("auto_capture_to_ranging", False))
     with db.conn() as c:
@@ -1389,6 +1413,7 @@ def return_home(request: Request, payload: dict | None = Body(default=None)):
             }, ensure_ascii=False), "running", "{}", u["username"], db.now()))
         task_id = cur.lastrowid
 
+    shot_dir, task_folder = _patrol_task_dir(task_id)
     init_yaw = float(st["chassis_yaw"]) if st.get("chassis_yaw") is not None else None
     with _AutoCaptureSession(task_id, cap_interval, shot_dir, also_save_ranging=cap_ranging) as cap:
         done, shots, exec_ret, aborted, _ = _execute_route_steps(
@@ -1416,7 +1441,7 @@ def return_home(request: Request, payload: dict | None = Body(default=None)):
     ok_n = sum(1 for d in done if d["result"] == "ok")
     status = "finished" if (not aborted and ok_n == len(done)) else "aborted"
     res_obj = {
-        "steps": done, "shots": shots, "auto_shots": cap.items,
+        "steps": done, "shots": shots, "shot_folder": task_folder, "auto_shots": cap.items,
         "auto_capture_count": len(cap.items), "return_mode": return_mode,
         "pending_return_count": len(anc.get("pending_return_steps") or []),
         "anchor_diff": odom_after,
