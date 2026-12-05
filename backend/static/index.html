@@ -122,13 +122,14 @@ th{color:var(--muted);font-weight:600}
         <div class="row" id="dpad" onclick="document.activeElement&&document.activeElement.blur()">
           <button data-dir="q">↺ 左转</button><button data-dir="w">▲ 前进</button><button data-dir="e">右转 ↻</button>
           <button data-dir="a">◀ 左移</button><button data-dir="s">▼ 后退</button><button data-dir="d">右移 ▶</button>
+          <label class="small" style="margin-left:6px">档位 <select id="driveGear" onchange="this.blur()"><option value="slow">慢 0.2</option><option value="mid" selected>中 0.35</option><option value="fast">快 0.5</option></select></label>
         </div>
         <div class="row" id="armpad" onclick="document.activeElement&&document.activeElement.blur()">
           <span class="small">机械臂</span>
           <button data-arm="xm">◀ 后收</button><button data-arm="xp">前伸 ▶</button>
           <button data-arm="ym">▼ 下降</button><button data-arm="yp">▲ 上升</button>
           <span class="small">爪子</span>
-          <button data-grab="open">张开</button><button data-grab="close">闭合</button>
+          <button data-grab="open">张开</button><button data-grab="close">闭合</button><button data-grab="pause">⏸ 停爪</button>
         </div>
       </div>
       <div>
@@ -448,6 +449,7 @@ window.addEventListener('error',e=>logEvent('js_error',{message:String(e.message
 window.addEventListener('unhandledrejection',e=>logEvent('promise_rejection',{reason:String(e.reason||'').slice(0,300)}));
 
 function toast(t){const el=$('#toast');el.textContent=t;el.style.display='block';clearTimeout(el._t);el._t=setTimeout(()=>el.style.display='none',2500)}
+const QUIET_LOG_PATHS=new Set(['/api/control/state','/api/control/drive_hold','/api/control/stop_drive','/api/control/arm_hold','/api/control/stop_arm']);
 async function api(path,opt={}){
   const t0=performance.now(), method=(opt.method||'GET').toUpperCase();
   let status=0, rid='';
@@ -461,7 +463,9 @@ async function api(path,opt={}){
     if(status===0) logEvent('api_network_error',{method,path,error:String(e.message||e).slice(0,300)});
     throw e;
   }finally{
-    logEvent('api',{method,path,status,ms:Math.round(performance.now()-t0),rid});
+    if(status>=400 || !QUIET_LOG_PATHS.has(path.split('?')[0])){
+      logEvent('api',{method,path,status,ms:Math.round(performance.now()-t0),rid});
+    }
   }
 }
 function showLogin(){$('#app').style.display='none';$('#login').style.display='flex';clearInterval(FRAME_TIMER);clearInterval(STATE_TIMER)}
@@ -477,7 +481,11 @@ async function login(){
 async function logout(){try{await api('/api/logout',{method:'POST'})}catch(e){}logEvent('logout');showLogin()}
 function nav(v){
   CURRENT_VIEW=v; logEvent('nav',{view:v});
-  if(v!=='cockpit') clearInterval(FRAME_TIMER);
+  if(v!=='cockpit'){
+    clearInterval(FRAME_TIMER);
+    const img=$('#frame');
+    if(img && img.src && img.src.includes('stream.mjpg')) img.removeAttribute('src');
+  }
   $$('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
   $$('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
   ({dashboard:loadDashboard,cockpit:loadCockpit,patrol:loadPatrol,find:()=>{},rules:loadRules,rooms:loadRooms,alerts:loadAlerts,eval:loadEval,datahub:loadDataHub,evalhub:loadEvalHub,device:loadDevice,audit:loadAudit}[v]||(()=>{}))();
@@ -495,7 +503,8 @@ function startFrames(){
   img.onerror=()=>setTimeout(play,2000);
   play();
 }
-async function pollState(){
+async function pollState(force=false){
+  if(!force && (pressed.size>0 || armPressed.size>0)) return; // 实时遥控期间暂停状态轮询，零抢占
   try{
     const st=await api('/api/control/state');
     const chip=$('#robotChip');
@@ -557,11 +566,14 @@ let lastDrive='';
 let driveHb=null;
 let driveSeq=0;
 function driveBody(){
+  const g=($('#driveGear')&&$('#driveGear').value)||'mid';
+  const sp=g==='slow'?0.2:(g==='fast'?0.5:0.35);
+  const zs=g==='slow'?25:(g==='fast'?55:40);
   return {
-    x:(pressed.has('w')?0.3:0)-(pressed.has('s')?0.3:0),
-    y:(pressed.has('d')?0.3:0)-(pressed.has('a')?0.3:0),
+    x:(pressed.has('w')?sp:0)-(pressed.has('s')?sp:0),
+    y:(pressed.has('d')?sp:0)-(pressed.has('a')?sp:0),
     // RoboMaster SDK drive_speed: +z 为顺时针右转(E)，-z 为逆时针左转(Q)
-    z:(pressed.has('e')?30:0)-(pressed.has('q')?30:0),
+    z:(pressed.has('e')?zs:0)-(pressed.has('q')?zs:0),
   };
 }
 async function sendDrive(){
@@ -646,7 +658,7 @@ function armStopAll(){
   api('/api/control/stop_arm',{method:'POST'}).catch(()=>{});
 }
 async function grabAct(action){
-  try{await api('/api/control/grab',{method:'POST',body:JSON.stringify({action})});toast('爪子：'+(action==='open'?'张开':'闭合'));}
+  try{await api('/api/control/grab',{method:'POST',body:JSON.stringify({action,power:80})});toast('爪子：'+(action==='open'?'张开':action==='pause'?'暂停':'闭合'));}
   catch(e){toast('爪子失败：'+e.message)}
 }
 function bindArm(){

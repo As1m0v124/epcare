@@ -586,6 +586,36 @@ def test_real_driver_drive_seq_prevents_stale_stop_and_arm_lock_isolation():
     assert sent[-1] == (0.0, 0.0, 0.0)
 
 
+def test_real_driver_jpeg_cache_and_instant_gripper():
+    """验证 JPEG 按帧缓存避免重复编码，以及机械爪直发无阻塞（<50ms，支持 open/close/pause）。"""
+    import numpy as np
+
+    drv = ctrl_driver.RealEPDriver()
+    drv._frame = np.zeros((180, 320, 3), dtype=np.uint8)
+    drv._frame_seq = 1
+    b1 = drv.frame_jpeg()
+    b2 = drv.frame_jpeg()
+    assert b1 is not None and b1 is b2  # 同一帧直接命中缓存对象
+    drv._frame_seq = 2
+    b3 = drv.frame_jpeg()
+    assert b3 is not None and b3 is not b1  # 新帧才重新编码
+
+    calls = []
+    drv.ep = SimpleNamespace(
+        gripper=SimpleNamespace(
+            open=lambda power=80: calls.append(("open", power)),
+            close=lambda power=80: calls.append(("close", power)),
+            pause=lambda: calls.append(("pause", 0)),
+        )
+    )
+    t0 = time.perf_counter()
+    assert drv.grab("open", power=85) is True
+    assert drv.grab("pause") is True
+    assert drv.grab("close", power=85) is True
+    assert (time.perf_counter() - t0) * 1000 < 50.0
+    assert calls == [("open", 85), ("pause", 0), ("close", 85)]
+
+
 # -------------------- 5. 标定测距模块安全边界测试 --------------------
 
 def test_ranging_calib_horizon_guard_and_safe_distance():
