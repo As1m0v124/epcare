@@ -1,147 +1,114 @@
-给独居老人家庭和养老机构用的地面巡检整理机器人：RoboMaster EP 按设定路线巡检房间，用摄像头找出地上容易绊倒人的杂物，能捡的用机械爪放回这家人习惯的位置，捡不了的拍照告警，还能听懂一句「帮我找一下奶奶的老花镜」并去找。
-
 # EPCare · 基于 RoboMaster EP 的居家地面巡检整理机器人
 
-**毕设题目**：基于单目深度估计、开放词汇视觉定位与大模型偏好归纳的居家地面巡检整理机器人系统设计与实现
+> **毕设题目**：基于单目深度估计、开放词汇视觉定位与大模型偏好归纳的居家地面巡检整理机器人系统设计与实现  
+> **GitHub 审阅导航**：请先看 [PROJECT_INDEX.md](PROJECT_INDEX.md)（按角色/审阅目的整理的快速索引）
 
-## 这是做什么的
+给独居老人家庭和养老机构用的地面巡检整理机器人：RoboMaster EP 按设定路线巡检房间，用摄像头找出地上容易绊倒人的杂物并估算安全距离，能捡的用机械爪按这户人家的习惯归位，捡不了的（电线、水渍、大件）拍照告警，还能听懂中文「帮我找一下水瓶/药盒」并定位或自动巡检返航。
 
-老年人跌倒的主要诱因之一是地上的拖鞋、杂物和电线；老人还常找不到老花镜、药盒、遥控器。本系统用一台 RoboMaster EP 解决这件事：
+---
 
-- **巡检**：按房间路线巡检，网页上能看到第一人称实时画面、每个物体的识别框和距离；
-- **整理**：能捡的杂物用机械爪捡起，依据这户人家的收纳习惯放回对应位置；捡不了的（电线、水渍、大件）拍照告警；
-- **找东西**：家属说一句中文描述，机器人沿路线寻找并报告位置或直接取回。
+## 一、核心能力与实测指标总览
 
-## 三个 AI 功能（每项都要复现一篇论文并做出评测）
+| 模块 | 复现/采用方案 | 关键实测指标 | 说明与复现入口 |
+|---|---|---|---|
+| **F1 单目深度与标定测距** | Depth Anything V2 (NeurIPS 2024) + 地平面标定锁定 (`calibration_lock.json`) | NYU-D `AbsRel 0.0624 / δ1 0.954`（论文 `0.053 / 0.973`）；DA-2K `94.78%`（论文 `95.3%`）；实机 9 点瓷砖标定 B `2.04%`（多材质 `≥30` 点扩充中） | `scripts/eval_depth_nyu.py`、`scripts/eval_ep_ranging.py` |
+| **F2 开放词汇视觉定位** | Grounding DINO (ECCV 2024) + 多类别同句竞争 Prompt + 跨类 NMS（对照 LocateAnything-3B） | COCO 全量 `AP 40.8`（前 500 张 `43.4`）；RefCOCO `val 52.9% / testA 55.5% / testB 43.5%`；**30 帧 EP 实拍 GT 类别感知 `mAP@0.5`：`0.1998 → 0.5155`（2.58×）**，收纳包 `0/33 → 23/33`，`纸箱→水瓶` 误命中 `18 → 0`，耗时 `1958.9ms → 630.2ms` | `scripts/det_run.py`、`scripts/eval_det_gt.py --by-class`、[对比图](results/gt30_joint_compare.jpg) |
+| **F3 收纳偏好归纳与进化** | TidyBot (Autonomous Robots 2023) + 纠偏 Seen≥3 硬规则 + 影子金丝雀回滚 | 96 场景 `46.9% / 64.3%`（本地 Qwen2.5-3B）；中文 40 场景 `88.3% / 98.3%`；网页端支持纠偏录入、影子金丝雀门禁进化与一键回滚 | `scripts/eval_tidybot.py`、网页「🏠 家庭收纳习惯」 |
+| **安全契约与真机控制闭环** | Z3 SMT 动作前契约（C0–C5）+ 线性 `drive_speed` 40Hz 闭环 + 全局航向锁死 + 基准点自动倒推返航 | Z3 变异体 **`10/10` 击杀**；`pytest` **`28/28` 全绿**；19m 长路线单程自动返航实测回原点偏差 **`0.76cm`（`#59`，航向差 `0.18°`）**、`1.02cm`（`#60`）；急停 `<50ms` 刹停 + `423` 强制拦截 | `scripts/verify_epcare_z3_mutants.py`、`tests/test_epcare.py`、[真机验证证据](submission/2026-12-08/evidence/patrol_estop_verification.md) |
 
-| 功能 | 复现对象 | 一句话说明 |
-|---|---|---|
-| F1 单目深度估计 | Depth Anything V2 (NeurIPS 2024) | 只用普通摄像头估计每个像素的距离，判断能不能走、够不够得着 |
-| F2 开放词汇定位 | Grounding DINO (ECCV 2024) | 用文字描述直接在画面里找东西，不用为每类物品单独训练 |
-| F3 偏好归纳规划 | TidyBot (Autonomous Robots 2023) | 大模型从家属给的几条示例归纳收纳习惯，生成可检查、可预演的整理计划 |
+---
 
-## 当前进度（阶段 1 · 复现，10/18–11/10）
+## 二、阶段进展里程碑（2026-10-18 – 2026-12-05）
 
-- ✅ 2026-10-25 EP 机械臂「1 号舵机过载」修复完毕，**真机完整自检通过**：底盘前后左右各 0.5m、机械爪开合×3、前后舵机 +35mm（87→122）、上下舵机 +18mm（75→93）（详见 [docs/ep_repair.md](docs/ep_repair.md)）
-- ✅ 2026-10-25 Mac (Apple Silicon) 开发环境搭建完成；SDK macOS 适配脚本入库，**视频流用 TCP 40921 直连 H.264 + PyAV 解码解决**（官方解码器仅 Linux/Windows）
-- ✅ 2026-10-25 三项复现首轮出数：F1 AbsRel **0.0624** / δ1 **0.954**（论文 0.053 / 0.973）；F2 AP **43.4**（前 500 张）/ **40.8**（全量 4952 张，论文 48.4）；F3 **46.7% / 63.0%**（论文 78.5% / 91.2%，本地小模型）——详见 [docs/week1_report.md](docs/week1_report.md)
-- ✅ 2026-10-25 EP 实拍 10 张实验室照片：深度图 + 5 句中文描述的开放词汇检测 + CSV
-- ✅ 2026-10-26 **第 3 周检查点复现项补齐**：F1 DA-2K **94.78%**（论文 95.3%）；F2 RefCOCO **val 52.9% / testA 55.5% / testB 43.5%**（论文 50.41 / 57.24 / 43.21）；F3 TidyBot **96 场景 46.9% / 64.3%**（20 场景 46.7% / 63.0%）、中文 40 场景 88.3% / 98.3%（自建场景偏简单）
-- ✅ 2026-10-26 **系统骨架完成并验证**：控制服务（真机/回放、急停/限速/限幅/审计）+ 后端（三角色登录、房间地标、巡检计划、找东西、深度图、告警、收纳规则、评测、看板、审计、助手）+ 网页 10 页 + CLI + MCP + 一键启动；浏览器端到端验证（画面 640×360、检测「水瓶」0.823/≈1.02m、急停拦截 423、权限分离）
-- ✅ 2026-10-26 阶段 2 准备：40 中文收纳场景、100 条找东西指令、200 张测距图采集工具、模拟用户任务场景、第 3 周检查点状态
-- ✅ 2026-11-08 **指令堆积卡死已复现并消除**：旧版 36 并发两次 p50 12.5–18.3s、3–14 条 20s 超时、后续指令 10s 超时；改为有界队列（1 执行 + 1 排队，多余 429）后，33 条立即 429、探测指令 0.40s 返回（`results/pileup_before.json` / `pileup_after.json`，台账 #24）
-- ✅ 2026-11-08 **真机巡检一圈跑通**：4×0.3m + 4×90°，8 步全 ok、4 张角照片（任务 #24）；网页巡检页新增「跑真机一圈」按钮
-- ✅ 2026-11-08 **舵机连续步进稳定**：真机 20 步 ±10mm，20/20 执行，平均到位误差 1.55mm、最大 2mm（`results/servo_stability.json`）
-- ✅ 2026-10-31 真机驾驶舱已通（画面/按住走/机械臂/爪子/急停）；⏳ 待补：夹取-放下整条串联、完整巡检录屏、200 张测距图采集（当前完成 9 张 pilot：B 地平面标定 AbsRel 3.0%、C 深度 3.2%，仅验证管线；采集器+三方法评测脚本已就绪，协议见 `docs/ranging_capture_protocol.md`；仿真环境在台式机补）
+- ✅ **第 1–3 周（复现与骨架）**：修复 EP 机械臂 1 号舵机过载、攻克 macOS 裸 H.264 TCP 40921 + PyAV 原生解码、完成 F1/F2/F3 全量基准复现（NYU-D / DA-2K / COCO / RefCOCO / TidyBot），建成双进程控制/后端/Web/CLI/MCP 系统骨架；
+- ✅ **第 4–5 周（真机稳定性与数据采集）**：复现并根治 36 并发指令堆积卡死（有界队列 + 429），验证舵机 20 步误差 `1.55mm`，完成 30 帧 EP 人工 GT 标注与 9 点实拍测距标定闭环、5070 远程推理与 LocateAnything-3B 跨机对照；
+- ✅ **第 6–7 周（双中台 + 算法升级 + 真机闭环 + 单测）**：
+  - 落地 **`--by-class` 类别感知评测**，修复单类循环盲区，`mAP@0.5` 提升至 **`0.5155`**；
+  - 建成 **数据中台（测距标定滑块/金丝雀/A-B-C 对比/一键抓拍）**、**评估中台（30 帧 3 路画框竞技场 + Z3 C0–C5 实时沙盒）** 与 **TidyBot 纠偏进化回滚闭环**；
+  - 重构 **模块化高性能 Web GUI**（`index.html + app.css + app.js`）与底层控制链路：线性速度闭环、全局 `target_yaw` 航向锁死、巡检基准点与单程自动倒推返航（`reverse` / `turn_back`）+ 末尾全向精微对准（`0.76cm`）、按任务时间分文件夹自动定时抓拍、非阻塞防堵转机械爪；
+  - 落地 **`28/28` `pytest` 单元测试**，完成 **双视角真机巡检 + 急停验证录屏与证据归档**（`submission/2026-12-08/evidence/`）；
+- ⏳ **待补项**：多材质/多光照测距数据集从 11 点扩充至 `≥30` 点并重拟合更新 `calibration_lock.json`；Windows 5070 主机补导 `11/30` 会话归档（详见 [docs/handoff_week7_2026-12-05.md](docs/handoff_week7_2026-12-05.md)）。
 
-每日进展记录在 [docs/worklog.md](docs/worklog.md)，错例分析见 [docs/f1_error_analysis.md](docs/f1_error_analysis.md)，错题本见 [LESSONS.md](LESSONS.md)，检查点状态见 [docs/checkpoint_week3.md](docs/checkpoint_week3.md)。
+---
 
-## 复算
+## 三、快速启动与验证
 
-```bash
-ai312/bin/python week1.py    # 一条命令跑完第 1 周全部指标（详见 REPRO.md）
-```
-
-## 系统（网页 + CLI + MCP）
+### 1. 启动系统（网页 12 页 + 控制服务 + 后端）
 
 ```bash
-bash start.sh replay     # 回放模式（开发/演示，不动真机）：控制服务:8001 + 后端:8000 + 打开浏览器
-bash start.sh real       # 真机模式（STA 组网；机器人需上电并加入同一 Wi-Fi）
-# 浏览器 http://127.0.0.1:8000  演示账号 admin/admin123 · caregiver1/care123 · family1/family123
+bash start.sh replay     # 回放模式（开发/演示，不动真机）：控制服务 :8001 + 后端 :8000
+bash start.sh real       # 真机模式（STA 组网，EP 需与主机在同一 Wi-Fi）
+# 浏览器访问 http://127.0.0.1:8000
+# 演示账号：admin/admin123 · caregiver1/care123 · family1/family123
 ```
 
-页面：数据看板、实时驾驶舱（实时画面/深度图/检测/急停/键盘遥控）、巡检任务、找东西、
-家庭收纳习惯、房间与地标、告警中心、评测与数据、设备与安全、设置/审计、侧边栏助手。
+12 个网页模块：**数据看板、实时驾驶舱（6 项遥测 HUD / 档位 / 键盘与机械臂遥控 / 一键抓拍 / 设基准点）、巡检与返航（基准点 / 单程自动倒推返航 / 2D 轨迹画布 / 定时抓拍相册）、找东西、家庭收纳习惯（TidyBot 纠偏进化回滚）、房间与地标、告警中心、数据中台、评估中台（双模型竞技场 + Z3 沙盒）、复现评测、设备与安全、审计日志** + 可折叠侧边栏助手。
 
-桌面演示入口：`EP旧版_卡死演示.command`（旧版并发堆积 + 卡死标注图）、
-`EP修复版_正常控制.command`（自动连机器人 + 打开网页 + 自由控制），说明见
-[docs/robot_start_scripts.md](docs/robot_start_scripts.md)。
-
-标定过程演示：
-- `ai312/bin/python scripts/demo_calibration_photos.py` → 逐张照片“拍照 → 点底部接触点 → 累计拟合”的过程动画（默认回放真机 9 张 pilot；`--synthetic` 为纯合成）；
-- `ai312/bin/python scripts/demo_calibration.py` → 合成数据的采样 1→200 张误差收敛动画；
-- 输出在 `results/calibration_demo/`，画面均标注“回放/合成，不是新采集”。
-
-- 安全由控制服务强制：急停后拒绝一切动作（仅管理员可解除）、限速、单次位移与机械臂限幅、
-  低电量拒动、全部动作写 `logs/control_audit.jsonl`；
-- CLI（ai312 环境）：`ai312/bin/python cli/epcare.py status | find "水瓶" | depth --image x.jpg --out d.png | patrol --room 客厅 --dry-run | tidy-rules --household f.txt | eval`；
-- MCP：`ai312/bin/python mcp/epcare_mcp.py`（stdio JSON-RPC，工具：epcare_status/find/depth/patrol_plan/tidy_rules）；
-- 冒烟测试：`bash tests_smoke.sh`（需先 `start.sh replay`）。
-
-## 快速开始（Mac / Apple Silicon）
+### 2. 一键运行测试与核验
 
 ```bash
-# 1. 创建环境并安装机器人控制环境（uv + Python 3.8）
-uv venv --python 3.8 ep38 && uv venv --python 3.12 ai312
-bash scripts/install_robomaster_mac.sh ep38   # robomaster SDK 无官方 macOS 包，脚本会拆包打补丁安装
+# 1) 28 项全量单元测试（无需真机即可跑）
+ai312/bin/pytest -v tests/test_epcare.py
 
-# 2. 连接 EP（路由器组网，首次扫码；手机热点即可当路由器）
-ep38/bin/python conn_test.py sta --ssid <Wi-Fi名> --password <密码>
-# 机器人已在网内时重连：
-ep38/bin/python conn_test.py sta --skip-qrcode
+# 2) Z3 动作前安全契约 10/10 变异体验证
+ai312/bin/python scripts/verify_epcare_z3_mutants.py
+
+# 3) 30 帧 GT 类别感知评测复算
+ai312/bin/python scripts/eval_det_gt.py \
+  --gt submission/2026-12-01/evidence/gt30_gt.jsonl \
+  --det results/det_gdino_gt30.jsonl results/det_gdino_joint_gt30.jsonl results/det_la_30.jsonl \
+  --iou 0.5 --ignore-label 其他 --by-class --out results/gt_eval.md
+
+# 4) 运行日志全量分析汇总
+ai312/bin/python scripts/analyze_logs.py
 ```
 
-成功输出固件版本、SN 和电量即连接正常。`conn_test.py ap` 为 Wi-Fi 直连模式（Mac 会断外网）。
+### 3. CLI 与 MCP
 
-## 仓库结构
+- **CLI**：`ai312/bin/python cli/epcare.py status | find "水瓶" | depth --image x.jpg --out d.png | patrol --room 客厅 --dry-run | tidy-rules --household f.txt | eval`
+- **MCP**：`ai312/bin/python mcp/epcare_mcp.py`（stdio JSON-RPC）
+- **冒烟测试**：`bash tests_smoke.sh`（需先 `start.sh replay`）
 
+---
+
+## 四、仓库目录结构
+
+```text
+epcare/
+├── README.md                    项目总览与快速开始
+├── PROJECT_INDEX.md             GitHub 审阅导航索引（最新提交、核心文档与证据入口）
+├── REPRO.md / LESSONS.md        环境与评测复现手册 / 工程错题本
+├── start.sh / tests_smoke.sh    一键启动与端到端冒烟测试脚本
+│
+├── services/control/            机器人控制服务 (:8001, Python 3.8 ep38)
+│   ├── driver.py                RealEPDriver / ReplayDriver、40Hz 线性速度与航向锁死闭环、防堵转机械爪、TCP40921 解码
+│   └── server.py                有界动作队列、安全护栏（急停/限速/低电量/转向补偿）、异步 MJPEG 流
+├── services/infer/              5070 远程推理服务 (:8010, GDINO + Depth + LocateAnything)
+│
+├── backend/                     Web 业务后端 (:8000, Python 3.12 ai312)
+│   ├── app.py                   认证鉴权、巡检基准点与路线倒推返航、定时抓拍、双中台 API、TidyBot 进化闭环
+│   ├── ml.py / ranging_calib.py Depth Anything V2 + Grounding DINO 同句+跨类 NMS + 标定测距融合
+│   ├── safety_z3.py             Z3 SMT 动作前安全契约（C0–C5）
+│   ├── db.py                    SQLite WAL 数据层（任务、告警、规则版本与纠偏、审计）
+│   └── static/                  模块化重构前端（index.html / app.css / app.js）
+│
+├── tests/test_epcare.py         28 项 pytest 单元测试套件
+├── cli/epcare.py                命令行工具
+├── mcp/epcare_mcp.py            MCP Server (stdio)
+├── scripts/                     评测、标定、日志分析、跨机部署与会话导出脚本（50 个）
+├── data/                        中文场景配置与标定锁定参数（calibration_lock.json）
+├── results/                     各阶段评测 JSON/MD、对比图（gt30_joint_compare.jpg）与巡检按时间分类相册目录
+├── docs/                        技术报告草稿（v0.5）、问题台账（#1–#34）、工作日志、双中台方案与跨主机交接清单
+├── submission/                  历周正式提交包（10/27、11/03、11/10、11/17、12/01、12/08）
+├── archive/                     历史里程碑本地归档快照（10/25、11/08）
+└── agent-sessions/              脱敏后的本项目 AI 编程对话归档（含 INDEX.md）
 ```
-conn_test.py                    真机连接测试（STA 扫码组网 / 重连，读版本 SN 电量）
-ep_selfcheck.py                 真机自检（连接/电量/视频流存图/底盘/机械爪/机械臂逐舵机）
-week1.py                        一条命令跑完第 1 周全部指标与照片演示
-scripts/install_robomaster_mac.sh   robomaster SDK 的 Apple Silicon 安装脚本（拆包+补丁）
-scripts/eval_depth_nyu.py       F1 评测（NYU-D 654 张，AbsRel/δ1）
-scripts/eval_gdino_coco500.py   F2 评测（COCO 前 500 张 / 全量，零样本 AP）
-scripts/eval_tidybot.py         F3 评测（TidyBot 基准，两种提示方法）
-scripts/week1_photos_demo.py    EP 实拍 10 张：深度图 + 检测 + CSV
-docs/ep_repair.md               机械臂故障排查与修复/自检记录
-docs/worklog.md                 开发日志（每天更新）
-docs/f1_error_analysis.md       F1 十个错例分析
-LESSONS.md                      错题本（Seen 计数，3 天复发升级为硬规则）
-REPRO.md                        复现说明：环境、数据来源、评测口径、术语表
-results/                        指标结果（json/csv）与照片演示输出
-archive/2026-10-25_week1/       第 1 周交付物本地归档（照片、深度图、检测 CSV、校验清单）
-submission/2026-10-27/          首次对齐提交材料（进度报告、提纲、清单）
-```
 
-## 远程找东西（Mac 控制 + 5070 推理）
+---
 
-Mac 只上传图片和 query，模型在 5070 上跑，结果回传：
+## 五、环境、跨机协作与工程规范
 
-```powershell
-# Windows（5070）启动推理服务
-powershell -ExecutionPolicy Bypass -File scripts\start_infer_windows.ps1
-# Mac 浏览器打开 http://<Windows-IP>:8010/ ，或：
-python3 scripts/mac_find_client.py --server http://<Windows-IP>:8010 \
-  --image ~/Desktop/test.jpg --query "老花镜" --api-key epcare-demo-key
-```
-
-接口：`GET /health`、`POST /find`（multipart: `image`/`query`/`with_depth`，Header `X-API-Key`）。
-说明与安全边界见 [docs/remote_infer.md](docs/remote_infer.md)。
-
-## 工程规范（2026-11-17 起）
-
-- **Git 分支/提交/tag**：[docs/git_workflow.md](docs/git_workflow.md)（`main` 稳定，`feat/fix/docs/exp` 分支开发，检查点打 `checkpoint-YYYY-MM-DD`）；
-- **可复现**：[docs/reproducibility.md](docs/reproducibility.md)、`requirements-{ai312,ep38,la}.txt`、`scripts/bootstrap_windows.ps1`、`scripts/check_env.py`；
-- **运行日志**：[docs/logging.md](docs/logging.md)、`scripts/analyze_logs.py`；后端请求、前端事件、控制动作分别写 JSONL；
-- **校验和**：[docs/checksums_2026-11-17.txt](docs/checksums_2026-11-17.txt)。
-
-## 环境与硬件
-
-- 机器人：RoboMaster EP（底盘 + 机械臂 + 机械爪 + 摄像头），官方 Python SDK 只支持 Python 3.6–3.8
-- 开发机：Mac mini (Apple M6, 16GB)，控制服务用 `ep38`（Python 3.8），AI 模型用 `ai312`（Python 3.12 + PyTorch MPS）
-- 已知限制：官方 SDK 的视频解码器仅发布 Linux/Windows 二进制。**本项目已绕过**：SDK 只负责发开流命令，视频数据从 **TCP 40921 直连读取标准 H.264（Annex-B）**，用 PyAV 在 macOS 原生解码（见 REPRO.md「视频流：macOS 原生方案」）。
-
-## 许可说明
-
-本项目代码许可见 LICENSE（待补）。所用第三方论文代码与数据集（Depth Anything V2、Grounding DINO、TidyBot、NYU Depth V2、COCO、RefCOCO 等）的许可与引用要求将在 REPRO.md 中逐个列明；项目仅用于教学与研究。
-
-
-## Agent 对话记录
-
-按老师要求，每周把本项目的 AI 编程对话导出到 `agent-sessions/YYYY-MM-DD/`（仅本项目，不含其它课程/私人项目）。ZCode 导出脚本：`scripts/export_zcode_session.py`。
-
-
-## LocateAnything-3B（RTX 5070 冒烟）
-
-对照实验用，不换 F2 主线。5070 12GB 的安装与单图测试见 [docs/locateanything_5070.md](docs/locateanything_5070.md)，脚本 `scripts/locateanything_smoke.py`。
+- **双环境隔离**：控制端 `ep38`（Python 3.8 + 补丁版 RoboMaster SDK + PyAV TCP 40921 原生解码），AI 推理与后端 `ai312`（Python 3.12 + PyTorch MPS / CUDA），依赖锁定见 `requirements-{ai312,ep38,la}.txt`；
+- **远程找东西（Mac + Windows RTX 5070）**：详见 [docs/remote_infer.md](docs/remote_infer.md) 与 [docs/locateanything_5070.md](docs/locateanything_5070.md)；
+- **工程规范**：[docs/git_workflow.md](docs/git_workflow.md)（分支开发 + `--no-ff` 合入）、[docs/reproducibility.md](docs/reproducibility.md)、[docs/logging.md](docs/logging.md)。
+- **不入库内容**：模型权重（`models/`、`cache/`）、大体积数据集与原始视频（`.mp4`）、运行日志（`logs/`）、密钥与配网二维码（`.env`、`db/secret`、`ep_sta_qrcode.png`）。
