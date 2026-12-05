@@ -11,6 +11,7 @@
 | **总览** | 项目介绍、核心指标与启动方式 | [README.md](README.md)、[REPRO.md](REPRO.md) |
 | **本周提交（第 7 周）** | 12/08 进度报告草稿（含导师回复要点） | [submission/2026-12-08/01_进度报告_草稿.md](submission/2026-12-08/01_进度报告_草稿.md) |
 | **本周真机证据** | 真机巡检 `#34–#67`、自动返航 `0.76cm`、急停 `423` 审计与 `analyze_logs.py` 摘要 | [submission/2026-12-08/evidence/patrol_estop_verification.md](submission/2026-12-08/evidence/patrol_estop_verification.md) |
+| **本周测距标定** | 30 张跨材质（瓷砖+木地板）A/B/C 残差对比（C `4.12%` vs B `12.65%` vs A `145.37%`）与锁定参数 | [submission/2026-12-08/evidence/ranging_30pt_2026-12-05.md](submission/2026-12-08/evidence/ranging_30pt_2026-12-05.md)、[data/ep_ranging/calibration_lock.json](data/ep_ranging/calibration_lock.json) |
 | **本周检测优化** | 30 帧 GT `--by-class` 评测表（`mAP 0.1998 → 0.5155`）与 4×3 对比图 | [results/gt_eval.md](results/gt_eval.md)、[results/gt30_joint_compare.jpg](results/gt30_joint_compare.jpg) |
 | **单测与形式验证** | **`pytest` 28 项全绿** + Z3 C0–C5 `10/10` 变异体击杀 | [tests/test_epcare.py](tests/test_epcare.py)、[scripts/verify_epcare_z3_mutants.py](scripts/verify_epcare_z3_mutants.py) |
 | **跨主机交接** | 第 7 周 Mac ↔ RTX 5070 核验与现场待办清单 | [docs/handoff_week7_2026-12-05.md](docs/handoff_week7_2026-12-05.md) |

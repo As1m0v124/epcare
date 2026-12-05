@@ -1,46 +1,49 @@
 {
   "dataset": "EP ranging",
-  "n_files": 9,
-  "n_points": 9,
+  "n_files": 30,
+  "n_points": 30,
   "split": {
-    "train_points": 6,
-    "test_points": 3,
+    "train_points": 20,
+    "test_points": 10,
     "test_every": 3
   },
   "A_fixed_pinhole": {
-    "n": 0
+    "n": 2,
+    "absrel": 1.4537,
+    "rmse_m": 0.8722,
+    "delta1": 0.0
   },
   "calibration": {
-    "n_files": 9,
-    "n_points": 9,
-    "test_files": 3,
+    "n_files": 30,
+    "n_points": 30,
+    "test_files": 10,
     "row_model": {
-      "a": 90.12048460849184,
-      "y_h": -12.0
+      "a": 103.09547561606195,
+      "y_h": 76.0
     },
     "depth_model": {
-      "a": 0.8490796032050347,
-      "b": 0.03270564274760953
+      "a": 0.6616142641944728,
+      "b": -0.031158182635757623
     }
   },
   "B_ground_calibrated": {
-    "n": 3,
-    "absrel": 0.0304,
-    "rmse_m": 0.0343,
+    "n": 10,
+    "absrel": 0.1265,
+    "rmse_m": 0.1979,
     "delta1": 1.0,
     "params": {
-      "a": 90.12048460849184,
-      "y_h": -12.0
+      "a": 103.09547561606195,
+      "y_h": 76.0
     }
   },
   "C_depth_calibrated": {
-    "n": 3,
-    "absrel": 0.0321,
-    "rmse_m": 0.0483,
+    "n": 10,
+    "absrel": 0.0412,
+    "rmse_m": 0.169,
     "delta1": 1.0,
     "params": {
-      "a": 0.8490796032050347,
-      "b": 0.03270564274760953
+      "a": 0.6616142641944728,
+      "b": -0.031158182635757623
     }
   }
 }
