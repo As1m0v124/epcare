@@ -25,7 +25,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from logutil import JsonlLogger
-from .driver import ReplayDriver, RealEPDriver, audit
+from .driver import ReplayDriver, RealEPDriver, audit, calc_move_timeout
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -296,15 +296,21 @@ def move(req: MoveReq):
             raise HTTPException(400, f"单次位移超限（|{v}| > {_state['max_move']} m）")
     if abs(req.z) > 180:
         raise HTTPException(400, "单次旋转超限（>180°）")
+    drv_timeout = calc_move_timeout(req.x, req.y, req.z, req.speed, req.z_speed)
+    # 队列等待超时必须严格大于驱动 SDK 超时，避免队列先报 504 而锁仍被占死
+    q_timeout = max(ACTION_TIMEOUT, drv_timeout + 4.0)
     try:
         submit_action(d.move, req.x, req.y, req.z, True if not LEGACY else req.wait,
-                      req.speed, req.z_speed)
+                      req.speed, req.z_speed, drv_timeout, timeout=q_timeout)
     except HTTPException:
         raise
+    except TimeoutError as e:
+        audit("move_timeout", error=str(e), timeout=drv_timeout)
+        raise HTTPException(504, f"动作执行超时（>{drv_timeout}s）：已停车并触发自动重连")
     except Exception as e:
         audit("move_error", error=repr(e))
         raise HTTPException(500, f"动作失败: {e!r}")
-    return {"ok": True}
+    return {"ok": True, "timeout_s": drv_timeout}
 
 
 @app.post("/drive_hold")

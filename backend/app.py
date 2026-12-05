@@ -129,13 +129,13 @@ def require(request: Request, min_role="family"):
     return user
 
 
-def ctrl(path, method="GET", body=None):
+def ctrl(path, method="GET", body=None, timeout=20):
     url = CONTROL + path
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, method=method,
                                  headers={"Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=20) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.read(), r.headers.get("Content-Type", "application/json"), r.status
     except urllib.error.HTTPError as e:
         detail = e.read().decode(errors="ignore")
@@ -144,8 +144,8 @@ def ctrl(path, method="GET", body=None):
         raise HTTPException(503, f"控制服务不可用: {e!r}")
 
 
-def ctrl_json(path, method="GET", body=None):
-    raw, _, _ = ctrl(path, method, body)
+def ctrl_json(path, method="GET", body=None, timeout=20):
+    raw, _, _ = ctrl(path, method, body, timeout=timeout)
     return json.loads(raw)
 
 
@@ -559,9 +559,11 @@ def patrol_loop(request: Request, payload: dict = Body(...)):
             if ctrl_json("/state").get("estop"):
                 steps.append({"corner": corner + 1, "result": "aborted: estop"})
                 break
-            ctrl_json("/move", "POST", {"x": side, "y": 0, "z": 0, "speed": fwd})
+            mv_fwd = {"x": side, "y": 0, "z": 0, "speed": fwd}
+            ctrl_json("/move", "POST", mv_fwd, timeout=_move_http_timeout(mv_fwd))
             steps.append({"corner": corner + 1, "action": f"forward {side}m", "result": "ok"})
-            ctrl_json("/move", "POST", {"x": 0, "y": 0, "z": -90, "speed": fwd, "z_speed": turn})
+            mv_turn = {"x": 0, "y": 0, "z": -90, "speed": fwd, "z_speed": turn}
+            ctrl_json("/move", "POST", mv_turn, timeout=_move_http_timeout(mv_turn))
             steps.append({"corner": corner + 1, "action": "turn 90°", "result": "ok"})
             try:
                 jpg = ctrl("/frame.jpg")[0]
@@ -594,9 +596,19 @@ ROUTE_LIMITS = {
     "turn_speed": (10.0, 120.0),
     "max_steps": 60,
 }
-# 每块的最大长度/角度：/move 单次限幅 1m、SDK 转弯建议 ≤90°，块之间检查急停
-ROUTE_CHUNK_M = max(0.2, min(1.0, float(os.environ.get("ROUTE_CHUNK_M", "0.8"))))
+# 每块的最大长度/角度：默认 0.5m（室内更稳、急停响应更快）、SDK 转弯 ≤90°，块间短暂停顿防 SDK 状态竞争
+ROUTE_CHUNK_M = max(0.2, min(1.0, float(os.environ.get("ROUTE_CHUNK_M", "0.5"))))
 ROUTE_CHUNK_DEG = max(30.0, min(180.0, float(os.environ.get("ROUTE_CHUNK_DEG", "90"))))
+ROUTE_CHUNK_PAUSE_S = max(0.0, min(1.0, float(os.environ.get("ROUTE_CHUNK_PAUSE_S", "0.15"))))
+
+
+def _move_http_timeout(mv: dict) -> float:
+    """按单块位移/转角与速度估算后端等待控制服务 /move 的 HTTP 超时（秒）。"""
+    sp = max(0.1, float(mv.get("speed", 0.5)))
+    zs = max(10.0, float(mv.get("z_speed", 90.0)))
+    dist = (float(mv.get("x", 0)) ** 2 + float(mv.get("y", 0)) ** 2) ** 0.5
+    t_est = max(dist / sp, abs(float(mv.get("z", 0))) / zs)
+    return max(20.0, min(45.0, t_est * 2.0 + 16.0))
 
 
 def _split_chunks(total: float, chunk: float):
@@ -799,7 +811,10 @@ def run_route(request: Request, payload: dict = Body(...)):
                         raise HTTPException(423, "急停中，块间中止")
                     sub = dict(step)
                     sub["value"] = part
-                    ctrl_json("/move", "POST", _step_to_move(sub, plan_fwd, plan_turn))
+                    mv = _step_to_move(sub, plan_fwd, plan_turn)
+                    ctrl_json("/move", "POST", mv, timeout=_move_http_timeout(mv))
+                    if k < len(parts) and ROUTE_CHUNK_PAUSE_S > 0:
+                        time.sleep(ROUTE_CHUNK_PAUSE_S)
                 done.append({"step": i, "action": act, "value": step.get("value"),
                              "chunks": len(parts), "result": "ok"})
             elif act in ("turn_left", "turn_right"):
@@ -809,7 +824,10 @@ def run_route(request: Request, payload: dict = Body(...)):
                         raise HTTPException(423, "急停中，块间中止")
                     sub = dict(step)
                     sub["value"] = part
-                    ctrl_json("/move", "POST", _step_to_move(sub, plan_fwd, plan_turn))
+                    mv = _step_to_move(sub, plan_fwd, plan_turn)
+                    ctrl_json("/move", "POST", mv, timeout=_move_http_timeout(mv))
+                    if k < len(parts) and ROUTE_CHUNK_PAUSE_S > 0:
+                        time.sleep(ROUTE_CHUNK_PAUSE_S)
                 done.append({"step": i, "action": act, "value": step.get("value"),
                              "chunks": len(parts), "result": "ok"})
             else:

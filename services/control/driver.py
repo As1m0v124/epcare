@@ -5,6 +5,7 @@
 """
 import glob
 import json
+import math
 import os
 import socket
 import threading
@@ -24,6 +25,15 @@ def audit(event, **kw):
     rec = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "event": event, **kw}
     with open(AUDIT, "a") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+
+
+def calc_move_timeout(x, y, z, speed=0.5, z_speed=90.0):
+    """按移动距离/转角与速度动态计算底盘动作 SDK 超时（秒），避免慢速长步误超时。"""
+    sp = max(0.1, min(1.5, float(speed)))
+    zs = max(10.0, min(180.0, float(z_speed)))
+    t_lin = math.hypot(float(x), float(y)) / sp
+    t_rot = abs(float(z)) / zs
+    return round(max(10.0, min(30.0, max(t_lin, t_rot) * 2.0 + 6.0)), 1)
 
 
 class BaseDriver:
@@ -95,9 +105,9 @@ class ReplayDriver(BaseDriver):
         ok, buf = cv2.imencode(".jpg", self._frames[self._idx])
         return buf.tobytes() if ok else None
 
-    def move(self, x, y, z, wait=True, speed=0.5, z_speed=90):
-        self.last_cmd = {"move": [x, y, z, speed, z_speed], "ts": time.time()}
-        audit("move", mode="replay", x=x, y=y, z=z, wait=wait, speed=speed, z_speed=z_speed)
+    def move(self, x, y, z, wait=True, speed=0.5, z_speed=90, timeout=None):
+        self.last_cmd = {"move": [x, y, z, speed, z_speed], "timeout": timeout, "ts": time.time()}
+        audit("move", mode="replay", x=x, y=y, z=z, wait=wait, speed=speed, z_speed=z_speed, timeout=timeout)
         return True
 
     def drive_hold(self, x, y, z):
@@ -143,6 +153,12 @@ class RealEPDriver(BaseDriver):
         self._drive_thread = None
         self._drive_deadline = 0.0
         self._last_frame_ts = 0.0
+        self._last_telemetry_ts = 0.0
+        self._last_cmd_ts = 0.0
+        self._keepalive_thread = None
+        self._keepalive_failures = 0
+        self._keepalive_interval = max(5.0, float(os.environ.get("EP_KEEPALIVE_INTERVAL", "15")))
+        self._keepalive_stale = max(10.0, float(os.environ.get("EP_KEEPALIVE_STALE", "20")))
 
     # ---------- 连接 ----------
     def connect(self):
@@ -160,10 +176,15 @@ class RealEPDriver(BaseDriver):
             self.last_error = f"未发现机器人（请确认已开机、路由器模式、同一 Wi-Fi）: {e!r}"
             raise RuntimeError(self.last_error) from e
         self.connected = True
+        now = time.time()
+        self._last_telemetry_ts = now
+        self._last_cmd_ts = now
+        self._keepalive_failures = 0
         audit("connect", mode="real", version=self.ep.get_version(), sn=self.ep.get_sn())
         self._start_video()
         self._sub_battery()
         self._sub_arm()
+        self._start_keepalive()
         return True
 
     def _start_video(self):
@@ -219,18 +240,57 @@ class RealEPDriver(BaseDriver):
                 time.sleep(0.5)
 
     def _sub_arm(self):
+        def _on_arm(pos):
+            self._arm_pos = pos
+            self._last_telemetry_ts = time.time()
+
         try:
-            self.ep.robotic_arm.sub_position(
-                freq=5, callback=lambda pos: setattr(self, "_arm_pos", pos))
+            self.ep.robotic_arm.sub_position(freq=5, callback=_on_arm)
         except Exception:
             pass
 
     def _sub_battery(self):
+        def _on_bat(p):
+            self._battery = p
+            self._last_telemetry_ts = time.time()
+
         try:
-            self.ep.battery.sub_battery_info(
-                freq=1, callback=lambda p: setattr(self, "_battery", p))
+            self.ep.battery.sub_battery_info(freq=1, callback=_on_bat)
         except Exception:
             pass
+
+    def _start_keepalive(self):
+        if self._keepalive_thread is None or not self._keepalive_thread.is_alive():
+            self._keepalive_thread = threading.Thread(target=self._keepalive_loop, daemon=True)
+            self._keepalive_thread.start()
+
+    def _keepalive_loop(self):
+        """SDK 连接保活：空闲且遥测静默超阈值时轻量探测，连续失败 2 次主动触发重连。"""
+        while self._running:
+            time.sleep(self._keepalive_interval)
+            if not self._running or not self.connected or self.ep is None:
+                continue
+            last_ok = max(self._last_telemetry_ts, self._last_cmd_ts)
+            if time.time() - last_ok < self._keepalive_stale:
+                self._keepalive_failures = 0
+                continue
+            if not self._lock.acquire(blocking=False):
+                continue  # 正有动作在执行，不抢锁
+            need_reset = False
+            try:
+                self.ep.get_version()
+                self._last_telemetry_ts = time.time()
+                self._keepalive_failures = 0
+            except Exception as e:
+                self._keepalive_failures += 1
+                audit("keepalive_warn", failures=self._keepalive_failures, error=repr(e))
+                if self._keepalive_failures >= 2:
+                    audit("keepalive_failed", failures=self._keepalive_failures)
+                    need_reset = True
+            finally:
+                self._lock.release()
+            if need_reset:
+                self._mark_unhealthy("SDK 心跳保活连续失败，连接已重置")
 
     def close(self):
         self._running = False
@@ -252,8 +312,10 @@ class RealEPDriver(BaseDriver):
 
     # ---------- 状态 ----------
     def state(self):
+        age = round(time.time() - self._last_telemetry_ts, 1) if self._last_telemetry_ts else None
         return {"mode": "real", "connected": self.connected, "battery": self.battery(),
-                "arm_pos": self._arm_pos, "last_error": self.last_error}
+                "arm_pos": self._arm_pos, "last_error": self.last_error,
+                "telemetry_age_s": age, "keepalive_failures": self._keepalive_failures}
 
     def frame_jpeg(self):
         if self._frame is None:
@@ -262,18 +324,29 @@ class RealEPDriver(BaseDriver):
         return buf.tobytes() if ok else None
 
     # ---------- 动作 ----------
-    def move(self, x, y, z, wait=True, speed=0.5, z_speed=90):
+    def move(self, x, y, z, wait=True, speed=0.5, z_speed=90, timeout=None):
         speed = max(0.1, min(1.5, float(speed)))
         z_speed = max(10.0, min(180.0, float(z_speed)))
-        audit("move", mode="real", x=x, y=y, z=z, wait=wait, speed=speed, z_speed=z_speed)
+        t_out = float(timeout) if timeout is not None else calc_move_timeout(x, y, z, speed, z_speed)
+        audit("move", mode="real", x=x, y=y, z=z, wait=wait, speed=speed, z_speed=z_speed, timeout=t_out)
         try:
             with self._lock:
                 action = self.ep.chassis.move(x=x, y=y, z=z, xy_speed=speed, z_speed=z_speed)
                 if wait:
-                    action.wait_for_completed(timeout=12)
+                    ok = action.wait_for_completed(timeout=t_out)
+                    completed = getattr(action, "is_completed", True)
+                    if ok is False or completed is False:
+                        try:
+                            self.ep.chassis.stop()
+                        except Exception:
+                            pass
+                        raise TimeoutError(f"move 超过 {t_out:.1f}s 未完成（SDK 动作未回报完成）")
+            self._last_cmd_ts = time.time()
+            self._keepalive_failures = 0
             return True
-        except Exception:
-            self._mark_unhealthy("move 超时/失败，连接需重置")
+        except Exception as e:
+            audit("move_timeout_or_err", error=repr(e), timeout=t_out)
+            self._mark_unhealthy(f"move 超时/失败（{e}），连接需重置")
             raise
 
     def drive_hold(self, x, y, z):
@@ -322,10 +395,15 @@ class RealEPDriver(BaseDriver):
                 self.ep = ep
                 self.connected = True
                 self.last_error = ""
+                now = time.time()
+                self._last_telemetry_ts = now
+                self._last_cmd_ts = now
+                self._keepalive_failures = 0
                 audit("auto_reconnect_ok", attempt=attempt + 1)
                 self._start_video()
                 self._sub_battery()
                 self._sub_arm()
+                self._start_keepalive()
                 break
             except Exception as e:
                 self.last_error = f"自动重连中（{attempt+1}/12）: {e!r}"
@@ -373,7 +451,10 @@ class RealEPDriver(BaseDriver):
             with self._lock:
                 action = self.ep.robotic_arm.move(x=x_mm, y=y_mm)
                 if wait:
-                    action.wait_for_completed(timeout=8)
+                    ok = action.wait_for_completed(timeout=10)
+                    if ok is False or getattr(action, "is_completed", True) is False:
+                        raise TimeoutError("arm 超过 10s 未完成")
+            self._last_cmd_ts = time.time()
             return True
         except Exception:
             self._mark_unhealthy("arm 超时/失败，连接需重置")
