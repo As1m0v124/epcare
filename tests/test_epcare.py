@@ -364,6 +364,24 @@ def test_det_run_joint_prompt_and_cross_class_nms():
     assert kept[1]["label"] == "storage bag"
 
 
+def test_online_query_to_prompt_and_ml_nms():
+    from backend import ml as backend_ml
+
+    prompt = backend_app._query_to_prompt("水瓶、收纳包，纸箱")
+    for phrase in ("water bottle", "beverage carton", "pouch", "zipper case", "backpack", "cardboard box"):
+        assert phrase in prompt
+    assert prompt.endswith(" .")
+
+    kept = backend_ml.cross_class_nms([
+        {"label": "cardboard box", "score": 0.41, "box": [10, 10, 60, 60]},
+        {"label": "water bottle", "score": 0.88, "box": [11, 11, 59, 60]},
+        {"label": "pouch", "score": 0.32, "box": [180, 150, 210, 175]},
+    ], iou_thr=0.5)
+    assert len(kept) == 2
+    assert kept[0]["label"] == "water bottle"
+    assert kept[1]["label"] == "pouch"
+
+
 # -------------------- 4. 控制服务超时、路线分块与 SDK 保活测试 --------------------
 
 def test_calc_move_timeout_scales_with_distance_and_speed():

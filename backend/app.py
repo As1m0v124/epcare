@@ -58,7 +58,32 @@ ZH2EN = {
     "脸盆": "basin",
     "拖把": "mop",
     "扫把": "broom",
+    "收纳包": "pouch . zipper case . backpack",
+    "老花镜": "glasses",
 }
+ZH2EN_EXPAND = {
+    "水瓶": ["water bottle", "beverage carton"],
+    "收纳包": ["pouch", "zipper case", "backpack"],
+    "纸箱": ["cardboard box"],
+}
+
+
+def _query_to_prompt(query: str) -> str:
+    """将中文/英文查询词展开为去重的多短语同句竞争 Prompt（以 ' . ' 连接）。"""
+    words = [w for w in query.replace("，", " ").replace(",", " ").replace("、", " ").split() if w]
+    phrases = []
+    seen = set()
+    for w in words:
+        cands = ZH2EN_EXPAND.get(w)
+        if not cands:
+            mapped = ZH2EN.get(w, w)
+            cands = [p.strip() for p in mapped.split(".") if p.strip()]
+        for p in cands:
+            pl = p.lower()
+            if pl not in seen:
+                seen.add(pl)
+                phrases.append(p)
+    return " . ".join(phrases) + " ."
 
 app = FastAPI(title="EPCare Backend")
 
@@ -371,11 +396,9 @@ def detect(request: Request, payload: dict = Body(...)):
     query = (payload.get("query") or "").strip()
     if not query:
         raise HTTPException(400, "query 不能为空")
-    words = [w for w in query.replace("，", " ").replace("、", " ").split() if w]
-    en = [ZH2EN.get(w, w) for w in words]
-    text = " . ".join(en) + " ."
+    text = _query_to_prompt(query)
     jpg = latest_frame()
-    items = ml.detect(jpg, text)
+    items = ml.detect(jpg, text, nms_iou=0.5)
     db.audit(u["username"], "detect", f"{query} -> {text}")
     return {"query": query, "prompt": text, "items": items, "count": len(items)}
 
@@ -431,10 +454,9 @@ def task_find(request: Request, payload: dict = Body(...)):
     query = payload.get("query", "").strip()
     if not query:
         raise HTTPException(400, "query 不能为空")
-    words = [w for w in query.replace("，", " ").replace("、", " ").split() if w]
-    text = " . ".join(ZH2EN.get(w, w) for w in words) + " ."
+    text = _query_to_prompt(query)
     jpg = latest_frame()
-    items = ml.detect(jpg, text)
+    items = ml.detect(jpg, text, nms_iou=0.5)
     # 存一张标注截图
     img = cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_COLOR)
     for it in items[:5]:
