@@ -15,6 +15,7 @@ import uuid
 
 from typing import Optional
 
+import asyncio
 import concurrent.futures
 import queue as pyqueue
 import threading
@@ -206,6 +207,7 @@ class StopDriveReq(BaseModel):
 
 class GrabReq(BaseModel):
     action: str = "open"
+    power: int = 80
 
 
 class ArmReq(BaseModel):
@@ -360,8 +362,8 @@ def grab(req: GrabReq):
     if req.action not in ("open", "close", "pause"):
         raise HTTPException(400, "action 只能是 open/close/pause")
     # 机械爪为 4 字节轻量直发指令（~25ms），不挤占慢动作队列，连按不报 429
-    d.grab(req.action)
-    return {"ok": True, "action": req.action}
+    d.grab(req.action, power=req.power)
+    return {"ok": True, "action": req.action, "power": req.power}
 
 
 @app.post("/arm")
@@ -407,18 +409,21 @@ def set_limits(req: LimitsReq):
 
 @app.get("/stream.mjpg")
 def stream_mjpg():
-    """低延迟 MJPEG 流（约 12 帧/秒），浏览器 <img> 直接播放。"""
+    """异步低延迟 MJPEG 流（约 15 帧/秒），不占用 uvicorn 同步线程池。"""
     d = driver()
     if d is None:
         raise HTTPException(409, "未连接")
 
-    def gen():
+    async def gen():
         boundary = b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
         while True:
-            jpg = d.frame_jpeg()
+            cur = driver()
+            if cur is None or not cur.connected:
+                break
+            jpg = cur.frame_jpeg()
             if jpg:
                 yield boundary + str(len(jpg)).encode() + b"\r\n\r\n" + jpg + b"\r\n"
-            time.sleep(1 / 15)
+            await asyncio.sleep(1 / 15)
 
     return StreamingResponse(gen(), media_type="multipart/x-mixed-replace; boundary=frame")
 

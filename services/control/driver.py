@@ -14,17 +14,19 @@ import time
 import cv2
 import numpy as np
 
+from logutil import JsonlLogger
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 PHOTOS = sorted(glob.glob(os.path.join(ROOT, "results", "selfcheck_photos", "photo_*.jpg")))
 AUDIT = os.path.join(ROOT, "logs", "control_audit.jsonl")
 os.makedirs(os.path.dirname(AUDIT), exist_ok=True)
+_AUDIT_LOG = JsonlLogger(AUDIT)
 
 
 def audit(event, **kw):
     rec = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "event": event, **kw}
-    with open(AUDIT, "a") as f:
-        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    _AUDIT_LOG.write(rec)
 
 
 def unwrap_angle_deg(curr, prev):
@@ -129,9 +131,9 @@ class ReplayDriver(BaseDriver):
         self.last_cmd = {"stop": True, "ts": time.time()}
         audit("stop", mode="replay")
 
-    def grab(self, action):
-        self.last_cmd = {"grab": action, "ts": time.time()}
-        audit("grab", mode="replay", action=action)
+    def grab(self, action, power=80):
+        self.last_cmd = {"grab": action, "power": power, "ts": time.time()}
+        audit("grab", mode="replay", action=action, power=power)
         return True
 
     def arm_move(self, x_mm, y_mm, wait=True):
@@ -158,6 +160,10 @@ class RealEPDriver(BaseDriver):
         self.connected = False
         self.last_error = ""
         self._frame = None
+        self._frame_seq = 0
+        self._jpeg_cache = None
+        self._jpeg_seq = -1
+        self._jpeg_lock = threading.Lock()
         self._video_thread = None
         self._running = False
         self._battery = None
@@ -259,6 +265,7 @@ class RealEPDriver(BaseDriver):
                             for frame in ctx.decode(pkt):
                                 img = frame.to_ndarray(format="bgr24")
                                 self._frame = img
+                                self._frame_seq += 1
                                 self._last_frame_ts = time.time()
                                 self.last_error = ""
                     except Exception:
@@ -386,10 +393,22 @@ class RealEPDriver(BaseDriver):
                 "telemetry_age_s": age, "keepalive_failures": self._keepalive_failures}
 
     def frame_jpeg(self):
-        if self._frame is None:
+        """按解码帧序号缓存 JPEG（质量 75），同一帧不重复编码，大幅降低 GIL 占用。"""
+        frame = self._frame
+        seq = self._frame_seq
+        if frame is None:
             return None
-        ok, buf = cv2.imencode(".jpg", self._frame)
-        return buf.tobytes() if ok else None
+        if self._jpeg_seq == seq and self._jpeg_cache is not None:
+            return self._jpeg_cache
+        with self._jpeg_lock:
+            if self._jpeg_seq == seq and self._jpeg_cache is not None:
+                return self._jpeg_cache
+            ok, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 75])
+            if not ok:
+                return self._jpeg_cache
+            self._jpeg_cache = buf.tobytes()
+            self._jpeg_seq = seq
+            return self._jpeg_cache
 
     # ---------- 动作 ----------
     def _linear_translate(self, x, y, speed, t_out):
@@ -662,16 +681,17 @@ class RealEPDriver(BaseDriver):
         audit("stop", mode="real")
         self._hard_stop()
 
-    def grab(self, action):
-        """机械爪直发开合/暂停（独立轻锁、零 sleep，~25ms 立即响应且不阻塞底盘/机械臂）。"""
-        audit("grab", mode="real", action=action)
+    def grab(self, action, power=80):
+        """机械爪直发开合/暂停（独立轻锁、零 sleep，默认出力 80 更快利落，~25ms 响应）。"""
+        pwr = max(10, min(100, int(power)))
+        audit("grab", mode="real", action=action, power=pwr)
         with self._gripper_lock:
             if action == "open":
-                self.ep.gripper.open(power=50)
+                self.ep.gripper.open(power=pwr)
             elif action == "pause":
                 self.ep.gripper.pause()
             else:
-                self.ep.gripper.close(power=50)
+                self.ep.gripper.close(power=pwr)
         self._last_cmd_ts = time.time()
         return True
 
