@@ -1,0 +1,49 @@
+{
+  "dataset": "EP ranging",
+  "n_files": 30,
+  "n_points": 30,
+  "split": {
+    "train_points": 20,
+    "test_points": 10,
+    "test_every": 3
+  },
+  "A_fixed_pinhole": {
+    "n": 2,
+    "absrel": 1.4537,
+    "rmse_m": 0.8722,
+    "delta1": 0.0
+  },
+  "calibration": {
+    "n_files": 30,
+    "n_points": 30,
+    "test_files": 10,
+    "row_model": {
+      "a": 103.09547561606195,
+      "y_h": 76.0
+    },
+    "depth_model": {
+      "a": 0.6616142641944728,
+      "b": -0.031158182635757623
+    }
+  },
+  "B_ground_calibrated": {
+    "n": 10,
+    "absrel": 0.1265,
+    "rmse_m": 0.1979,
+    "delta1": 1.0,
+    "params": {
+      "a": 103.09547561606195,
+      "y_h": 76.0
+    }
+  },
+  "C_depth_calibrated": {
+    "n": 10,
+    "absrel": 0.0412,
+    "rmse_m": 0.169,
+    "delta1": 1.0,
+    "params": {
+      "a": 0.6616142641944728,
+      "b": -0.031158182635757623
+    }
+  }
+}

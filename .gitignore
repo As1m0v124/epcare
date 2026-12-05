@@ -61,4 +61,6 @@ results/webfind/
 submission/2026-11-17/01_进度报告.html
 
 # 标定参数锁定文件需要入库（数据集本身不入库）
+!data/ep_ranging/
+data/ep_ranging/*
 !data/ep_ranging/calibration_lock.json
