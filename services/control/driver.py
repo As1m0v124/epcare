@@ -168,6 +168,8 @@ class RealEPDriver(BaseDriver):
         self._running = False
         self._battery = None
         self._arm_pos = None
+        self._gripper_status = None
+        self._gripper_timer = None
         self._chassis_pos = None
         self._chassis_yaw = None
         self._pos_ts = 0.0
@@ -222,6 +224,7 @@ class RealEPDriver(BaseDriver):
         self._start_video()
         self._sub_battery()
         self._sub_arm()
+        self._sub_gripper()
         self._sub_chassis()
         self._start_drive_loop()
         self._start_keepalive()
@@ -288,6 +291,16 @@ class RealEPDriver(BaseDriver):
 
         try:
             self.ep.robotic_arm.sub_position(freq=20, callback=_on_arm)
+        except Exception:
+            pass
+
+    def _sub_gripper(self):
+        def _on_grip(st):
+            self._gripper_status = st
+            self._last_telemetry_ts = time.time()
+
+        try:
+            self.ep.gripper.sub_status(freq=5, callback=_on_grip)
         except Exception:
             pass
 
@@ -389,7 +402,8 @@ class RealEPDriver(BaseDriver):
     def state(self):
         age = round(time.time() - self._last_telemetry_ts, 1) if self._last_telemetry_ts else None
         return {"mode": "real", "connected": self.connected, "battery": self.battery(),
-                "arm_pos": self._arm_pos, "chassis_pos": self._chassis_pos,
+                "arm_pos": self._arm_pos, "gripper_status": self._gripper_status,
+                "chassis_pos": self._chassis_pos,
                 "chassis_yaw": self._chassis_yaw, "last_error": self.last_error,
                 "telemetry_age_s": age, "keepalive_failures": self._keepalive_failures}
 
@@ -642,6 +656,7 @@ class RealEPDriver(BaseDriver):
                 self._start_video()
                 self._sub_battery()
                 self._sub_arm()
+                self._sub_gripper()
                 self._sub_chassis()
                 self._start_drive_loop()
                 self._start_keepalive()
@@ -691,19 +706,43 @@ class RealEPDriver(BaseDriver):
         audit("stop", mode="real")
         self._hard_stop()
 
-    def grab(self, action, power=80):
-        """机械爪直发开合/暂停（独立轻锁、零 sleep，默认出力 80 更快利落，~25ms 响应）。"""
-        pwr = max(10, min(100, int(power)))
-        audit("grab", mode="real", action=action, power=pwr)
-        with self._gripper_lock:
-            if action == "open":
-                self.ep.gripper.open(power=pwr)
-            elif action == "pause":
+    def _auto_pause_gripper(self):
+        """开合 1.5s 后后台自动发 pause，防止堵转过热触发固件保护。"""
+        if not self.connected or self.ep is None:
+            return
+        if self._gripper_lock.acquire(timeout=0.2):
+            try:
                 self.ep.gripper.pause()
+            except Exception:
+                pass
+            finally:
+                self._gripper_lock.release()
+
+    def grab(self, action, power=80):
+        """机械爪直发开合/暂停（独立轻锁、零 sleep、1.5s 后台自动停爪防堵转过热）。"""
+        pwr = max(10, min(100, int(power)))
+        with self._gripper_lock:
+            if self._gripper_timer is not None:
+                try:
+                    self._gripper_timer.cancel()
+                except Exception:
+                    pass
+                self._gripper_timer = None
+            if action == "open":
+                res = self.ep.gripper.open(power=pwr)
+            elif action == "pause":
+                res = self.ep.gripper.pause()
             else:
-                self.ep.gripper.close(power=pwr)
+                res = self.ep.gripper.close(power=pwr)
+            sdk_ok = True if res is None else bool(res)
+            if action in ("open", "close") and self.connected and self._running:
+                t = threading.Timer(1.5, self._auto_pause_gripper)
+                t.daemon = True
+                t.start()
+                self._gripper_timer = t
+        audit("grab", mode="real", action=action, power=pwr, sdk_ok=sdk_ok, status=self._gripper_status)
         self._last_cmd_ts = time.time()
-        return True
+        return sdk_ok
 
     def arm_hold(self, dx_mm, dy_mm):
         """机械臂流式按住连动：后台 10Hz 直发 ProtoRoboticArmMove（自动回退快步进），1.0s 无心跳自动停。"""
