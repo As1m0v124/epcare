@@ -5,186 +5,284 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Cache-Control" content="no-store">
 <title>EPCare · 居家地面巡检整理机器人</title>
-<style>
-:root{--bg:#0b1220;--panel:#121c30;--panel2:#182545;--line:#24365c;--text:#e7eefc;--muted:#8ea3c7;--acc:#4da3ff;--ok:#2ecc8f;--warn:#f2b53c;--bad:#ff5c6c}
-*{box-sizing:border-box}
-body{margin:0;font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text)}
-#login{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 20% 10%,#12203c,#0b1220 60%)}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
-#login .card{width:340px}
-h1{font-size:18px;margin:0 0 4px}
-h2{font-size:16px;margin:0 0 10px}
-h3{font-size:14px;margin:14px 0 6px;color:var(--muted);font-weight:600}
-input,textarea,select,button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
-button{cursor:pointer}button:hover{border-color:var(--acc)}
-.btn-acc{background:#1d4ed8;border-color:#1d4ed8}.btn-acc:hover{background:#2563eb}
-.btn-bad{background:#a3182a;border-color:#a3182a}.btn-bad:hover{background:#c31f36}
-.btn-ok{background:#0f6b4a;border-color:#0f6b4a}
-#app{display:none;min-height:100vh}
-header{display:flex;align-items:center;justify-content:space-between;padding:10px 18px;border-bottom:1px solid var(--line);background:#0e1830;position:sticky;top:0;z-index:5}
-.layout{display:grid;grid-template-columns:190px 1fr 300px;gap:14px;padding:14px}
-nav{display:flex;flex-direction:column;gap:4px}
-nav a{padding:8px 10px;border-radius:8px;color:var(--muted);text-decoration:none;cursor:pointer}
-nav a.on,nav a:hover{background:var(--panel2);color:var(--text)}
-main{min-height:70vh}
-.chip{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;background:var(--panel2);border:1px solid var(--line);margin:2px 4px 2px 0;color:var(--muted)}
-.chip.ok{color:#9ff0cd;border-color:#145c45}.chip.bad{color:#ffb3bb;border-color:#6b1f2b}.chip.warn{color:#ffe0a3;border-color:#6b5117}
-.grid{display:grid;gap:12px}
-.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
-.small{font-size:12px;color:var(--muted)}
-table{width:100%;border-collapse:collapse;font-size:13px}
-th,td{text-align:left;padding:6px;border-bottom:1px solid var(--line)}
-th{color:var(--muted);font-weight:600}
-.view{display:none}.view.on{display:block}
-#frameWrap{position:relative;background:#000;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
-#frame{width:100%;display:block;image-rendering:auto}
-#overlay{position:absolute;inset:0;width:100%;height:100%}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
-.big{font-size:22px;font-weight:700}
-.kbd{font:12px monospace;background:#0a1428;border:1px solid var(--line);padding:1px 5px;border-radius:4px}
-#assistLog{height:220px;overflow:auto;background:#0a1428;border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px}
-.msg{margin:4px 0;padding:6px 8px;border-radius:8px;background:var(--panel2);white-space:pre-wrap}
-.msg.me{background:#16305c}
-#toast{position:fixed;right:16px;bottom:16px;background:#152a4f;border:1px solid var(--line);padding:10px 14px;border-radius:10px;display:none;z-index:20}
-</style>
+<link rel="stylesheet" href="/static/app.css?v=20261205b">
 </head>
 <body>
-<div id="login"><div class="card">
-  <h1>EPCare 巡检整理机器人</h1>
-  <p class="small">RoboMaster EP · 单目深度 + 开放词汇定位 + 收纳偏好归纳</p>
-  <input id="lu" placeholder="用户名" style="width:100%;margin:6px 0">
-  <input id="lp" type="password" placeholder="密码" style="width:100%;margin:6px 0">
-  <button class="btn-acc" style="width:100%;margin-top:8px" onclick="login()">登录</button>
-  <p class="small" style="margin-top:10px">演示账号：admin/admin123 · caregiver1/care123 · family1/family123</p>
-</div></div>
+
+<div id="login">
+  <div class="card">
+    <div class="login-brand"><span class="brand-dot"></span><h1>EPCare 巡检整理机器人</h1></div>
+    <p class="small" style="margin:6px 0 14px">RoboMaster EP · 单目深度 + 开放词汇定位 + 收纳偏好归纳</p>
+    <input id="lu" placeholder="用户名" autocomplete="username" style="width:100%;margin:5px 0">
+    <input id="lp" type="password" placeholder="密码" autocomplete="current-password" style="width:100%;margin:5px 0" onkeydown="if(event.key==='Enter')login()">
+    <button class="btn-acc" style="width:100%;margin-top:10px;padding:9px" onclick="login()">登录工作台</button>
+    <p class="small" style="margin:12px 0 0">演示账号：admin/admin123 · caregiver1/care123 · family1/family123</p>
+  </div>
+</div>
 
 <div id="app">
 <header>
-  <div><b>EPCare</b> <span class="small">居家地面巡检整理机器人</span></div>
-  <div class="row" style="margin:0">
+  <div class="header-left">
+    <span class="brand-dot"></span>
+    <b>EPCare</b>
+    <span class="small">居家地面巡检整理机器人</span>
+  </div>
+  <div class="header-right">
     <span id="who" class="chip"></span>
     <span id="robotChip" class="chip">机器人：未连接</span>
+    <span id="batChip" class="chip" style="display:none">电量 —</span>
     <button class="btn-bad" onclick="estop()">⛔ 急停</button>
     <span id="estopChip" class="chip bad" style="display:none">急停中</span>
-    <button id="clearEstopBtn" style="display:none" onclick="clearEstop()">解除急停</button>
-    <button onclick="logout()">退出</button>
+    <button id="clearEstopBtn" class="btn-ok btn-sm" style="display:none" onclick="clearEstop()">解除急停</button>
+    <button class="btn-ghost btn-sm" id="asideToggleBtn" onclick="toggleAside()">💬 助手</button>
+    <button class="btn-ghost btn-sm" onclick="logout()">退出</button>
   </div>
 </header>
 
-<div class="layout">
+<div class="layout" id="appLayout">
 <nav id="nav">
+  <div class="nav-group">控制与巡检</div>
   <a data-v="dashboard" class="on">📊 数据看板</a>
   <a data-v="cockpit">🕹 实时驾驶舱</a>
-  <a data-v="patrol">🧭 巡检任务</a>
+  <a data-v="patrol">🧭 巡检与返航</a>
   <a data-v="find">🔎 找东西</a>
+  <div class="nav-group">家庭与规则</div>
   <a data-v="rules">🏠 家庭收纳习惯</a>
   <a data-v="rooms">📍 房间与地标</a>
   <a data-v="alerts">🚨 告警中心</a>
-  <a data-v="eval">📈 评测与数据</a>
+  <div class="nav-group">数据与评测</div>
   <a data-v="datahub">🧪 数据中台</a>
   <a data-v="evalhub">⚔️ 评估中台</a>
+  <a data-v="eval">📈 复现评测</a>
+  <div class="nav-group">系统</div>
   <a data-v="device">🔧 设备与安全</a>
-  <a data-v="audit">🧾 设置 / 审计</a>
+  <a data-v="audit">🧾 审计日志</a>
 </nav>
 
 <main>
+  <!-- 1. 数据看板 -->
   <section class="view on" id="v-dashboard">
     <h2>数据看板</h2>
     <div class="grid g3" id="dashCards"></div>
-    <div class="panel" style="margin-top:12px"><h3>第一周复现指标</h3><div id="dashMetrics" class="small">加载中…</div></div>
+    <div class="panel" style="margin-top:12px">
+      <h3>核心能力评测总览</h3>
+      <div class="table-wrap" id="dashMetrics"><div class="small">加载中…</div></div>
+    </div>
   </section>
 
+  <!-- 2. 实时驾驶舱 -->
   <section class="view" id="v-cockpit">
-    <h2>实时驾驶舱 <span class="small" id="cockpitMode"></span></h2>
-    <div class="grid g2">
-      <div>
+    <h2>实时驾驶舱 <span class="chip acc" id="cockpitMode" style="display:none"></span></h2>
+    <div id="estopBanner" class="estop-banner">
+      <span>⛔ 急停已触发：所有移动/机械臂/爪子动作都会被拒绝（423）。</span>
+      <button class="btn-ok btn-sm" onclick="clearEstop()">解除急停</button>
+    </div>
+
+    <div class="hud-bar">
+      <div class="hud-item"><div class="hud-k">电量</div><div class="hud-v" id="hudBat">—</div></div>
+      <div class="hud-item"><div class="hud-k">航向 Yaw</div><div class="hud-v" id="hudYaw">—</div></div>
+      <div class="hud-item"><div class="hud-k">机械臂 (x,y)</div><div class="hud-v" id="hudArm">—</div></div>
+      <div class="hud-item"><div class="hud-k">机械爪</div><div class="hud-v" id="hudGrip">—</div></div>
+      <div class="hud-item"><div class="hud-k">距基准点</div><div class="hud-v" id="hudHome">—</div></div>
+      <div class="hud-item"><div class="hud-k">遥测延迟</div><div class="hud-v" id="hudAge">—</div></div>
+    </div>
+
+    <div class="grid g-cockpit">
+      <div class="panel">
         <div id="frameWrap" onclick="document.activeElement&&document.activeElement.blur()">
-          <img id="frame" src="" alt="等待画面">
+          <img id="frame" src="" alt="等待图传画面">
           <canvas id="overlay"></canvas>
+          <span class="frame-badge" id="frameBadge">MJPEG · 待连接</span>
+        </div>
+        <div class="row between" style="margin-top:10px">
+          <div class="row row-tight">
+            <button class="btn-sm" onclick="refreshFrame(true)">🔄 重连图传</button>
+            <button class="btn-sm" onclick="toggleDepth()" id="depthBtn">🌈 深度图</button>
+            <button class="btn-sm" onclick="captureRangingShot()">📸 抓拍存测距图</button>
+            <button class="btn-sm" onclick="setAnchorHere('驾驶舱设定基准点')">📍 设为基准点</button>
+          </div>
+          <div class="small" id="keyState" style="color:#6ee7b7">等待输入（点击画面激活键盘）</div>
         </div>
         <div class="row">
-          <button onclick="refreshFrame()">刷新画面</button>
-          <button onclick="toggleDepth()" id="depthBtn">显示深度图</button>
-          <button onclick="runDetect(false)">检测当前画面</button>
+          <input id="cq" placeholder="输入要检测的物体（如：水瓶 纸箱 收纳包 拖鞋）" style="flex:1" onkeydown="if(event.key==='Enter')runDetect()">
+          <button class="btn-acc" onclick="runDetect()">🔍 检测当前画面</button>
         </div>
-        <div class="row">
-          <input id="cq" placeholder="检测：拖鞋 水瓶…" style="flex:1">
-          <button onclick="runDetect(false)">检测</button>
-        </div>
-        <p class="small"><b>先在画面上点一下再按键</b>；键盘遥控（护理员/管理员）：按住 <span class="kbd">W/A/S/D</span> 前后左右（松手停）、<span class="kbd">Q/E</span> 转向；
-机械臂 <span class="kbd">PgUp/PgDn</span> 前后、<span class="kbd">↑/↓</span> 上下（小键盘 8/2 亦可）；爪子 <span class="kbd">Enter</span> 闭合、<span class="kbd">Backspace</span> 张开</p>
-        <div id="estopBanner" style="display:none;background:#3a0d12;border:1px solid #ff5c5c;color:#ffb3b3;padding:8px 10px;border-radius:8px;margin:6px 0">
-          ⛔ 急停已触发：所有移动/机械臂/爪子动作都会被拒绝（423）。点右上角「解除急停」或下面按钮恢复。
-          <button style="margin-left:8px" onclick="clearEstop()">解除急停</button>
-        </div>
-        <div id="keyState" class="small" style="color:#7fd6a5">按键状态：等待输入（先点画面）</div>
-        <div class="row" id="dpad" onclick="document.activeElement&&document.activeElement.blur()">
-          <button data-dir="q">↺ 左转</button><button data-dir="w">▲ 前进</button><button data-dir="e">右转 ↻</button>
-          <button data-dir="a">◀ 左移</button><button data-dir="s">▼ 后退</button><button data-dir="d">右移 ▶</button>
-          <label class="small" style="margin-left:6px">档位 <select id="driveGear" onclick="event.stopPropagation()" onchange="this.blur()"><option value="slow">慢 0.2</option><option value="mid" selected>中 0.35</option><option value="fast">快 0.5</option></select></label>
-        </div>
-        <div class="row" id="armpad" onclick="document.activeElement&&document.activeElement.blur()">
-          <span class="small">机械臂</span>
-          <button data-arm="xm">◀ 后收</button><button data-arm="xp">前伸 ▶</button>
-          <button data-arm="ym">▼ 下降</button><button data-arm="yp">▲ 上升</button>
-          <span class="small">爪子</span>
-          <button data-grab="open">张开</button><button data-grab="close">闭合</button><button data-grab="pause">⏸ 停爪</button>
+        <div class="small">
+          键盘快捷键：底盘 <span class="kbd">W/A/S/D</span> 移动、<span class="kbd">Q/E</span> 转向（按住走/松手停） ·
+          机械臂 <span class="kbd">PgUp/PgDn</span> 前后、<span class="kbd">↑/↓</span> 上下 ·
+          爪子 <span class="kbd">Enter</span> 闭合、<span class="kbd">Backspace</span> 张开
         </div>
       </div>
+
       <div>
-        <div class="panel"><h3>机器人状态</h3><div id="stateBox" class="small">…</div></div>
-        <div class="panel" style="margin-top:12px"><h3>检测结果</h3><div id="detBox" class="small">还没有检测结果</div></div>
+        <div class="panel">
+          <div class="row between row-tight">
+            <h3>底盘遥控</h3>
+            <div class="seg" id="gearSeg">
+              <button data-gear="slow" onclick="setGear('slow')">慢 0.2</button>
+              <button data-gear="mid" class="on" onclick="setGear('mid')">中 0.35</button>
+              <button data-gear="fast" onclick="setGear('fast')">快 0.5</button>
+            </div>
+          </div>
+          <div class="ctrl-grid" id="dpad" style="margin-top:8px" onclick="document.activeElement&&document.activeElement.blur()">
+            <button class="key-btn" data-dir="q">↺ 左转<span class="sub">Q</span></button>
+            <button class="key-btn" data-dir="w">▲ 前进<span class="sub">W</span></button>
+            <button class="key-btn" data-dir="e">右转 ↻<span class="sub">E</span></button>
+            <button class="key-btn" data-dir="a">◀ 左移<span class="sub">A</span></button>
+            <button class="key-btn" data-dir="s">▼ 后退<span class="sub">S</span></button>
+            <button class="key-btn" data-dir="d">右移 ▶<span class="sub">D</span></button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>机械臂 & 机械爪</h3>
+          <div class="row row-tight" id="armpad" onclick="document.activeElement&&document.activeElement.blur()">
+            <button class="key-btn" style="flex:1" data-arm="xm">◀ 后收<span class="sub">PgDn</span></button>
+            <button class="key-btn" style="flex:1" data-arm="xp">前伸 ▶<span class="sub">PgUp</span></button>
+            <button class="key-btn" style="flex:1" data-arm="ym">▼ 下降<span class="sub">↓</span></button>
+            <button class="key-btn" style="flex:1" data-arm="yp">▲ 上升<span class="sub">↑</span></button>
+          </div>
+          <div class="row" id="grabpad" style="margin-top:8px">
+            <button class="btn-ok" style="flex:1" data-grab="open">👐 张开 (BS)</button>
+            <button class="btn-acc" style="flex:1" data-grab="close">✊ 闭合 (Enter)</button>
+            <button style="flex:0.8" data-grab="pause">⏸ 停爪</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>检测结果 & 详细状态</h3>
+          <div id="detBox" class="small" style="margin-bottom:8px">还没有检测结果</div>
+          <div id="stateBox" class="small subpanel">…</div>
+        </div>
       </div>
     </div>
   </section>
 
+  <!-- 3. 巡检与基准点返航 -->
   <section class="view" id="v-patrol">
-    <h2>巡检任务</h2>
-    <div class="row"><select id="patrolRoom"></select><label class="small"><input type="checkbox" id="patrolRehearse"> replay 演练（仅流程，不动真机）</label><button class="btn-acc" onclick="makePatrol()">生成计划</button></div>
-    <div class="panel" id="patrolResult" class="small">还没有计划</div>
-    <h3>真机巡检一圈</h3>
-    <div class="row">
-      <span class="small">每边</span><input id="loopSide" type="number" value="0.3" step="0.1" min="0.1" max="0.6" style="width:90px"><span class="small">米</span>
-      <span class="small">前进</span><input id="loopFwd" type="number" value="0.35" step="0.05" min="0.1" max="1" style="width:80px"><span class="small">m/s</span>
-      <span class="small">转向</span><input id="loopTurn" type="number" value="60" step="5" min="10" max="120" style="width:80px"><span class="small">deg/s</span>
-      <button class="btn-acc" onclick="runPatrolLoop()">跑真机一圈（4 边 + 4 个 90°）</button>
-    </div>
-    <div class="panel small" id="loopResult">未运行。开始前请确认机器人周围 1.5m 无障碍、电量 &gt;25%。</div>
+    <h2>巡检任务 · 基准点与自动倒推返航</h2>
 
-    <h3>自定义巡检路线（步骤可编辑）</h3>
+    <!-- 基准点与一键返航 -->
+    <div class="panel anchor-card">
+      <div class="row between row-tight">
+        <div>
+          <h3 style="color:#93c5fd;margin-bottom:4px">📍 巡检基准点（HOME ANCHOR）与一键原路返航</h3>
+          <div id="anchorInfo" class="small">正在读取基准点…</div>
+        </div>
+        <div class="row row-tight">
+          <button class="btn-acc" onclick="setAnchorHere('巡检页设定基准点')">📍 设当前位置为基准点</button>
+          <button class="btn-ok" id="btnReturnRev" onclick="runReturnHome('reverse')">🏠 原路倒推返航（倒退）</button>
+          <button class="btn-sm" id="btnReturnTurn" onclick="runReturnHome('turn_back')">🔄 掉头正开返航</button>
+          <button class="btn-ghost btn-sm" onclick="clearAnchor()">清除</button>
+        </div>
+      </div>
+      <div id="anchorPending" class="small" style="margin-top:6px"></div>
+      <div id="returnHomeResult" class="small" style="margin-top:6px"></div>
+    </div>
+
+    <!-- 自定义单程路线 + 自动返航 + 2D 轨迹预览 -->
     <div class="panel">
-      <div class="row">
-        <input id="rtName" placeholder="路线名，如 客厅一圈 / 门口到床头" style="flex:1">
-        <button onclick="rtLoadTemplate()">载入方形模板</button>
-        <button onclick="rtAddStep()">＋ 添加步骤</button>
-        <button onclick="rtSave()">保存路线</button>
-        <select id="rtSaved" onchange="rtPickSaved()"><option value="">载入已存路线…</option></select>
-        <button onclick="rtClear()">清空</button>
+      <div class="row between row-tight">
+        <h3>🧭 自定义单程路线编辑（支持完成后自动原路倒推返回基准点）</h3>
+        <div class="row row-tight">
+          <button class="btn-sm" onclick="rtLoadPreset('oneway1m')">模板：单程 1m</button>
+          <button class="btn-sm" onclick="rtLoadPreset('lshape')">模板：L 形单程</button>
+          <button class="btn-sm" onclick="rtLoadPreset('square')">模板：方形一圈</button>
+          <button class="btn-sm" onclick="rtAddStep()">＋ 添加步骤</button>
+          <button class="btn-ghost btn-sm" onclick="rtClear()">清空</button>
+        </div>
       </div>
-      <div id="rtSteps" class="small" style="margin:8px 0"></div>
-      <div class="row">
-        <span class="small">默认前进</span><input id="rtFwd" type="number" value="0.35" step="0.05" min="0.1" max="1" style="width:80px"><span class="small">m/s</span>
-        <span class="small">默认转向</span><input id="rtTurn" type="number" value="60" step="5" min="10" max="120" style="width:80px"><span class="small">deg/s</span>
-        <button class="btn-acc" onclick="rtRun()">运行真机路线</button>
-        <button onclick="rtPreview()">仅校验（不动）</button>
+
+      <div class="grid g-patrol" style="margin-top:8px">
+        <div>
+          <div class="row row-tight">
+            <input id="rtName" placeholder="路线名称（如：客厅单程巡检）" style="flex:1">
+            <button class="btn-sm" onclick="rtSave()">💾 保存路线</button>
+            <select id="rtSaved" onchange="rtPickSaved()"><option value="">载入已存路线…</option></select>
+          </div>
+          <div id="rtSteps" style="margin:8px 0;max-height:280px;overflow-y:auto"></div>
+          <div class="subpanel">
+            <div class="row row-tight">
+              <label class="small"><input type="checkbox" id="rtAutoReturn" checked onchange="rtDrawPreview()"> <b>单程完成后自动倒推返回基准点</b></label>
+              <select id="rtReturnMode" onchange="rtDrawPreview()" style="padding:4px 8px;font-size:12px">
+                <option value="reverse" selected>模式：原路倒退（推荐，最稳零掉头误差）</option>
+                <option value="turn_back">模式：掉头 180° 正开返航（摄像头朝前）</option>
+              </select>
+            </div>
+            <div class="row row-tight">
+              <label class="small"><input type="checkbox" id="rtSetAnchor" checked> 出发前自动锁定当前点为基准点</label>
+              <span class="small">速度</span>
+              <input id="rtFwd" type="number" value="0.35" step="0.05" min="0.1" max="1" style="width:68px" onchange="rtDrawPreview()">
+              <span class="small">m/s · 转向</span>
+              <input id="rtTurn" type="number" value="60" step="5" min="10" max="120" style="width:64px" onchange="rtDrawPreview()">
+              <span class="small">°/s</span>
+            </div>
+            <div class="row" style="margin-bottom:0">
+              <button class="btn-acc" onclick="rtRun()">▶ 运行真机路线</button>
+              <button onclick="rtPreview()">🧪 校验并推演返航步骤</button>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="row between row-tight">
+            <span class="small"><b>2D 路线与倒推返航预览</b>（<span style="color:#60a5fa">━━ 去程</span> · <span style="color:#34d399">┅┅ 返航</span> · <span style="color:#f87171">● 基准点</span>）</span>
+          </div>
+          <canvas id="routeCanvas" width="460" height="300"></canvas>
+          <div id="rtCanvasMeta" class="small" style="margin-top:6px">添加步骤后自动渲染轨迹与耗时估算。</div>
+        </div>
       </div>
-      <div class="panel small" id="rtResult">还没有步骤。建议先「载入方形模板」再按需改。<br>距离 0.05–10 m、角度 5–360° 都可写；超过 0.8 m / 90° 会自动分块执行，块之间检查急停。</div>
+
+      <div id="rtResult" class="subpanel small" style="margin-top:10px">还没有执行记录。可先点上方「模板：L 形单程」查看自动倒推返航效果。</div>
     </div>
 
-    <h3>历史任务</h3><div class="panel"><table id="taskTable"><thead><tr><th>ID</th><th>类型</th><th>状态</th><th>创建人</th><th>时间</th></tr></thead><tbody></tbody></table></div>
+    <!-- 方形快速巡检 + 房间计划 -->
+    <div class="grid g2" style="margin-top:12px">
+      <div class="panel">
+        <h3>真机快速方形巡检</h3>
+        <div class="row">
+          <span class="small">每边</span><input id="loopSide" type="number" value="0.3" step="0.1" min="0.1" max="0.6" style="width:74px"><span class="small">m</span>
+          <span class="small">前进</span><input id="loopFwd" type="number" value="0.35" step="0.05" min="0.1" max="1" style="width:68px">
+          <span class="small">转向</span><input id="loopTurn" type="number" value="60" step="5" min="10" max="120" style="width:64px">
+          <button class="btn-acc btn-sm" onclick="runPatrolLoop()">跑方形一圈</button>
+        </div>
+        <div class="small" id="loopResult">未运行。开始前确认周围 1.5m 无障碍、电量 &gt;25%。</div>
+      </div>
+      <div class="panel">
+        <h3>房间地标巡检计划</h3>
+        <div class="row">
+          <select id="patrolRoom"></select>
+          <label class="small"><input type="checkbox" id="patrolRehearse"> replay 演练</label>
+          <button class="btn-sm" onclick="makePatrol()">生成计划</button>
+        </div>
+        <div id="patrolResult" class="small">还没有计划</div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:12px">
+      <h3>历史巡检与返航任务</h3>
+      <div class="table-wrap">
+        <table id="taskTable"><thead><tr><th>ID</th><th>类型</th><th>状态</th><th>创建人</th><th>时间</th><th>操作</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
   </section>
 
+  <!-- 4. 找东西 -->
   <section class="view" id="v-find">
-    <h2>找东西</h2>
-    <div class="row"><input id="findQ" placeholder="例如：蓝色的药盒 / 水瓶" style="flex:1"><button class="btn-acc" onclick="taskFind()">开始寻找</button></div>
-    <div class="grid g2">
-      <div class="panel"><h3>结果</h3><div id="findResult" class="small">还没找过</div></div>
-      <div class="panel"><h3>截图</h3><img id="findShot" style="width:100%;border-radius:8px;display:none"></div>
+    <h2>找东西 · 开放词汇定位</h2>
+    <div class="panel">
+      <div class="row row-tight">
+        <input id="findQ" placeholder="例如：水瓶 / 纸箱 / 收纳包 / 蓝色的药盒" style="flex:1" onkeydown="if(event.key==='Enter')taskFind()">
+        <button class="btn-acc" onclick="taskFind()">🔎 机器人当前视角寻找</button>
+      </div>
+      <div class="grid g2" style="margin-top:10px">
+        <div class="subpanel"><h3>检测结果</h3><div id="findResult" class="small">还没找过</div></div>
+        <div class="subpanel"><h3>标注截图</h3><img id="findShot" style="width:100%;border-radius:8px;display:none"></div>
+      </div>
     </div>
 
-    <h3>上传照片找东西（5070 远程推理）</h3>
-    <div class="panel">
+    <div class="panel" style="margin-top:12px">
+      <h3>上传照片找东西（5070 远程推理）</h3>
       <div class="row">
         <input id="rfFile" type="file" accept="image/*" style="flex:1">
         <input id="rfQuery" placeholder="要找什么，例如：水瓶 / 老花镜" style="flex:1">
@@ -200,10 +298,12 @@ th{color:var(--muted);font-weight:600}
     </div>
   </section>
 
+  <!-- 5. 家庭收纳习惯 -->
   <section class="view" id="v-rules">
     <h2>家庭收纳习惯 · TidyBot 纠偏进化闭环</h2>
     <div class="grid g2">
-      <div class="panel"><h3>家属示例（每行一条：物品:位置）</h3>
+      <div class="panel">
+        <h3>家属示例（每行一条：物品:位置）</h3>
         <textarea id="ruleEx" style="width:100%;height:120px">白袜子:脏衣篮
 降压药:床头柜
 遥控器:茶几
@@ -218,13 +318,13 @@ th{color:var(--muted);font-weight:600}
           <input id="corrPred" placeholder="原预测位置（可选）" style="width:130px">
           <input id="corrPlace" placeholder="纠正目标位置" style="flex:1">
         </div>
-        <div class="row" style="margin:6px 0">
+        <div class="row row-tight">
           <span class="small">快捷选位：</span>
-          <button onclick="$('#corrPlace').value='床头柜'">床头柜</button>
-          <button onclick="$('#corrPlace').value='茶几'">茶几</button>
-          <button onclick="$('#corrPlace').value='脏衣篮'">脏衣篮</button>
-          <button onclick="$('#corrPlace').value='门口'">门口</button>
-          <button onclick="$('#corrPlace').value='书桌'">书桌</button>
+          <button class="btn-sm" onclick="$('#corrPlace').value='床头柜'">床头柜</button>
+          <button class="btn-sm" onclick="$('#corrPlace').value='茶几'">茶几</button>
+          <button class="btn-sm" onclick="$('#corrPlace').value='脏衣篮'">脏衣篮</button>
+          <button class="btn-sm" onclick="$('#corrPlace').value='门口'">门口</button>
+          <button class="btn-sm" onclick="$('#corrPlace').value='书桌'">书桌</button>
         </div>
         <div class="row">
           <button class="btn-acc" onclick="submitCorrection()">提交纠偏</button>
@@ -241,36 +341,47 @@ th{color:var(--muted);font-weight:600}
     </div>
   </section>
 
+  <!-- 6. 房间与地标 -->
   <section class="view" id="v-rooms">
     <h2>房间与地标</h2>
     <div class="grid g2">
-      <div class="panel"><h3>添加房间（管理员）</h3>
+      <div class="panel">
+        <h3>添加房间（管理员）</h3>
         <div class="row"><input id="roomName" placeholder="房间名" style="flex:1"><input id="roomNote" placeholder="备注" style="flex:1"><button onclick="addRoom()">添加</button></div>
-        <h3>添加地标（管理员）</h3>
+        <h3 style="margin-top:14px">添加地标（管理员）</h3>
         <div class="row"><select id="lmRoom"></select><input id="lmName" placeholder="地标名" style="flex:1"><input id="lmTag" placeholder="EP 视觉标签 ID" style="flex:1"><button onclick="addLandmark()">添加</button></div>
       </div>
       <div class="panel"><h3>现有房间与地标</h3><div id="roomList" class="small">…</div></div>
     </div>
   </section>
 
+  <!-- 7. 告警中心 -->
   <section class="view" id="v-alerts">
     <h2>告警中心</h2>
-    <div class="row">
-      <select id="alertRoom"></select>
-      <select id="alertKind"><option value="cable">电线</option><option value="liquid">水渍</option><option value="big">大件</option><option value="fragile">易碎品</option><option value="other">其他</option></select>
-      <input id="alertDesc" placeholder="说明" style="flex:1"><button class="btn-bad" onclick="addAlert()">拍照告警</button>
+    <div class="panel">
+      <div class="row row-tight">
+        <select id="alertRoom"></select>
+        <select id="alertKind"><option value="cable">电线</option><option value="liquid">水渍</option><option value="big">大件</option><option value="fragile">易碎品</option><option value="other">其他</option></select>
+        <input id="alertDesc" placeholder="说明" style="flex:1"><button class="btn-bad" onclick="addAlert()">拍照告警</button>
+      </div>
+      <div class="table-wrap" style="margin-top:8px">
+        <table id="alertTable"><thead><tr><th>ID</th><th>类型</th><th>说明</th><th>状态</th><th>时间</th><th>操作</th></tr></thead><tbody></tbody></table>
+      </div>
     </div>
-    <div class="panel"><table id="alertTable"><thead><tr><th>ID</th><th>类型</th><th>说明</th><th>状态</th><th>时间</th><th>操作</th></tr></thead><tbody></tbody></table></div>
   </section>
 
+  <!-- 8. 评测与数据 -->
   <section class="view" id="v-eval">
-    <h2>评测与数据</h2>
-    <div class="panel"><table id="evalTable"><thead><tr><th>功能</th><th>指标</th><th>结果</th><th>论文</th></tr></thead><tbody></tbody></table></div>
-    <p class="small">数据来源：results/*.json（由 week1.py 等脚本生成，非前端写死）。</p>
+    <h2>复现评测与数据</h2>
+    <div class="panel">
+      <div class="table-wrap"><table id="evalTable"><thead><tr><th>功能</th><th>指标</th><th>结果</th><th>论文</th></tr></thead><tbody></tbody></table></div>
+      <p class="small" style="margin:8px 0 0">数据来源：results/*.json（由评测脚本实测生成）。</p>
+    </div>
   </section>
 
+  <!-- 9. 数据中台 -->
   <section class="view" id="v-datahub">
-    <h2>数据中台 · 测距标定</h2>
+    <h2>数据中台 · 多材质测距标定</h2>
     <div class="grid g3">
       <div class="panel"><h3>当前锁文件</h3><div id="dhLock" class="small">…</div></div>
       <div class="panel"><h3>采集配额（目标 ≥30 点）</h3><div id="dhQuota" class="small">…</div></div>
@@ -279,19 +390,24 @@ th{color:var(--muted);font-weight:600}
     <div class="panel" style="margin-top:12px">
       <h3>B 地平面标定滑块（预览）</h3>
       <div class="row">
-        <label class="small">a <input id="dhA" type="range" min="60" max="130" step="0.1" oninput="dhRecalc()"><span id="dhAV">—</span></label>
-        <label class="small">y_h <input id="dhYh" type="range" min="-60" max="40" step="1" oninput="dhRecalc()"><span id="dhYhV">—</span></label>
-        <button onclick="dhReset()">恢复锁文件</button>
+        <label class="small">a <input id="dhA" type="range" min="60" max="130" step="0.1" oninput="dhRecalc()"> <span id="dhAV" class="mono">—</span></label>
+        <label class="small">y_h <input id="dhYh" type="range" min="-60" max="40" step="1" oninput="dhRecalc()"> <span id="dhYhV" class="mono">—</span></label>
+        <button class="btn-sm" onclick="dhReset()">恢复锁文件</button>
       </div>
       <div id="dhSummary" class="small" style="margin:8px 0">…</div>
-      <div class="row"><button class="btn-acc" onclick="dhCommit(false)">提交重拟合（金丝雀）</button><button onclick="dhCommit(true)">强制提交</button><button onclick="loadDataHub()">刷新</button></div>
+      <div class="row">
+        <button class="btn-acc" onclick="dhCommit(false)">提交重拟合（金丝雀门禁）</button>
+        <button onclick="dhCommit(true)">强制提交</button>
+        <button onclick="loadDataHub()">刷新</button>
+      </div>
       <div id="dhMsg" class="small"></div>
     </div>
     <div class="panel" style="margin-top:12px">
-      <h3>网页标注（上传实拍图 + 点击物体底部接触点）</h3>
-      <div class="row" style="margin-bottom:8px">
+      <h3>网页标注（抓拍/上传实拍图 + 点击物体底部接触点）</h3>
+      <div class="row">
+        <button class="btn-ok" onclick="captureRangingShot(true)">📸 从机器人当前画面抓拍入库</button>
         <input id="dhUploadFile" type="file" accept=".jpg,.jpeg,.png">
-        <button onclick="dhUploadImage()">上传实拍图</button>
+        <button onclick="dhUploadImage()">上传本地图</button>
         <span id="dhUploadMsg" class="small"></span>
       </div>
       <div class="row">
@@ -305,908 +421,140 @@ th{color:var(--muted);font-weight:600}
         <img id="dhPic" style="max-width:100%;border-radius:8px;cursor:crosshair" onclick="dhClick(event)">
         <span id="dhDot" style="display:none;position:absolute;width:10px;height:10px;border:2px solid lime;border-radius:50%;transform:translate(-5px,-5px);pointer-events:none"></span>
       </div>
-      <div id="dhPoint" class="small">未选点</div>
+      <div id="dhPoint" class="small" style="margin-top:4px">未选点</div>
       <div class="row"><button class="btn-acc" onclick="dhSavePoint()">保存标注</button><button onclick="dhPickImage()">重置选点</button></div>
       <div id="dhSaveMsg" class="small"></div>
     </div>
     <div class="panel" style="margin-top:12px">
       <h3>标定点（方法 A 针孔 vs 方法 B 标定 vs 真值）</h3>
-      <table id="dhTable"><thead><tr><th>文件</th><th>物体</th><th>材质/光照</th><th>v_px</th><th>GT(m)</th><th>A 针孔(m)</th><th>A 误差</th><th>B 预测(m)</th><th>B 误差</th></tr></thead><tbody></tbody></table>
+      <div class="table-wrap">
+        <table id="dhTable"><thead><tr><th>文件</th><th>物体</th><th>材质/光照</th><th>v_px</th><th>GT(m)</th><th>A 针孔(m)</th><th>A 误差</th><th>B 预测(m)</th><th>B 误差</th></tr></thead><tbody></tbody></table>
+      </div>
     </div>
   </section>
 
+  <!-- 10. 评估中台 -->
   <section class="view" id="v-evalhub">
     <h2>评估中台 · 双模型竞技场 & Z3 安全契约沙盒</h2>
     <div class="panel">
-      <div class="row" style="justify-content:space-between">
+      <div class="row between row-tight">
         <h3>30 帧人工 GT 双模型对比（类别无关定位 AP vs 类别感知 mAP）</h3>
-        <button onclick="loadEvalHub()">刷新</button>
+        <button class="btn-sm" onclick="loadEvalHub()">刷新</button>
       </div>
       <div id="ehMeta" class="small" style="margin-bottom:8px">加载中…</div>
-      <table id="ehSummaryTable">
-        <thead><tr><th>模型</th><th>定位 AP@0.5</th><th>类别感知 mAP@0.5</th><th>类别宏平均 F1</th><th>跨类误命中</th><th>平均耗时</th></tr></thead>
-        <tbody></tbody>
-      </table>
+      <div class="table-wrap">
+        <table id="ehSummaryTable">
+          <thead><tr><th>模型</th><th>定位 AP@0.5</th><th>类别感知 mAP@0.5</th><th>类别宏平均 F1</th><th>跨类误命中</th><th>平均耗时</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
       <div class="row" style="margin-top:10px">
         <span class="small">查看按类别明细：</span>
         <select id="ehDetailModel" onchange="ehRenderDetail()"></select>
       </div>
-      <table id="ehClassTable" style="margin-top:6px">
-        <thead><tr><th>类别</th><th>GT</th><th>预测框</th><th>AP@0.5</th><th>最佳 F1（阈值）</th><th>@0.3 TP/FP</th><th>@0.3 R / F1</th></tr></thead>
-        <tbody></tbody>
-      </table>
+      <div class="table-wrap">
+        <table id="ehClassTable">
+          <thead><tr><th>类别</th><th>GT</th><th>预测框</th><th>AP@0.5</th><th>最佳 F1（阈值）</th><th>@0.3 TP/FP</th><th>@0.3 R / F1</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
     </div>
 
     <div class="panel" style="margin-top:12px">
       <h3>逐帧三方画框竞技场（GT vs 模型 A vs 模型 B）</h3>
       <div class="row">
-        <button onclick="ehStepFrame(-1)">◀ 上一帧</button>
+        <button class="btn-sm" onclick="ehStepFrame(-1)">◀ 上一帧</button>
         <select id="ehFrame" onchange="ehDrawArena()"></select>
-        <button onclick="ehStepFrame(1)">下一帧 ▶</button>
+        <button class="btn-sm" onclick="ehStepFrame(1)">下一帧 ▶</button>
         <label class="small">模型 A <select id="ehModelA" onchange="ehDrawArena()"></select></label>
         <label class="small">模型 B <select id="ehModelB" onchange="ehDrawArena()"></select></label>
-        <label class="small">置信度 ≥ <input id="ehThr" type="range" min="0.10" max="0.80" step="0.02" value="0.25" oninput="ehDrawArena()"><span id="ehThrV">0.25</span></label>
+        <label class="small">置信度 ≥ <input id="ehThr" type="range" min="0.10" max="0.80" step="0.02" value="0.25" oninput="ehDrawArena()"> <span id="ehThrV" class="mono">0.25</span></label>
       </div>
-      <div class="small" style="margin:6px 0">配色：<span style="color:#ef4444">■ 水瓶</span> · <span style="color:#22c55e">■ 收纳包</span> · <span style="color:#f59e0b">■ 纸箱</span> · <span style="color:#94a3b8">■ 其他（忽略）</span></div>
+      <div class="small" style="margin:4px 0">配色：<span style="color:#ef4444">■ 水瓶</span> · <span style="color:#22c55e">■ 收纳包</span> · <span style="color:#f59e0b">■ 纸箱</span> · <span style="color:#94a3b8">■ 其他（忽略）</span></div>
       <div class="grid g3" style="margin-top:8px">
-        <div><div class="small" id="ehCapGT">人工 GT</div><canvas id="ehCanvGT" style="width:100%;border-radius:8px;background:#111"></canvas></div>
-        <div><div class="small" id="ehCapA">模型 A</div><canvas id="ehCanvA" style="width:100%;border-radius:8px;background:#111"></canvas></div>
-        <div><div class="small" id="ehCapB">模型 B</div><canvas id="ehCanvB" style="width:100%;border-radius:8px;background:#111"></canvas></div>
+        <div><div class="small" id="ehCapGT">人工 GT</div><canvas id="ehCanvGT" style="width:100%;border-radius:8px;background:#0a0f1a"></canvas></div>
+        <div><div class="small" id="ehCapA">模型 A</div><canvas id="ehCanvA" style="width:100%;border-radius:8px;background:#0a0f1a"></canvas></div>
+        <div><div class="small" id="ehCapB">模型 B</div><canvas id="ehCanvB" style="width:100%;border-radius:8px;background:#0a0f1a"></canvas></div>
       </div>
     </div>
 
     <div class="panel" style="margin-top:12px">
       <h3>Z3 动作前安全契约沙盒（C0–C5 实时校验）</h3>
-      <div class="row" style="margin-bottom:8px">
-        <button onclick="ehZ3Preset('safe')">✅ 安全基线</button>
-        <button onclick="ehZ3Preset('m01')">M01 测距空</button>
-        <button onclick="ehZ3Preset('m02')">M02 贴墙 0.2m</button>
-        <button onclick="ehZ3Preset('m03')">M03 刹车超限</button>
-        <button onclick="ehZ3Preset('m04')">M04 抓取过远</button>
-        <button onclick="ehZ3Preset('m07')">M07 急停中</button>
+      <div class="row row-tight">
+        <button class="btn-sm" onclick="ehZ3Preset('safe')">✅ 安全基线</button>
+        <button class="btn-sm" onclick="ehZ3Preset('m01')">M01 测距空</button>
+        <button class="btn-sm" onclick="ehZ3Preset('m02')">M02 贴墙 0.2m</button>
+        <button class="btn-sm" onclick="ehZ3Preset('m03')">M03 刹车超限</button>
+        <button class="btn-sm" onclick="ehZ3Preset('m04')">M04 抓取过远</button>
+        <button class="btn-sm" onclick="ehZ3Preset('m07')">M07 急停中</button>
       </div>
       <div class="row">
         <label class="small">动作 <select id="z3Act"><option value="move">move</option><option value="grab">grab</option></select></label>
         <label class="small">地面 <select id="z3Surf"><option value="tile">tile</option><option value="wood">wood</option><option value="carpet">carpet</option></select></label>
-        <label class="small">d_pred(m) <input id="z3D" value="0.62" style="width:70px"></label>
-        <label class="small">速度(m/s) <input id="z3V" type="number" step="0.05" value="0.35" style="width:70px"></label>
-        <label class="small">延迟(s) <input id="z3Tau" type="number" step="0.05" value="0.25" style="width:70px"></label>
-        <label class="small">电量(%) <input id="z3Bat" type="number" value="82" style="width:65px"></label>
-        <label class="small">队列 <input id="z3Q" type="number" value="0" style="width:55px"></label>
-        <label class="small">步长x(m) <input id="z3X" type="number" step="0.1" value="0.3" style="width:65px"></label>
-        <label class="small">arm_dx(mm) <input id="z3Arm" type="number" value="40" style="width:65px"></label>
-        <label class="small">du_px <input id="z3Du" type="number" step="0.02" value="0.04" style="width:65px"></label>
+        <label class="small">d_pred(m) <input id="z3D" value="0.62" style="width:68px"></label>
+        <label class="small">速度(m/s) <input id="z3V" type="number" step="0.05" value="0.35" style="width:68px"></label>
+        <label class="small">延迟(s) <input id="z3Tau" type="number" step="0.05" value="0.25" style="width:68px"></label>
+        <label class="small">电量(%) <input id="z3Bat" type="number" value="82" style="width:62px"></label>
+        <label class="small">队列 <input id="z3Q" type="number" value="0" style="width:52px"></label>
+        <label class="small">步长x(m) <input id="z3X" type="number" step="0.1" value="0.3" style="width:62px"></label>
+        <label class="small">arm_dx(mm) <input id="z3Arm" type="number" value="40" style="width:62px"></label>
+        <label class="small">du_px <input id="z3Du" type="number" step="0.02" value="0.04" style="width:62px"></label>
         <label class="small"><input id="z3Estop" type="checkbox"> 急停</label>
-        <button class="btn-acc" onclick="ehRunZ3()">校验契约</button>
+        <button class="btn-acc btn-sm" onclick="ehRunZ3()">校验契约</button>
       </div>
       <div id="ehZ3Out" class="small" style="margin-top:8px">点击「校验契约」或预设按钮查看 Z3 判定结果。</div>
     </div>
   </section>
 
+  <!-- 11. 设备与安全 -->
   <section class="view" id="v-device">
     <h2>设备与安全</h2>
     <div class="grid g2">
-      <div class="panel"><h3>连接</h3>
-        <div class="row"><button class="btn-acc" onclick="connectRobot('replay')">回放模式（开发）</button><button onclick="connectRobot('real')">真机（STA）</button><button onclick="disconnectRobot()">断开</button></div>
-        <div id="deviceState" class="small">…</div>
+      <div class="panel">
+        <h3>机器人连接</h3>
+        <div class="row">
+          <button class="btn-acc" onclick="connectRobot('real')">真机（STA）</button>
+          <button onclick="connectRobot('replay')">回放模式（开发）</button>
+          <button class="btn-ghost" onclick="disconnectRobot()">断开</button>
+        </div>
+        <pre id="deviceState" class="small subpanel mono" style="overflow:auto;max-height:240px">…</pre>
       </div>
-      <div class="panel"><h3>安全参数（管理员）</h3>
-        <div class="row"><label class="small">限速 m/s <input id="limSpeed" type="number" step="0.1" style="width:80px"></label>
-        <label class="small">单次位移 m <input id="limMove" type="number" step="0.1" style="width:80px"></label>
-        <label class="small">机械臂 mm <input id="limArm" type="number" step="5" style="width:80px"></label>
-        <button onclick="setLimits()">保存</button></div>
-        <p class="small">急停由服务端强制：任何角色都能触发；解除仅管理员。</p>
+      <div class="panel">
+        <h3>安全限幅参数（管理员）</h3>
+        <div class="row">
+          <label class="small">限速 m/s <input id="limSpeed" type="number" step="0.1" style="width:76px"></label>
+          <label class="small">单次位移 m <input id="limMove" type="number" step="0.1" style="width:76px"></label>
+          <label class="small">机械臂 mm <input id="limArm" type="number" step="5" style="width:76px"></label>
+          <button class="btn-acc btn-sm" onclick="setLimits()">保存</button>
+        </div>
+        <p class="small">急停由服务端强制执行：任何角色均可随时触发；解除急停仅管理员可用。</p>
       </div>
     </div>
-    <h3>控制审计（最近）</h3><div class="panel"><div id="ctrlAudit" class="small">…</div></div>
+    <div class="panel" style="margin-top:12px"><h3>控制审计（最近 20 条）</h3><div id="ctrlAudit" class="small mono">…</div></div>
   </section>
 
+  <!-- 12. 审计日志 -->
   <section class="view" id="v-audit">
-    <h2>设置 / 审计日志</h2>
-    <div class="panel"><div id="backendAudit" class="small">…</div></div>
+    <h2>后端审计日志</h2>
+    <div class="panel"><div id="backendAudit" class="small mono">…</div></div>
   </section>
 </main>
 
-<aside class="panel" style="height:calc(100vh - 90px);display:flex;flex-direction:column">
-  <h3>侧边栏助手</h3>
+<aside class="panel" id="asidePanel">
+  <div class="row between row-tight">
+    <h3 style="margin:0">💬 侧边栏助手</h3>
+    <button class="btn-ghost btn-sm" onclick="toggleAside()">收起</button>
+  </div>
   <div id="assistLog"><div class="msg">你好，我是 EPCare 助手。可以问我：找东西 / 巡检 / 收纳规则 / 机器人状态。</div></div>
-  <div class="row" style="margin:0"><input id="assistQ" placeholder="说点什么…" style="flex:1" onkeydown="if(event.key==='Enter')askAssist()"><button onclick="askAssist()">发送</button></div>
+  <div class="row" style="margin:0">
+    <input id="assistQ" placeholder="说点什么…" style="flex:1" onkeydown="if(event.key==='Enter')askAssist()">
+    <button class="btn-acc btn-sm" onclick="askAssist()">发送</button>
+  </div>
 </aside>
 </div>
 </div>
+
 <div id="toast"></div>
-
-<script>
-const $ = s => document.querySelector(s);
-const $$ = s => [...document.querySelectorAll(s)];
-let ME=null, DEPTH_ON=false, FRAME_TIMER=null, STATE_TIMER=null, CURRENT_VIEW='dashboard';
-
-// ---------- 前端运行日志：批量上报到 /api/client-log ----------
-const CLIENT_LOG='/api/client-log';
-const CLIENT_ID=(window.crypto && crypto.randomUUID)?crypto.randomUUID():('c'+Date.now()+Math.random().toString(16).slice(2));
-let LOG_QUEUE=[];
-function logEvent(kind,data={}){
-  try{
-    LOG_QUEUE.push({ts:new Date().toISOString(),client:CLIENT_ID,kind,view:CURRENT_VIEW,data});
-    if(LOG_QUEUE.length>=20) flushLogs();
-  }catch(e){}
-}
-function flushLogs(beacon=false){
-  if(!LOG_QUEUE.length) return;
-  const events=LOG_QUEUE.splice(0,50);
-  const body=JSON.stringify({events});
-  try{
-    if(beacon && navigator.sendBeacon){
-      navigator.sendBeacon(CLIENT_LOG,new Blob([body],{type:'application/json'}));
-      return;
-    }
-    fetch(CLIENT_LOG,{method:'POST',headers:{'Content-Type':'application/json'},body,keepalive:true}).catch(()=>{});
-  }catch(e){}
-}
-setInterval(()=>flushLogs(),2000);
-window.addEventListener('beforeunload',()=>flushLogs(true));
-window.addEventListener('error',e=>logEvent('js_error',{message:String(e.message||'').slice(0,300),source:String(e.filename||'').slice(0,200),line:e.lineno,col:e.colno}));
-window.addEventListener('unhandledrejection',e=>logEvent('promise_rejection',{reason:String(e.reason||'').slice(0,300)}));
-
-function toast(t){const el=$('#toast');el.textContent=t;el.style.display='block';clearTimeout(el._t);el._t=setTimeout(()=>el.style.display='none',2500)}
-const QUIET_LOG_PATHS=new Set(['/api/control/state','/api/control/drive_hold','/api/control/stop_drive','/api/control/arm_hold','/api/control/stop_arm']);
-async function api(path,opt={}){
-  const t0=performance.now(), method=(opt.method||'GET').toUpperCase();
-  let status=0, rid='';
-  try{
-    const r = await fetch(path,{credentials:'include',headers:{'Content-Type':'application/json'},...opt});
-    status=r.status; rid=r.headers.get('X-Request-ID')||'';
-    if(r.status===401){showLogin();throw new Error('未登录')}
-    if(!r.ok){const t=await r.text();throw new Error(t.slice(0,300))}
-    return r.headers.get('content-type','').includes('json')?r.json():r.blob();
-  }catch(e){
-    if(status===0) logEvent('api_network_error',{method,path,error:String(e.message||e).slice(0,300)});
-    throw e;
-  }finally{
-    if(status>=400 || !QUIET_LOG_PATHS.has(path.split('?')[0])){
-      logEvent('api',{method,path,status,ms:Math.round(performance.now()-t0),rid});
-    }
-  }
-}
-function showLogin(){$('#app').style.display='none';$('#login').style.display='flex';clearInterval(FRAME_TIMER);clearInterval(STATE_TIMER)}
-async function login(){
-  try{
-    await api('/api/login',{method:'POST',body:JSON.stringify({username:$('#lu').value,password:$('#lp').value})});
-    $('#login').style.display='none';$('#app').style.display='block';
-    ME = await api('/api/me'); $('#who').textContent = ME.username+' · '+ME.role;
-    logEvent('login',{ok:true,role:ME.role});
-    nav('dashboard'); startTimers();
-  }catch(e){logEvent('login',{ok:false,error:String(e.message||e).slice(0,200)});toast('登录失败：'+e.message)}
-}
-async function logout(){try{await api('/api/logout',{method:'POST'})}catch(e){}logEvent('logout');showLogin()}
-function nav(v){
-  CURRENT_VIEW=v; logEvent('nav',{view:v});
-  if(v!=='cockpit'){
-    clearInterval(FRAME_TIMER);
-    const img=$('#frame');
-    if(img && img.src && img.src.includes('stream.mjpg')) img.removeAttribute('src');
-  }
-  $$('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
-  $$('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
-  ({dashboard:loadDashboard,cockpit:loadCockpit,patrol:loadPatrol,find:()=>{},rules:loadRules,rooms:loadRooms,alerts:loadAlerts,eval:loadEval,datahub:loadDataHub,evalhub:loadEvalHub,device:loadDevice,audit:loadAudit}[v]||(()=>{}))();
-}
-$$('#nav a').forEach(a=>a.onclick=()=>nav(a.dataset.v));
-
-async function startTimers(){
-  clearInterval(STATE_TIMER);STATE_TIMER=setInterval(pollState,2000);pollState();
-  if($('#v-cockpit').classList.contains('on')) startFrames();
-}
-function startFrames(){
-  clearInterval(FRAME_TIMER);FRAME_TIMER=null;
-  const img=$('#frame');
-  const play=()=>{ img.src='http://127.0.0.1:8001/stream.mjpg?t='+Date.now(); };
-  img.onerror=()=>setTimeout(play,2000);
-  play();
-}
-async function pollState(force=false){
-  if(!force && (pressed.size>0 || armPressed.size>0)) return; // 实时遥控期间暂停状态轮询，零抢占
-  try{
-    const st=await api('/api/control/state');
-    const chip=$('#robotChip');
-    chip.textContent='机器人：'+(st.connected?`已连接(${st.mode})`:'未连接');
-    chip.className='chip '+(st.connected?'ok':'');
-    $('#stateBox').innerHTML = st.connected
-      ? `<div>模式：${st.mode} · 电量：${st.battery??'—'}% · 急停：<b>${st.estop?'开':'关'}</b></div><div>限速：${st.speed_limit} m/s · 单次位移：${st.max_move} m · 机械臂：±${st.arm_limit_mm}mm</div>
-         <div>机械臂位置：${st.arm_pos?JSON.stringify(st.arm_pos):'—'}</div>${st.last_error?`<div class="chip bad">${st.last_error}</div>`:''}`
-      : '未连接。到「设备与安全」页选择回放或真机模式。';
-    $('#cockpitMode').textContent = st.connected?`（${st.mode}）`:'';
-    const on=!!st.estop;
-    ['#estopChip','#clearEstopBtn','#estopBanner'].forEach(sel=>{
-      const el=$(sel); if(el) el.style.display = on ? (sel==='#estopChip'?'inline-block':'block') : 'none';
-    });
-    if($('#v-device').classList.contains('on')) $('#deviceState').innerHTML=JSON.stringify(st,null,1);
-  }catch(e){$('#robotChip').textContent='控制服务不可用';$('#robotChip').className='chip bad'}
-}
-function refreshFrame(){
-  if(DEPTH_ON) return;
-  const img=$('#frame');
-  if(!img.src.includes('stream.mjpg')){ img.src='http://127.0.0.1:8001/stream.mjpg?t='+Date.now(); }
-}
-async function toggleDepth(){
-  DEPTH_ON=!DEPTH_ON;
-  if(DEPTH_ON){
-    $('#depthBtn').textContent='返回实拍';
-    try{const b=await api('/api/depth.jpg');$('#frame').src=URL.createObjectURL(b)}catch(e){toast('深度图失败：'+e.message)}
-  }else{$('#depthBtn').textContent='显示深度图';refreshFrame()}
-}
-async function runDetect(){
-  const q=$('#cq').value.trim()||'水瓶'; 
-  try{
-    const r=await api('/api/detect',{method:'POST',body:JSON.stringify({query:q})});
-    $('#detBox').innerHTML = r.items.length
-      ? `<div class="small">提示词：${r.prompt}</div>`+r.items.map(i=>`<div>${i.label} <b>${i.score}</b> ${i.dist_m?`≈${i.dist_m}m`:'距离—'} </div>`).join('')
-      : '<div class="small">没有检测到。换个说法试试。</div>';
-    drawBoxes(r.items); toast('检测到 '+r.count+' 个'); document.activeElement&&document.activeElement.blur();
-  }catch(e){toast('检测失败：'+e.message)}
-}
-function drawBoxes(items){
-  const img=$('#frame'), cv=$('#overlay');
-  cv.width=img.clientWidth; cv.height=img.clientHeight;
-  const ctx=cv.getContext('2d'); ctx.clearRect(0,0,cv.width,cv.height);
-  const sx=cv.width/(img.naturalWidth||640), sy=cv.height/(img.naturalHeight||360);
-  ctx.strokeStyle='#3cf07a';ctx.lineWidth=2;ctx.font='12px sans-serif';ctx.fillStyle='#3cf07a';
-  items.forEach(i=>{const[x1,y1,x2,y2]=i.box.map(Number);ctx.strokeRect(x1*sx,y1*sy,(x2-x1)*sx,(y2-y1)*sy);ctx.fillText(i.label+' '+i.score,x1*sx+2,y1*sy+12)});
-}
-async function estop(){
-  try{await api('/api/control/estop',{method:'POST'});toast('已急停（动作已停止）')}catch(e){toast('急停失败：'+e.message)}
-  pollState();
-}
-async function clearEstop(){
-  try{await api('/api/control/clear-estop',{method:'POST'});toast('急停已解除，可以继续操控')}
-  catch(e){toast('解除失败（需管理员）：'+e.message)}
-  pollState();
-}
-const pressed=new Set();
-let lastDrive='';
-let driveHb=null;
-let driveSeq=0;
-function nextDriveSeq(){ driveSeq=Math.max(driveSeq+1, Date.now()*100); return driveSeq; }
-function driveBody(){
-  const g=($('#driveGear')&&$('#driveGear').value)||'mid';
-  const sp=g==='slow'?0.2:(g==='fast'?0.5:0.35);
-  const zs=g==='slow'?25:(g==='fast'?55:40);
-  return {
-    x:(pressed.has('w')?sp:0)-(pressed.has('s')?sp:0),
-    y:(pressed.has('d')?sp:0)-(pressed.has('a')?sp:0),
-    // RoboMaster SDK drive_speed: +z 为顺时针右转(E)，-z 为逆时针左转(Q)
-    z:(pressed.has('e')?zs:0)-(pressed.has('q')?zs:0),
-  };
-}
-async function sendDrive(){
-  const b=driveBody(); const key=JSON.stringify(b);
-  const moving=!!(b.x||b.y||b.z);
-  if(key===lastDrive) return; lastDrive=key;
-  const seq=nextDriveSeq();
-  try{
-    const ks=document.querySelector('#keyState');
-    if(ks) ks.textContent='底盘：x='+b.x.toFixed(1)+' y='+b.y.toFixed(1)+' z='+b.z.toFixed(0)+(moving?'（按住中）':'（已停）');
-    if(moving){
-      await api('/api/control/drive_hold',{method:'POST',body:JSON.stringify({...b,seq})});
-      if(!driveHb) driveHb=setInterval(()=>{const nb=driveBody(); if(nb.x||nb.y||nb.z) api('/api/control/drive_hold',{method:'POST',body:JSON.stringify({...nb,seq:nextDriveSeq()})}).catch(()=>{});},350);
-    }else{
-      if(driveHb){clearInterval(driveHb);driveHb=null;}
-      await api('/api/control/stop_drive',{method:'POST',body:JSON.stringify({seq})});
-    }
-  }catch(err){
-    lastDrive=''; // 失败时清空缓存，确保下次按键不会被误跳过
-    const m=''+err.message;
-    if(m.includes('423')||m.includes('急停')){toast('急停中：先点右上角「解除急停」');}
-    else toast('遥控失败：'+m);
-    const ks=document.querySelector('#keyState'); if(ks) ks.textContent='遥控失败：'+m;
-  }
-}
-function stopAll(){ pressed.clear(); lastDrive=''; if(driveHb){clearInterval(driveHb);driveHb=null;} api('/api/control/stop_drive',{method:'POST',body:JSON.stringify({seq:nextDriveSeq()})}).catch(()=>{}); armStopAll(); }
-document.addEventListener('keydown',e=>{
-  if(!$('#v-cockpit').classList.contains('on'))return;
-  if(['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return;
-  const k=(e.key||'').toLowerCase();
-  if(['w','a','s','d','q','e'].includes(k)){ e.preventDefault(); if(!pressed.has(k)){pressed.add(k);sendDrive();} }
-});
-document.addEventListener('keyup',e=>{ const k=(e.key||'').toLowerCase(); if(pressed.delete(k)) sendDrive(); });
-window.addEventListener('blur',stopAll);
-document.addEventListener('visibilitychange',()=>{ if(document.hidden) stopAll(); });
-function bindDpad(){
-  $$('#dpad button').forEach(b=>{
-    const k=b.dataset.dir;
-    const on=ev=>{ev.preventDefault(); pressed.add(k); sendDrive();};
-    const off=ev=>{pressed.delete(k); sendDrive();};
-    b.addEventListener('pointerdown',on);
-    b.addEventListener('pointerup',off);
-    b.addEventListener('pointerleave',off);
-    b.addEventListener('pointercancel',off);
-  });
-}
-bindDpad();
-// 机械臂流式按住连动（与底盘 drive_hold 同一套按住走/松手停，零额外轮询）
-const armPressed=new Set();
-let lastArm='', armHb=null;
-function armBody(){
-  return {
-    dx_mm:(armPressed.has('xp')?14:0)-(armPressed.has('xm')?14:0),
-    dy_mm:(armPressed.has('yp')?14:0)-(armPressed.has('ym')?14:0),
-  };
-}
-async function sendArm(){
-  const b=armBody(); const key=JSON.stringify(b);
-  const moving=!!(b.dx_mm||b.dy_mm);
-  if(key===lastArm) return; lastArm=key;
-  const ks=document.querySelector('#keyState');
-  if(ks) ks.textContent='机械臂：dx='+b.dx_mm+' dy='+b.dy_mm+(moving?'（连动中）':'（已停）');
-  try{
-    if(moving){
-      await api('/api/control/arm_hold',{method:'POST',body:JSON.stringify(b)});
-      if(!armHb) armHb=setInterval(()=>{const nb=armBody(); if(nb.dx_mm||nb.dy_mm) api('/api/control/arm_hold',{method:'POST',body:JSON.stringify(nb)}).catch(()=>{});},350);
-    }else{
-      if(armHb){clearInterval(armHb);armHb=null;}
-      await api('/api/control/stop_arm',{method:'POST'});
-    }
-  }catch(e){
-    const m=''+e.message;
-    if(m.includes('423')||m.includes('急停')) toast('急停中：先点右上角「解除急停」');
-    else if(!m.includes('忙')) toast('机械臂失败：'+m);
-  }
-}
-function armStart(a){ if(!armPressed.has(a)){ armPressed.add(a); sendArm(); } }
-function armStop(a){ if(armPressed.delete(a)) sendArm(); }
-function armStopAll(){
-  if(!armPressed.size&&!armHb) return;
-  armPressed.clear(); lastArm='';
-  if(armHb){clearInterval(armHb);armHb=null;}
-  api('/api/control/stop_arm',{method:'POST'}).catch(()=>{});
-}
-async function grabAct(action){
-  try{await api('/api/control/grab',{method:'POST',body:JSON.stringify({action,power:80})});toast('爪子：'+(action==='open'?'张开':action==='pause'?'暂停':'闭合'));}
-  catch(e){toast('爪子失败：'+e.message)}
-}
-function bindArm(){
-  $$('#armpad button[data-arm]').forEach(b=>{
-    b.addEventListener('pointerdown',ev=>{ev.preventDefault(); armStart(b.dataset.arm);});
-    b.addEventListener('pointerup',()=>armStop(b.dataset.arm));
-    b.addEventListener('pointerleave',()=>armStop(b.dataset.arm));
-    b.addEventListener('pointercancel',()=>armStop(b.dataset.arm));
-  });
-  $$('#armpad button[data-grab]').forEach(b=>{
-    b.addEventListener('click',()=>grabAct(b.dataset.grab));
-  });
-}
-bindArm();
-function armKeyAction(e){
-  if(e.key==='PageUp') return 'xp';
-  if(e.key==='PageDown') return 'xm';
-  if(e.code==='Numpad8'||e.key==='ArrowUp') return 'yp';
-  if(e.code==='Numpad2'||e.key==='ArrowDown') return 'ym';
-  return null;
-}
-document.addEventListener('keydown',e=>{
-  if(!$('#v-cockpit').classList.contains('on'))return;
-  if(['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)){
-    const ks=document.querySelector('#keyState'); if(ks) ks.textContent='输入框聚焦中：请先点一下画面区域';
-    return;
-  }
-  const a=armKeyAction(e);
-  if(a){ e.preventDefault(); if(!e.repeat) armStart(a); return; }
-  if(e.key==='Enter'){ e.preventDefault(); if(!e.repeat) grabAct('close'); }
-  else if(e.key==='Backspace'){ e.preventDefault(); if(!e.repeat) grabAct('open'); }
-});
-document.addEventListener('keyup',e=>{
-  const a=armKeyAction(e);
-  if(a){ e.preventDefault(); armStop(a); }
-});
-
-async function loadDashboard(){
-  try{
-    const d=await api('/api/dashboard');
-    const t=d.tasks||{};
-    $('#dashCards').innerHTML=[
-      ['机器人',d.robot?.connected?`已连接 ${d.robot.mode}`:'未连接'],
-      ['未处理告警',d.alerts_open],['累计告警',d.alerts_total],
-      ['找东西任务',t.found||0],['巡检计划',t.planned||0],['已送达(模拟)',t.finished||0]
-    ].map(([k,v])=>`<div class="panel"><div class="small">${k}</div><div class="big">${v??'—'}</div></div>`).join('');
-    const ev=await api('/api/eval'); const rows=[];
-    const f1=ev['F1 NYU-D'];if(f1)rows.push(['F1 单目深度','AbsRel / δ1',`${f1.abs_rel} / ${f1.delta1}`,'0.053 / 0.973']);
-    const f2=ev['F2 COCO(500)'];if(f2)rows.push(['F2 开放词汇','AP(500 张)',f2.AP,'48.4']);
-    const f3=ev['F3 TidyBot(20)'];if(f3)rows.push(['F3 收纳归纳','两类准确率',`${f3.examples_only_acc}% / ${f3.summarization_acc}%`,'78.5% / 91.2%']);
-    $('#dashMetrics').innerHTML='<table><tr><th>功能</th><th>指标</th><th>结果</th><th>论文</th></tr>'+rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')+'</table>';
-  }catch(e){$('#dashCards').innerHTML='<div class="panel small">加载失败：'+e.message+'</div>'}
-}
-
-async function loadCockpit(){startFrames();refreshFrame();pollState()}
-async function loadPatrol(){
-  const rooms=await api('/api/rooms');
-  const sel=$('#patrolRoom');sel.innerHTML=rooms.map(r=>`<option value="${r.id}">${r.name}</option>`).join('');
-  try{
-    const rt=await api('/api/routes');
-    const s2=$('#rtSaved');
-    if(s2) s2.innerHTML='<option value="">载入已存路线…</option>'+
-      (rt.routes||[]).map(x=>`<option value="${x.name}">${x.name}（${x.steps} 步）</option>`).join('');
-  }catch(e){}
-  rtRender();
-  const tasks=await api('/api/tasks');
-  $('#taskTable tbody').innerHTML=tasks.map(t=>`<tr><td>${t.id}</td><td>${t.kind}</td><td>${t.status}</td><td>${t.created_by}</td><td>${t.created}</td><td>${t.kind==='patrol'&&t.status!=='running'?`<button onclick="runTask(${t.id})">执行(replay)</button>`:''}</td></tr>`).join('');
-}
-// ---------- 自定义路线编辑器 ----------
-let RT = [];
-const RT_ACTS = [
-  ["forward","前进"],["backward","后退"],["left","左移"],["right","右移"],
-  ["turn_left","左转"],["turn_right","右转"],["wait","等待"],["photo","拍照"],["stop","停止"],
-];
-function rtUnit(a){ return a==="wait"?"秒":(a.startsWith("turn")?"°":"m"); }
-function rtRender(){
-  const box=$('#rtSteps');
-  if(!RT.length){ box.innerHTML='<div class="small">（空）点「载入方形模板」或「添加步骤」</div>'; return; }
-  box.innerHTML = RT.map((st,i)=>{
-    const opts = RT_ACTS.map(([v,t])=>`<option value="${v}" ${st.action===v?'selected':''}>${i+1}. ${t}</option>`).join('');
-    const needVal = !["photo","stop"].includes(st.action);
-    const needSpeed = ["forward","backward","left","right","turn_left","turn_right"].includes(st.action);
-    const vmax = st.action.startsWith("turn") ? 360 : (st.action === "wait" ? 30 : 10);
-    const val = needVal ? `<input data-i="${i}" data-k="value" type="number" step="0.05" min="0" max="${vmax}" value="${st.value??''}" style="width:80px"><span class="small">${rtUnit(st.action)}</span>` : '';
-    const spd = needSpeed ? `<input data-i="${i}" data-k="speed" type="number" step="0.05" placeholder="速度" value="${st.speed??''}" style="width:80px">` : '';
-    return `<div class="row" style="margin:2px 0">
-      <select data-i="${i}" data-k="action">${opts}</select>
-      ${val}
-      ${spd}
-      <input data-i="${i}" data-k="note" placeholder="备注" value="${st.note??''}" style="flex:1">
-      <button onclick="rtUp(${i})">↑</button><button onclick="rtDown(${i})">↓</button>
-      <button onclick="rtDel(${i})">✕</button>
-    </div>`;
-  }).join('');
-  box.querySelectorAll('select,input').forEach(el=>{
-    el.onchange = () => {
-      const i=+el.dataset.i, k=el.dataset.k;
-      if(k==='action') RT[i].action=el.value; else RT[i][k]= el.value===''?undefined:parseFloat(el.value);
-      rtRender();
-    };
-  });
-}
-function rtAddStep(){ RT.push({action:"forward", value:0.3}); rtRender(); }
-function rtDel(i){ RT.splice(i,1); rtRender(); }
-function rtUp(i){ if(i>0){ [RT[i-1],RT[i]]=[RT[i],RT[i-1]]; rtRender(); } }
-function rtDown(i){ if(i<RT.length-1){ [RT[i+1],RT[i]]=[RT[i],RT[i+1]]; rtRender(); } }
-function rtClear(){ RT=[]; rtRender(); }
-function rtLoadTemplate(){
-  RT=[];
-  for(let k=0;k<4;k++){
-    RT.push({action:"forward", value:0.3});
-    RT.push({action:"turn_right", value:90});
-    RT.push({action:"photo"});
-  }
-  rtRender();
-}
-async function rtSave(){
-  const name=$('#rtName').value.trim();
-  if(!name){ toast('先填路线名'); return; }
-  try{
-    await api('/api/routes',{method:'POST',body:JSON.stringify({name, steps:RT})});
-    toast('已保存：'+name); loadPatrol();
-  }catch(e){ toast('保存失败：'+e.message); }
-}
-async function rtPickSaved(){
-  const name=$('#rtSaved').value; if(!name) return;
-  try{
-    const r=await api('/api/routes/'+encodeURIComponent(name));
-    RT=r.steps||[]; $('#rtName').value=r.name||name; rtRender(); toast('已载入：'+name);
-  }catch(e){ toast('载入失败：'+e.message); }
-}
-async function rtPreview(){
-  try{
-    const r=await api('/api/tasks/run_route',{method:'POST',body:JSON.stringify({steps:RT,dry_run:true})});
-    $('#rtResult').innerHTML=`校验通过：${r.n_steps} 步（默认 ${r.forward_speed} m/s，转向 ${r.turn_speed} deg/s）<br>`+
-      r.steps.map((st,i)=>`${i+1}. ${st.action}${st.value!==undefined?' '+st.value:''}${st.speed?' @'+st.speed:''}`).join('<br>');
-  }catch(e){ $('#rtResult').textContent='校验失败：'+e.message; }
-}
-async function rtRun(){
-  if(!RT.length){ toast('先添加步骤'); return; }
-  const fwd=parseFloat($('#rtFwd').value||'0.35'), turn=parseFloat($('#rtTurn').value||'60');
-  if(!confirm(`开始执行自定义路线：${RT.length} 步\n默认前进 ${fwd} m/s、转向 ${turn} deg/s\n请确认整条路线上无障碍，急停可用。`)) return;
-  const box=$('#rtResult'); box.textContent='执行中…急停随时可按。';
-  try{
-    const r=await api('/api/tasks/run_route',{method:'POST',body:JSON.stringify({steps:RT,confirm_real:true,forward_speed:fwd,turn_speed:turn})});
-    box.innerHTML=`任务 #${r.task_id} <span class="chip ${r.status==='finished'?'ok':'warn'}">${r.status}</span>`+
-      r.steps.map(x=>`<div class="small">第 ${x.step} 步 ${x.action}${x.value!==undefined?' '+x.value:''}：${x.result}${x.photo?` · <img src="/files/${x.photo}" style="width:120px;border-radius:4px;vertical-align:middle">`:''}</div>`).join('');
-    toast('路线结束：'+r.status);
-  }catch(e){ box.textContent='失败：'+e.message; toast('执行失败：'+e.message); }
-}
-async function runPatrolLoop(){
-  const side=parseFloat($('#loopSide').value||'0.3');
-  const fwd=parseFloat($('#loopFwd').value||'0.35');
-  const turn=parseFloat($('#loopTurn').value||'60');
-  if(!confirm(`开始真机巡检：每边 ${side}m、右转 90°×4\n前进 ${fwd} m/s、转向 ${turn} deg/s\n请确认周围 1.5m 无障碍、电量>25%。`)) return;
-  const box=$('#loopResult');box.textContent='运行中：机器人正在走第 1 边…请勿触碰，急停随时可用。';
-  try{
-    const r=await api('/api/tasks/patrol_loop',{method:'POST',body:JSON.stringify({side_m:side,confirm_real:true,forward_speed:fwd,turn_speed:turn})});
-    box.innerHTML=`<div>任务 #${r.task_id} <span class="chip ${r.status==='finished'?'ok':'warn'}">${r.status}</span></div>`+
-      r.steps.map(s=>`<div class="small">第 ${s.corner||'-'} 角：${s.action||s.error||''} ${s.result||''}</div>`).join('')+
-      (r.shots||[]).map(p=>`<div class="small"><img src="/files/${p}" style="width:180px;border-radius:6px;margin:4px"></div>`).join('');
-    toast('巡检结束：'+r.status);
-  }catch(e){box.textContent='失败：'+e.message;toast('巡检失败：'+e.message)}
-}
-async function makePatrol(){
-  try{
-    const room_id=+$('#patrolRoom').value;const rehears=+($('#patrolRehearse').checked);
-    const r=await api('/api/tasks/patrol',{method:'POST',body:JSON.stringify({room_id,rehearse})});
-    $('#patrolResult').innerHTML=`<div>房间：${r.room}</div><div>计划：${r.plan.join(' → ')}</div><div class="chip ${r.status==='finished'?'ok':'warn'}">${r.status}</div><div class="small">${r.note||''}</div>`;
-    loadPatrol();
-  }catch(e){toast('生成失败：'+e.message)}
-}
-async function runTask(id){
-  try{const r=await api(`/api/tasks/${id}/run`,{method:'POST'});
-    toast('执行完成：'+r.steps.length+' 步');
-    $('#patrolResult').innerHTML=`<div>任务 #${r.task_id} 执行：</div>`+r.steps.map(s=>`<div class="small">${s.landmark}：${s.result}</div>`).join('');
-    loadPatrol();
-  }catch(e){toast('执行失败：'+e.message)}
-}
-async function fetchItem(){
-  const q=$('#findQ').value.trim();if(!q)return toast('请输入要找的东西');
-  try{const r=await api('/api/tasks/fetch',{method:'POST',body:JSON.stringify({query:q})});
-    toast('取回序列已执行（replay）');
-    $('#findResult').innerHTML+=`<div class="chip ok">取回任务 #${r.task_id}（replay 演示）</div>`;
-  }catch(e){toast('取回失败：'+e.message)}
-}
-async function remoteFindStatus(){
-  try{const r=await api('/api/remote_find/status');
-    $('#rfMsg').textContent = r.ok ? `远程推理可用：${r.server}（${r.device||'?'} · ${r.model||''}）`
-                                   : `远程推理不可用：${r.server} · ${r.error||''}`;
-  }catch(e){$('#rfMsg').textContent='检查失败：'+e.message}
-}
-async function remoteFind(){
-  const f=$('#rfFile').files[0], q=$('#rfQuery').value.trim();
-  if(!f){$('#rfMsg').textContent='先选一张图片';return}
-  if(!q){$('#rfMsg').textContent='输入要找什么';return}
-  const fd=new FormData(); fd.append('image',f); fd.append('query',q);
-  if($('#rfDepth').checked) fd.append('with_depth','true');
-  $('#rfMsg').textContent='上传并推理中…'; $('#rfShot').style.display='none';
-  $('#rfDepthImg').style.display='none'; $('#rfResult').textContent='…';
-  try{
-    const r=await (await fetch('/api/remote_find',{method:'POST',body:fd,credentials:'include'})).json();
-    if(r.detail) throw new Error(typeof r.detail==='string'?r.detail:JSON.stringify(r.detail));
-    $('#rfMsg').textContent=`完成：${r.count} 个框 · ${r.latency_ms}ms · ${r.device} · ${r.model}`;
-    if(r.annotated_jpg_base64){
-      $('#rfShot').src='data:image/jpeg;base64,'+r.annotated_jpg_base64;
-      $('#rfShot').style.display='block';
-    }
-    if(r.depth_png_base64){
-      $('#rfDepthImg').src='data:image/png;base64,'+r.depth_png_base64;
-      $('#rfDepthImg').style.display='block';
-    }
-    $('#rfResult').innerHTML = r.items.length
-      ? r.items.map((it,i)=>`<div>${i+1}. <b>${it.label}</b> 分数 ${it.score} · 框 [${it.box.join(', ')}]${it.dist_m?` · 粗估 ${it.dist_m}m`:''}</div>`).join('')
-      : '<div>没有找到（换个说法或降低阈值）</div>';
-  }catch(e){$('#rfMsg').textContent='失败：'+e.message; $('#rfResult').textContent=''}
-}
-async function taskFind(){
-  const q=$('#findQ').value.trim();if(!q)return toast('请输入要找的东西');
-  try{
-    const r=await api('/api/tasks/find',{method:'POST',body:JSON.stringify({query:q})});
-    $('#findResult').innerHTML=`<div>查询：${r.query}（任务 #${r.task_id}）</div>`+(r.items.length?r.items.map(i=>`<div>${i.label} · ${i.score} · ${i.dist_m?i.dist_m+'m':'距离—'}</div>`).join(''):'<div>没有找到</div>');
-    const task=await api('/api/tasks/'+r.task_id); const shot=JSON.parse(task.result).shot;
-    if(shot){$('#findShot').src='/files/'+shot;$('#findShot').style.display='block'}
-    if(r.count){$('#findResult').innerHTML+=`<div class="row"><button class="btn-ok" onclick="fetchItem()">取回（replay 演示）</button></div>`;}
-    toast(r.count?`找到 ${r.count} 个`:'没有找到'); document.activeElement&&document.activeElement.blur();
-  }catch(e){toast('找东西失败：'+e.message)}
-}
-async function loadRules(){
-  const hh=($('#ruleHouse')&&$('#ruleHouse').value.trim())||'默认家庭';
-  try{
-    const rules=await api('/api/rules');
-    $('#ruleList').innerHTML=rules.length?rules.map(r=>`<div class="panel" style="margin-bottom:8px"><div class="small">${r.created} · ${r.household}</div><div>${r.rules_text.replace(/\n/g,'<br>')}</div></div>`).join(''):'还没有规则';
-    const evo=await api('/api/rules/evolution?household='+encodeURIComponent(hh));
-    const corrs=evo.corrections||[];
-    $('#corrList').innerHTML=corrs.length?corrs.map(c=>{
-      const badge=c.seen_count>=3?'<span class="chip ok">硬规则 Seen '+c.seen_count+'x</span>':`<span class="chip">Seen ${c.seen_count}x</span>`;
-      return `<div style="margin:4px 0">${badge} <b>${c.item}</b> ${c.predicted_place?'('+c.predicted_place+' → ':''}<b>${c.correct_place}</b>${c.predicted_place?')':''}</div>`;
-    }).join(''):'暂无纠偏样本';
-    const vers=evo.versions||[];
-    $('#ruleVersions').innerHTML=vers.length?vers.map(v=>{
-      const tag=v.active?'<span class="chip ok">ACTIVE v'+v.version+'</span>':`<span class="chip">v${v.version}</span> <button onclick="rollbackRule(${v.id})">一键回滚</button>`;
-      const acc=v.canary_acc!=null?` · 准确率 ${(v.canary_acc*100).toFixed(1)}%`:'';
-      return `<div class="panel" style="margin-bottom:8px"><div>${tag}${acc} <span class="small">${v.created}</span></div><div class="small">${v.note||''}</div><div>${(v.rules_text||'').replace(/\n/g,'<br>')}</div></div>`;
-    }).join(''):'还没有版本化规则（先点「归纳规则」）';
-  }catch(e){}
-}
-async function induceRules(){
-  const lines=$('#ruleEx').value.split('\n').map(s=>s.trim()).filter(Boolean);
-  try{const r=await api('/api/rules',{method:'POST',body:JSON.stringify({examples:lines,household:$('#ruleHouse').value||'默认家庭'})});
-    $('#ruleResult').innerHTML=`<div class="chip">${r.model} · v${r.version||1}</div><div>${r.rules.replace(/\n/g,'<br>')}</div>`;loadRules();
-  }catch(e){toast('归纳失败：'+e.message)}
-}
-async function submitCorrection(){
-  const hh=$('#ruleHouse').value.trim()||'默认家庭';
-  const item=$('#corrItem').value.trim(), correct_place=$('#corrPlace').value.trim(), predicted_place=$('#corrPred').value.trim();
-  if(!item||!correct_place){$('#corrMsg').textContent='请填写物品名和纠正目标位置';return;}
-  try{
-    const r=await api('/api/rules/correct',{method:'POST',body:JSON.stringify({household:hh,item,predicted_place,correct_place})});
-    $('#corrMsg').innerHTML=`<span class="chip ok">已记录</span> ${r.item} → ${r.correct_place}（Seen ${r.seen_count}x${r.hard_rule_ready?' · 已升硬规则':''}）`;
-    loadRules();
-  }catch(e){$('#corrMsg').innerHTML=`<span class="chip bad">失败</span> ${e.message}`}
-}
-async function evolveRules(){
-  const hh=$('#ruleHouse').value.trim()||'默认家庭';
-  try{
-    const r=await api('/api/rules/evolve',{method:'POST',body:JSON.stringify({household:hh})});
-    $('#corrMsg').innerHTML=`<span class="chip ok">进化成功 v${r.version}</span> 影子金丝雀准确率 ${(r.old_acc*100).toFixed(1)}% → <b>${(r.new_acc*100).toFixed(1)}%</b>（应用 ${r.applied_count} 条）`;
-    loadRules();
-  }catch(e){$('#corrMsg').innerHTML=`<span class="chip bad">金丝雀拦截</span> ${e.message}`}
-}
-async function rollbackRule(vid){
-  const hh=$('#ruleHouse').value.trim()||'默认家庭';
-  try{
-    const r=await api('/api/rules/rollback',{method:'POST',body:JSON.stringify({household:hh,version_id:vid})});
-    toast('已回滚至 v'+r.active_version); loadRules();
-  }catch(e){toast('回滚失败：'+e.message)}
-}
-async function loadRooms(){
-  const rooms=await api('/api/rooms');
-  $('#roomList').innerHTML=rooms.map(r=>`<div class="panel" style="margin-bottom:8px"><b>${r.name}</b> <span class="small">${r.note||''}</span><div class="small">${r.landmarks.map(l=>`${l.name}（${l.tag_id}）`).join(' · ')||'无地标'}</div></div>`).join('');
-  const opts=rooms.map(r=>`<option value="${r.id}">${r.name}</option>`).join('');
-  $('#lmRoom').innerHTML=opts;$('#alertRoom').innerHTML=opts;
-}
-async function addRoom(){try{await api('/api/rooms',{method:'POST',body:JSON.stringify({name:$('#roomName').value,note:$('#roomNote').value})});loadRooms();toast('已添加')}catch(e){toast('失败：'+e.message)}}
-async function addLandmark(){try{await api(`/api/rooms/${$('#lmRoom').value}/landmarks`,{method:'POST',body:JSON.stringify({name:$('#lmName').value,tag_id:$('#lmTag').value})});loadRooms();toast('已添加')}catch(e){toast('失败：'+e.message)}}
-async function loadAlerts(){
-  const rows=await api('/api/alerts');
-  $('#alertTable tbody').innerHTML=rows.map(a=>`<tr><td>${a.id}</td><td>${a.kind}</td><td>${a.description}</td><td>${a.status}</td><td>${a.created}</td><td>${a.status==='open'?`<button onclick="resolveAlert(${a.id})">标记已处理</button>`:''}</td></tr>`).join('');
-}
-async function addAlert(){try{const r=await api('/api/alerts',{method:'POST',body:JSON.stringify({room_id:+$('#alertRoom').value,kind:$('#alertKind').value,description:$('#alertDesc').value})});toast('已生成告警 #'+r.id);loadAlerts()}catch(e){toast('失败：'+e.message)}}
-async function resolveAlert(id){try{await api(`/api/alerts/${id}/resolve`,{method:'POST'});loadAlerts()}catch(e){toast('失败：'+e.message)}}
-async function loadEval(){
-  const ev=await api('/api/eval');const rows=[];
-  const f1=ev['F1 NYU-D'];if(f1)rows.push(['F1 单目深度','AbsRel / δ1',`${f1.abs_rel} / ${f1.delta1}`,'0.053 / 0.973']);
-  const f2=ev['F2 COCO(500)'];if(f2)rows.push(['F2 开放词汇','AP(前 500 张)',f2.AP,'48.4']);
-  const f2f=ev['F2 COCO(全量)'];if(f2f)rows.push(['F2 开放词汇','AP(全量 '+f2f.n_images+' 张)',f2f.AP,'48.4']);
-  const f3=ev['F3 TidyBot(20)'];if(f3)rows.push(['F3 收纳归纳','两类准确率(20 场景)',`${f3.examples_only_acc}% / ${f3.summarization_acc}%`,'78.5% / 91.2%']);
-  const f396=ev['F3 TidyBot(96)'];if(f396)rows.push(['F3 收纳归纳','两类准确率(96 场景)',`${f396.examples_only_acc}% / ${f396.summarization_acc}%`,'78.5% / 91.2%']);
-  const f3zh=ev['F3 中文场景(40)'];if(f3zh)rows.push(['F3 收纳归纳','两类准确率(中文 40 场景)',`${f3zh.examples_only_acc}% / ${f3zh.summarization_acc}%`,'论文 78.5% / 91.2%（自建场景，偏简单）']);
-  const da=ev['F1 DA-2K'];if(da)rows.push(['F1 单目深度','DA-2K 点对准确率',da.accuracy,'95.3%']);
-  const rc=ev['F2 RefCOCO'];if(rc&&rc.results){Object.entries(rc.results).forEach(([sp,r])=>{rows.push(['F2 指代定位','RefCOCO '+sp+' Top-1',r.accuracy+'%（'+r.n_refs+' 条）','论文 '+r.paper_accuracy+'%']);});}
-  $('#evalTable tbody').innerHTML=rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')||'<tr><td colspan="4">暂无结果</td></tr>';
-}
-let DH=null, DHPOINT={u:null,v:null};
-async function loadDataHub(){
-  try{
-    DH=await api('/api/data-hub/ranging-overview');
-    const lock=DH.lock||{}, b=lock.method_b||{}, c=lock.method_c||{};
-    $('#dhLock').innerHTML=[
-      `<div>版本：${lock.version||'—'}</div>`,
-      `<div>B：a=${b.a??'—'} · y_h=${b.y_h??'—'} · AbsRel=${b.absrel??'—'}</div>`,
-      `<div>C：a=${c.a??'—'} · b=${c.b??'—'} · AbsRel=${c.absrel??'—'}</div>`,
-      `<div>alpha_fuse：${lock.alpha_fuse??'—'}</div>`,
-      `<div>数据集：${(lock.dataset&&lock.dataset.files)||'—'} 张 / ${(lock.dataset&&lock.dataset.points)||'—'} 点</div>`
-    ].join('');
-    const q=DH.quota||{};
-    const prog=`<div><b>进度：${DH.n_points||0} / ${DH.target_points||30} 点</b></div>`;
-    $('#dhQuota').innerHTML=prog+(Object.keys(q).length?Object.entries(q).map(([k,v])=>`<div>${k}：${v} 点</div>`).join(''):'暂无');
-    const ms=DH.methods_summary||{};
-    const ma=ms.method_a||{}, mb=ms.method_b||{}, mc=ms.method_c||{};
-    $('#dhABC').innerHTML=[
-      `<div>A 固定针孔：<b>${ma.mean_err_pct==null?'不适用(v≤180)':ma.mean_err_pct+'%'}</b>（${ma.valid||0} 点有效）</div>`,
-      `<div>B 地平面标定：<b>${mb.mean_err_pct==null?'—':mb.mean_err_pct+'%'}</b>（${mb.valid||0} 点）</div>`,
-      `<div>C 深度标定：<b>${mc.mean_err_pct!=null?mc.mean_err_pct+'%':(mc.eval_absrel_pct!=null?mc.eval_absrel_pct+'%（评测）':(mc.lock_absrel_pct!=null?mc.lock_absrel_pct+'%（锁）':'—'))}</b></div>`,
-    ].join('');
-    const a=Number(b.a??90.12), yh=Number(b.y_h??-12);
-    $('#dhA').value=a; $('#dhYh').value=yh;
-    const sel=$('#dhImg'), imgs=DH.images||[], cur=sel.value;
-    sel.innerHTML=imgs.map(f=>`<option value="${f}">${f}</option>`).join('')||'<option value="">无标定图</option>';
-    if(cur && imgs.includes(cur)) sel.value=cur;
-    dhPickImage();
-    dhRecalc();
-  }catch(e){$('#dhMsg').textContent='加载失败：'+e.message}
-}
-function dhRecalc(){
-  if(!DH)return;
-  const a=Number($('#dhA').value), yh=Number($('#dhYh').value);
-  $('#dhAV').textContent=a.toFixed(2); $('#dhYhV').textContent=yh.toFixed(0);
-  const pts=(DH.points||[]).map(p=>{
-    const den=Number(p.v_px)-yh;
-    const z=den>1?a/den:null;
-    const err=z?Math.abs(z-p.gt_m)/p.gt_m*100:null;
-    return {...p,z,err};
-  });
-  const errs=pts.map(p=>p.err).filter(x=>x!=null);
-  const mean=errs.length?errs.reduce((x,y)=>x+y,0)/errs.length:null;
-  $('#dhSummary').innerHTML=`预览 AbsRel：<b>${mean==null?'—':mean.toFixed(2)+'%'}</b>（${errs.length}/${pts.length} 点有效）<br><span class="small">滑块只做预览；提交时后端按 CSV 重新拟合 B，并通过金丝雀门禁。</span>`;
-  $('#dhTable tbody').innerHTML=pts.map(p=>`<tr><td>${p.file||''}</td><td>${p.object||''}</td><td>${p.surface||''}/${p.light||''}</td><td>${p.v_px}</td><td>${p.gt_m}</td><td>${p.pred_a_m==null?'—':p.pred_a_m}</td><td>${p.err_a_pct==null?'—':p.err_a_pct+'%'}</td><td>${p.z==null?'—':p.z.toFixed(3)}</td><td>${p.err==null?'—':p.err.toFixed(1)+'%'}</td></tr>`).join('')||'<tr><td colspan="9">暂无标定点</td></tr>';
-}
-async function dhUploadImage(){
-  const inp=$('#dhUploadFile');
-  if(!inp||!inp.files||!inp.files.length){$('#dhUploadMsg').textContent='请先选择图片';return;}
-  const fd=new FormData(); fd.append('image',inp.files[0]);
-  try{
-    const res=await fetch('/api/data-hub/upload',{method:'POST',body:fd,credentials:'same-origin'});
-    const d=await res.json();
-    if(!res.ok)throw new Error(d.detail||res.status);
-    $('#dhUploadMsg').innerHTML=`<span class="chip ok">已上传</span> ${d.file}`;
-    inp.value='';
-    await loadDataHub();
-    $('#dhImg').value=d.file; dhPickImage();
-  }catch(e){$('#dhUploadMsg').innerHTML=`<span class="chip bad">上传失败</span> ${e.message}`}
-}
-function dhReset(){
-  if(!DH)return;
-  const b=(DH.lock||{}).method_b||{};
-  $('#dhA').value=Number(b.a??90.12); $('#dhYh').value=Number(b.y_h??-12); dhRecalc();
-}
-function dhPickImage(){
-  const f=$('#dhImg').value, img=$('#dhPic'), dot=$('#dhDot');
-  DHPOINT={u:null,v:null}; dot.style.display='none';
-  $('#dhPoint').textContent='未选点'; $('#dhSaveMsg').textContent='';
-  if(!f){img.removeAttribute('src');return;}
-  img.src='/api/data-hub/image/'+encodeURIComponent(f);
-}
-function dhClick(e){
-  const img=$('#dhPic');
-  if(!img.naturalWidth) return;
-  const u=e.offsetX*img.naturalWidth/img.clientWidth;
-  const v=e.offsetY*img.naturalHeight/img.clientHeight;
-  DHPOINT={u:Math.round(u*10)/10,v:Math.round(v*10)/10};
-  const dot=$('#dhDot');
-  dot.style.left=e.offsetX+'px'; dot.style.top=e.offsetY+'px'; dot.style.display='block';
-  $('#dhPoint').textContent=`u=${DHPOINT.u.toFixed(1)} · v=${DHPOINT.v.toFixed(1)}（原图 ${img.naturalWidth}×${img.naturalHeight}）`;
-}
-async function dhSavePoint(){
-  if(DHPOINT.u==null){$('#dhSaveMsg').textContent='先在图片上点物体底部接触点';return;}
-  const file=$('#dhImg').value;
-  if(!file){$('#dhSaveMsg').textContent='没有可标注的图片';return;}
-  try{
-    const r=await api('/api/data-hub/measurement',{method:'POST',body:JSON.stringify({
-      file, object:$('#dhObj').value, distance_m:Number($('#dhDist').value),
-      u_px:DHPOINT.u, v_px:DHPOINT.v,
-      surface:$('#dhSurface').value, light:$('#dhLight').value
-    })});
-    const msg=`<div class="chip ok">已保存</div> ${r.row.object} · ${r.row.distance_m}m · u=${r.row.u_px}, v=${r.row.v_px}`;
-    await loadDataHub();
-    $('#dhSaveMsg').innerHTML=msg;
-  }catch(e){$('#dhSaveMsg').innerHTML=`<div class="chip bad">保存失败</div> ${e.message}`}
-}
-async function dhCommit(force){
-  try{
-    const r=await api('/api/data-hub/recalibrate-commit',{method:'POST',body:JSON.stringify({force:!!force})});
-    $('#dhMsg').innerHTML=`<div class="chip ok">已写入</div> a=${r.fit.a} · y_h=${r.fit.y_h} · AbsRel=${(r.fit.absrel*100).toFixed(2)}% · 金丝雀=${r.canary_passed?'通过':'强制跳过'}`;
-    await loadDataHub();
-  }catch(e){$('#dhMsg').innerHTML=`<div class="chip bad">提交失败</div> ${e.message}`}
-}
-let EH=null, EH_IMG=new Image(), EH_IMG_NAME='';
-const EH_COLORS={'水瓶':'#ef4444','收纳包':'#22c55e','纸箱':'#f59e0b','其他':'#94a3b8'};
-async function loadEvalHub(){
-  try{
-    EH=await api('/api/eval-hub/arena');
-    const clsTxt=Object.entries(EH.class_counts||{}).map(([k,v])=>`${k}:${v}`).join(' · ');
-    $('#ehMeta').innerHTML=`GT：<b>${EH.n_frames}</b> 张 / <b>${EH.n_gt}</b> 计分框（${clsTxt}），忽略 ${EH.n_ignore} 框（IoU≥${EH.iou_thr}）`;
-    const ms=EH.models||[];
-    $('#ehSummaryTable tbody').innerHTML=ms.map(m=>{
-      const cc=m.cross_class||{};
-      const ccTxt=(cc.detail||[]).map(d=>`${d.pred}→${d.gt}:${d.count}`).join(', ')||'无';
-      return `<tr><td><b>${m.title}</b></td><td>${m.loc.ap}（F1 ${m.loc.best_f1}）</td><td><b>${m.by_class.mAP}</b></td><td>${m.by_class.macro_f1}</td><td>${cc.wrong||0}（${ccTxt}）</td><td>${m.latency_ms??'—'} ms</td></tr>`;
-    }).join('')||'<tr><td colspan="6">暂无模型数据</td></tr>';
-    const opts=ms.map(m=>`<option value="${m.id}">${m.title}</option>`).join('');
-    $('#ehDetailModel').innerHTML=opts; $('#ehModelA').innerHTML=opts; $('#ehModelB').innerHTML=opts;
-    if(ms.some(m=>m.id==='gdino_joint')){
-      $('#ehDetailModel').value='gdino_joint';
-      $('#ehModelB').value='gdino_joint';
-    }
-    if(ms.some(m=>m.id==='gdino')) $('#ehModelA').value='gdino';
-    const fs=EH.frames||[];
-    $('#ehFrame').innerHTML=fs.map(f=>`<option value="${f}">${f}</option>`).join('');
-    ehRenderDetail();
-    ehDrawArena();
-  }catch(e){$('#ehMeta').textContent='加载失败：'+e.message}
-}
-function ehRenderDetail(){
-  if(!EH)return;
-  const id=$('#ehDetailModel').value;
-  const m=(EH.models||[]).find(x=>x.id===id);
-  if(!m)return;
-  const pc=m.by_class.per_class||{};
-  $('#ehClassTable tbody').innerHTML=(EH.classes||[]).map(c=>{
-    const s=pc[c]; if(!s)return '';
-    return `<tr><td>${c}</td><td>${s.n_gt}</td><td>${s.n_det}</td><td><b>${s.ap}</b></td><td>${s.best.f1}（@${s.best.score_thr}，TP ${s.best.tp}/${s.n_gt}）</td><td>${s.fixed.tp}/${s.fixed.fp}</td><td>${s.fixed.recall} / ${s.fixed.f1}</td></tr>`;
-  }).join('');
-}
-function ehStepFrame(delta){
-  const sel=$('#ehFrame'); if(!sel||!sel.options.length)return;
-  sel.selectedIndex=(sel.selectedIndex+delta+sel.options.length)%sel.options.length;
-  ehDrawArena();
-}
-function ehDrawBoxes(canvas,img,boxes,isGT){
-  const ctx=canvas.getContext('2d');
-  canvas.width=img.naturalWidth||640; canvas.height=img.naturalHeight||360;
-  ctx.drawImage(img,0,0,canvas.width,canvas.height);
-  ctx.lineWidth=2; ctx.font='13px sans-serif';
-  boxes.forEach(b=>{
-    const xy=isGT?b.xyxy:b.box;
-    const lab=b.label||'';
-    const col=EH_COLORS[lab]||'#38bdf8';
-    ctx.strokeStyle=col; ctx.strokeRect(xy[0],xy[1],xy[2]-xy[0],xy[3]-xy[1]);
-    const txt=isGT?lab:`${lab} ${Number(b.score).toFixed(2)}`;
-    const tw=ctx.measureText(txt).width+8;
-    const ty=Math.max(16,xy[1]);
-    ctx.fillStyle=col; ctx.fillRect(xy[0],ty-16,tw,16);
-    ctx.fillStyle='#000'; ctx.fillText(txt,xy[0]+4,ty-3);
-  });
-}
-function ehDrawArena(){
-  if(!EH)return;
-  const fn=$('#ehFrame').value, thr=Number($('#ehThr').value);
-  $('#ehThrV').textContent=thr.toFixed(2);
-  if(!fn)return;
-  const render=()=>{
-    const gtBoxes=(EH.gt_by_frame||{})[fn]||[];
-    const mA=(EH.models||[]).find(x=>x.id===$('#ehModelA').value);
-    const mB=(EH.models||[]).find(x=>x.id===$('#ehModelB').value);
-    const bA=mA?((mA.boxes_by_frame||{})[fn]||[]).filter(x=>x.score>=thr):[];
-    const bB=mB?((mB.boxes_by_frame||{})[fn]||[]).filter(x=>x.score>=thr):[];
-    $('#ehCapGT').textContent=`人工 GT（${gtBoxes.length} 框）`;
-    $('#ehCapA').textContent=`${mA?mA.title:'模型 A'}（${bA.length} 框）`;
-    $('#ehCapB').textContent=`${mB?mB.title:'模型 B'}（${bB.length} 框）`;
-    ehDrawBoxes($('#ehCanvGT'),EH_IMG,gtBoxes,true);
-    ehDrawBoxes($('#ehCanvA'),EH_IMG,bA,false);
-    ehDrawBoxes($('#ehCanvB'),EH_IMG,bB,false);
-  };
-  if(EH_IMG_NAME===fn && EH_IMG.complete && EH_IMG.naturalWidth){render();return;}
-  EH_IMG_NAME=fn;
-  EH_IMG.onload=render;
-  EH_IMG.src='/api/eval-hub/frame/'+encodeURIComponent(fn);
-}
-function ehZ3Preset(kind){
-  const presets={
-    safe:{act:'move',surf:'tile',d:'0.62',v:0.35,tau:0.25,bat:82,q:0,x:0.3,arm:40,du:0.04,estop:false},
-    m01:{act:'move',surf:'tile',d:'',v:0.35,tau:0.25,bat:82,q:0,x:0.3,arm:40,du:0.04,estop:false},
-    m02:{act:'move',surf:'tile',d:'0.20',v:0.6,tau:0.25,bat:82,q:0,x:0.3,arm:40,du:0.04,estop:false},
-    m03:{act:'move',surf:'tile',d:'0.45',v:0.6,tau:0.5,bat:82,q:0,x:0.3,arm:40,du:0.04,estop:false},
-    m04:{act:'grab',surf:'tile',d:'0.58',v:0.0,tau:0.25,bat:82,q:0,x:0.0,arm:40,du:0.04,estop:false},
-    m07:{act:'move',surf:'tile',d:'0.62',v:0.35,tau:0.25,bat:82,q:0,x:0.3,arm:40,du:0.04,estop:true},
-  }[kind];
-  if(!presets)return;
-  $('#z3Act').value=presets.act; $('#z3Surf').value=presets.surf; $('#z3D').value=presets.d;
-  $('#z3V').value=presets.v; $('#z3Tau').value=presets.tau; $('#z3Bat').value=presets.bat;
-  $('#z3Q').value=presets.q; $('#z3X').value=presets.x; $('#z3Arm').value=presets.arm;
-  $('#z3Du').value=presets.du; $('#z3Estop').checked=presets.estop;
-  ehRunZ3();
-}
-async function ehRunZ3(){
-  const dRaw=$('#z3D').value.trim();
-  const body={
-    action:$('#z3Act').value, surface:$('#z3Surf').value,
-    d_pred:dRaw===''?null:Number(dRaw),
-    speed_m_s:Number($('#z3V').value), latency_s:Number($('#z3Tau').value),
-    battery_pct:Number($('#z3Bat').value), queue_size:Number($('#z3Q').value),
-    x:Number($('#z3X').value), y:0,
-    arm_dx_mm:Number($('#z3Arm').value), du_px:Number($('#z3Du').value),
-    estop:$('#z3Estop').checked,
-  };
-  try{
-    const r=await api('/api/eval-hub/verify-z3-motion',{method:'POST',body:JSON.stringify(body)});
-    const cls=r.ok?'ok':'bad';
-    const core=(r.unsat_core||[]).join(', ')||'无冲突';
-    $('#ehZ3Out').innerHTML=`<span class="chip ${cls}">${r.status}（${r.backend}）</span> 制动距离 ${r.computed.braking_dist_m}m · 安全下界 ${r.computed.safe_dist_lower_m??'null'}m · 冲突契约：<b>${core}</b>`;
-  }catch(e){$('#ehZ3Out').innerHTML=`<span class="chip bad">校验出错</span> ${e.message}`}
-}
-async function loadDevice(){
-  const st=await api('/api/control/state');$('#deviceState').innerHTML=JSON.stringify(st,null,1);
-  $('#limSpeed').value=st.speed_limit;$('#limMove').value=st.max_move;$('#limArm').value=st.arm_limit_mm;
-  const a=await api('/api/audit');
-  $('#ctrlAudit').innerHTML=(a.control||[]).slice(-20).map(e=>`<div>${e.ts||''} · ${e.event} ${JSON.stringify(Object.fromEntries(Object.entries(e).filter(([k])=>!['ts','event'].includes(k))))}</div>`).join('')||'暂无';
-}
-async function connectRobot(mode){try{await api('/api/control/connect',{method:'POST',body:JSON.stringify({mode})});toast('已连接 '+mode);pollState();if($('#v-device').classList.contains('on'))loadDevice()}catch(e){toast('连接失败：'+e.message)}}
-async function disconnectRobot(){try{await api('/api/control/disconnect',{method:'POST'});toast('已断开');pollState()}catch(e){toast('断开失败：'+e.message)}}
-async function setLimits(){try{await api('/api/control/limits',{method:'POST',body:JSON.stringify({speed_limit:+$('#limSpeed').value,max_move:+$('#limMove').value,arm_limit_mm:+$('#limArm').value})});toast('已保存');pollState()}catch(e){toast('失败：'+e.message)}}
-async function loadAudit(){const a=await api('/api/audit');$('#backendAudit').innerHTML=(a.backend||[]).map(r=>`<div>${r.ts} · ${r.user} · ${r.action} ${r.detail||''}</div>`).join('')||'暂无'}
-async function askAssist(){
-  const q=$('#assistQ').value.trim();if(!q)return;
-  const log=$('#assistLog');log.innerHTML+=`<div class="msg me">${q}</div>`;$('#assistQ').value='';
-  try{const r=await api('/api/assistant?q='+encodeURIComponent(q));
-    let extra='';
-    if(r.action==='find'&&r.query){$('#findQ').value=r.query;extra=' <a href="#" onclick="nav(\'find\');taskFind();return false">去执行</a>';}
-    if(r.action==='patrol')extra=' <a href="#" onclick="nav(\'patrol\');return false">去巡检页</a>';
-    if(r.action==='rules')extra=' <a href="#" onclick="nav(\'rules\');return false">去录入示例</a>';
-    log.innerHTML+=`<div class="msg">${r.reply}${extra}</div>`;log.scrollTop=log.scrollHeight;
-  }catch(e){log.innerHTML+=`<div class="msg">出错了：${e.message}</div>`}
-}
-api('/api/me').then(u=>{$('#login').style.display='none';$('#app').style.display='block';ME=u;$('#who').textContent=u.username+' · '+u.role;nav('dashboard');startTimers()}).catch(()=>{});
-</script>
+<script src="/static/app.js?v=20261205b"></script>
 </body>
 </html>
