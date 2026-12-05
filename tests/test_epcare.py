@@ -247,6 +247,48 @@ def test_datahub_recalibrate_commit_canary_reject_and_pass(isolated_env):
     assert r_force.json()["canary_passed"] is False
 
 
+def test_datahub_upload_and_abc_comparison(isolated_env):
+    client = TestClient(backend_app.app)
+    # 非管理员拒绝上传
+    _login(client, "family1", "family123")
+    r_deny = client.post(
+        "/api/data-hub/upload",
+        files={"image": ("wood_01.jpg", b"\xff\xd8\xff\xd9", "image/jpeg")},
+    )
+    assert r_deny.status_code == 403
+
+    _login(client, "admin", "admin123")
+    # 非图片扩展名拒绝
+    r_bad = client.post(
+        "/api/data-hub/upload",
+        files={"image": ("bad.txt", b"hello", "text/plain")},
+    )
+    assert r_bad.status_code == 400
+
+    # 合法图片上传成功并出现在 overview.images 与 methods_summary 中
+    r_up = client.post(
+        "/api/data-hub/upload",
+        files={"image": ("wood_day_01.jpg", b"\xff\xd8\xff\xe0\x00\x10JFIF\xff\xd9", "image/jpeg")},
+    )
+    assert r_up.status_code == 200
+    fname = r_up.json()["file"]
+    assert fname.endswith(".jpg")
+
+    # 追加一条 v_px > 180 的近距点，验证方法 A/B/C 汇总字段完整
+    r_add = client.post("/api/data-hub/measurement", json={
+        "file": fname, "object": "水瓶", "distance_m": 0.45,
+        "u_px": 320, "v_px": 240, "surface": "木地板", "light": "白天",
+    })
+    assert r_add.status_code == 200
+    ov = client.get("/api/data-hub/ranging-overview").json()
+    assert fname in ov["images"]
+    assert ov["target_points"] == 30
+    ms = ov["methods_summary"]
+    assert ms["method_a"]["valid"] >= 1 and ms["method_a"]["mean_err_pct"] is not None
+    assert ms["method_b"]["valid"] == 7 and ms["method_b"]["mean_err_pct"] is not None
+    assert ms["method_c"]["lock_absrel_pct"] is not None
+
+
 # -------------------- 3. eval_det_gt --by-class 与 det_run NMS 测试 --------------------
 
 def test_eval_det_gt_by_class_catches_cross_class_confusion():
