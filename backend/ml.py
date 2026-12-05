@@ -94,7 +94,31 @@ def rough_distance_m(row_px, img_h=None, disp=None):
     return round(z, 2) if z else None
 
 
-def detect(jpeg_bytes, text, box_threshold=0.3, text_threshold=0.25, with_depth=True):
+def box_iou(a, b):
+    ax1, ay1, ax2, ay2 = a
+    bx1, by1, bx2, by2 = b
+    ix1, iy1 = max(ax1, bx1), max(ay1, by1)
+    ix2, iy2 = min(ax2, bx2), min(ay2, by2)
+    iw, ih = max(0.0, ix2 - ix1), max(0.0, iy2 - iy1)
+    inter = iw * ih
+    ua = (max(0.0, ax2 - ax1) * max(0.0, ay2 - ay1)
+          + max(0.0, bx2 - bx1) * max(0.0, by2 - by1) - inter)
+    return inter / ua if ua > 0 else 0.0
+
+
+def cross_class_nms(items, iou_thr=0.5):
+    """跨类 NMS：按 score 降序保留，IoU >= iou_thr 的低分重叠框一律抑制。"""
+    if iou_thr is None or iou_thr <= 0:
+        return items
+    kept = []
+    for it in sorted(items, key=lambda x: -x["score"]):
+        if any(box_iou(it["box"], k["box"]) >= iou_thr for k in kept):
+            continue
+        kept.append(it)
+    return kept
+
+
+def detect(jpeg_bytes, text, box_threshold=0.3, text_threshold=0.25, with_depth=True, nms_iou=0.5):
     """开放词汇检测：text 为英文短语（多个用 ' . ' 连接）。返回框/分数/粗估距离。"""
     proc, model = _gdino_model()
     img = _pil(jpeg_bytes)
@@ -122,7 +146,7 @@ def detect(jpeg_bytes, text, box_threshold=0.3, text_threshold=0.25, with_depth=
             "rel_depth": rel,
         })
     items.sort(key=lambda x: -x["score"])
-    return items
+    return cross_class_nms(items, nms_iou)
 
 
 # ---------- F3 规则归纳（可选本地 LLM，懒加载） ----------
