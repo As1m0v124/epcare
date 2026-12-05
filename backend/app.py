@@ -15,8 +15,10 @@ import uuid
 
 import cv2
 import numpy as np
+import requests
 from fastapi import Body, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
+from requests.adapters import HTTPAdapter
 
 from logutil import JsonlLogger
 from . import db, ml
@@ -154,17 +156,21 @@ def require(request: Request, min_role="family"):
     return user
 
 
+_CTRL_SESSION = requests.Session()
+_CTRL_SESSION.mount("http://", HTTPAdapter(pool_connections=16, pool_maxsize=32))
+
+
 def ctrl(path, method="GET", body=None, timeout=20):
     url = CONTROL + path
-    data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(url, data=data, method=method,
-                                 headers={"Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.read(), r.headers.get("Content-Type", "application/json"), r.status
-    except urllib.error.HTTPError as e:
-        detail = e.read().decode(errors="ignore")
-        raise HTTPException(e.code, f"控制服务: {detail}")
+        r = _CTRL_SESSION.request(
+            method, url, json=body if body is not None else None, timeout=timeout
+        )
+        if r.status_code >= 400:
+            raise HTTPException(r.status_code, f"控制服务: {r.text}")
+        return r.content, r.headers.get("Content-Type", "application/json"), r.status_code
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(503, f"控制服务不可用: {e!r}")
 
@@ -276,9 +282,9 @@ def control_drive(request: Request, payload: dict = Body(...)):
 
 
 @app.post("/api/control/stop_drive")
-def control_stop_drive(request: Request):
+def control_stop_drive(request: Request, payload: dict | None = Body(default=None)):
     require(request)
-    return ctrl_json("/stop_drive", "POST")
+    return ctrl_json("/stop_drive", "POST", payload or {})
 
 
 @app.post("/api/control/grab")

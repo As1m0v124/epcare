@@ -558,6 +558,32 @@ def test_real_driver_keepalive_handles_none_version_timeout():
     assert len(reasons) == 1 and "心跳保活" in reasons[0]
 
 
+def test_real_driver_drive_seq_prevents_stale_stop_and_arm_lock_isolation():
+    """回归验证：1) 旧 seq 的 stop_drive 绝不能取消新按键；2) 机械臂持锁不阻塞底盘 drive_hold。"""
+    drv = ctrl_driver.RealEPDriver()
+    drv.connected = True
+    drv._running = False  # 不启后台线程，直接测状态机与锁隔离
+    sent = []
+    drv.ep = SimpleNamespace(
+        chassis=SimpleNamespace(drive_speed=lambda x=0, y=0, z=0: sent.append((x, y, z)))
+    )
+
+    # 1) 模拟乱序：新按键 seq=10 先到，旧松手 seq=9 后到 -> 必须忽略 seq=9
+    assert drv.drive_hold(0.3, 0.0, 0.0, seq=10) is True
+    assert drv.stop_drive(seq=9) is False
+    assert drv._drive_active is True
+    assert drv._drive == (0.3, 0.0, 0.0)
+
+    # 2) 机械臂独立锁被占用时，底盘 stop_drive 仍应毫秒级完成
+    with drv._arm_lock:
+        t0 = time.perf_counter()
+        assert drv.stop_drive(seq=11) is True
+        dt_ms = (time.perf_counter() - t0) * 1000
+    assert dt_ms < 50.0
+    assert drv._drive_active is False
+    assert sent[-1] == (0.0, 0.0, 0.0)
+
+
 # -------------------- 5. 标定测距模块安全边界测试 --------------------
 
 def test_ranging_calib_horizon_guard_and_safe_distance():

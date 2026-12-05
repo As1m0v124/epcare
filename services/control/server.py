@@ -197,6 +197,11 @@ class DriveReq(BaseModel):
     x: float = 0.0
     y: float = 0.0
     z: float = 0.0
+    seq: Optional[int] = None
+
+
+class StopDriveReq(BaseModel):
+    seq: Optional[int] = None
 
 
 class GrabReq(BaseModel):
@@ -326,16 +331,17 @@ def drive_hold(req: DriveReq):
         raise HTTPException(400, "速度超限")
     if abs(req.z) > 90:
         raise HTTPException(400, "转向速度超限")
-    d.drive_hold(req.x, req.y, req.z)
-    return {"ok": True}
+    applied = d.drive_hold(req.x, req.y, req.z, seq=req.seq)
+    return {"ok": True, "applied": applied}
 
 
 @app.post("/stop_drive")
-def stop_drive():
+def stop_drive(req: Optional[StopDriveReq] = None):
     d = driver()
+    applied = False
     if d and d.connected:
-        d.stop_drive()
-    return {"ok": True}
+        applied = d.stop_drive(seq=req.seq if req else None)
+    return {"ok": True, "applied": applied}
 
 
 @app.post("/stop")
