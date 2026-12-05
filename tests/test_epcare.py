@@ -693,3 +693,109 @@ def test_tidybot_correction_seen3x_canary_evolution_and_rollback(isolated_env):
     evo_after = client.get("/api/rules/evolution", params={"household": "测试家庭"}).json()
     assert evo_after["active_version"]["version"] == 1
     assert client.post("/api/rules/rollback", json={"household": "测试家庭", "version_id": 99999}).status_code == 404
+
+
+# -------------------- 7. 巡检基准点、路线自动倒推返航与重构前端测试 --------------------
+
+def test_route_return_steps_exact_kinematic_closure():
+    """验证任意不对称单程路线，无论原路倒退(reverse)还是掉头正开(turn_back)，均精确闭环回 (0,0,0°)。"""
+    oneway = [
+        {"action": "forward", "value": 1.2, "speed": 0.4},
+        {"action": "turn_right", "value": 90.0},
+        {"action": "left", "value": 0.5},
+        {"action": "photo"},
+        {"action": "forward", "value": 0.8},
+        {"action": "turn_left", "value": 45.0},
+        {"action": "right", "value": 0.3},
+        {"action": "wait", "value": 1.0},
+        {"action": "backward", "value": 0.4},
+    ]
+    out_sim = backend_app.simulate_route_pose(oneway)
+    assert out_sim["end_dist_m"] > 0.5  # 单程确实远离原点
+
+    for mode in ("reverse", "turn_back"):
+        ret = backend_app.build_return_steps(oneway, mode=mode)
+        assert len(ret) >= 7
+        full = backend_app.simulate_route_pose(oneway + ret)
+        assert full["end_dist_m"] < 1e-3, f"{mode} 未回到原点: {full}"
+        assert abs(full["final_pose"]["yaw"]) < 1e-2, f"{mode} 朝向未恢复: {full}"
+
+
+def test_patrol_anchor_auto_return_and_static_gui(isolated_env, monkeypatch, tmp_path):
+    """验证基准点 API、单程后一键倒推返航、auto_return 自动闭环以及模块化前端静态资源。"""
+    anchor_file = str(tmp_path / "_anchor.json")
+    monkeypatch.setattr(backend_app, "ANCHOR_FILE", anchor_file)
+
+    moves = []
+    fake_state = {
+        "connected": True, "mode": "real", "estop": False, "battery": 90,
+        "chassis_pos": [1.0, 2.0, 0.0], "chassis_yaw": 15.0,
+    }
+
+    def _fake_ctrl_json(path, method="GET", body=None, timeout=20):
+        if path == "/state":
+            return dict(fake_state)
+        if path == "/move":
+            moves.append(body)
+            return {"ok": True}
+        return {"ok": True}
+
+    monkeypatch.setattr(backend_app, "ctrl_json", _fake_ctrl_json)
+    client = TestClient(backend_app.app)
+    _login(client, "admin", "admin123")
+
+    # 1) 模块化前端页面与 CSS/JS 静态资源均可正常访问
+    assert client.get("/").status_code == 200
+    assert client.get("/static/app.css").status_code == 200
+    assert client.get("/static/app.js").status_code == 200
+
+    # 2) 设定基准点
+    r_anc = client.post("/api/patrol/anchor", json={"note": "客厅起点"})
+    assert r_anc.status_code == 200
+    assert r_anc.json()["anchor"]["chassis_pos"] == [1.0, 2.0, 0.0]
+
+    # 3) dry_run 自动返航推演
+    oneway = [
+        {"action": "forward", "value": 0.8},
+        {"action": "turn_right", "value": 90},
+        {"action": "forward", "value": 0.4},
+    ]
+    r_dry = client.post("/api/tasks/run_route", json={
+        "steps": oneway, "dry_run": True, "auto_return": True, "return_mode": "reverse",
+    })
+    assert r_dry.status_code == 200
+    assert r_dry.json()["n_return_steps"] == 3
+    assert r_dry.json()["total_summary"]["end_dist_m"] == 0.0
+
+    # 4) 先跑单程（auto_return=False）-> 待返航队列自动记录 -> 再一键 return_home 原路倒推回来
+    moves.clear()
+    r_go = client.post("/api/tasks/run_route", json={
+        "steps": oneway, "confirm_real": True, "auto_return": False,
+    })
+    assert r_go.status_code == 200 and r_go.json()["status"] == "finished"
+    assert r_go.json()["pending_return_count"] == 3
+    assert [m["x"] for m in moves] == [0.8, 0, 0.4]
+
+    anc_mid = client.get("/api/patrol/anchor").json()
+    assert anc_mid["pending_count"] == 3
+
+    moves.clear()
+    r_home = client.post("/api/tasks/return_home", json={
+        "confirm_real": True, "return_mode": "reverse",
+    })
+    assert r_home.status_code == 200 and r_home.json()["status"] == "finished"
+    assert r_home.json()["pending_return_count"] == 0
+    # 逆序倒推：先 backward 0.4 -> turn_left 90 (+z) -> backward 0.8
+    assert moves[0]["x"] == -0.4
+    assert moves[1]["z"] == 90
+    assert moves[2]["x"] == -0.8
+
+    # 5) 一次开启 auto_return=True 直接单程 + 自动返航闭环
+    moves.clear()
+    r_both = client.post("/api/tasks/run_route", json={
+        "steps": [{"action": "forward", "value": 0.6}],
+        "confirm_real": True, "auto_return": True, "return_mode": "reverse",
+    })
+    assert r_both.status_code == 200 and r_both.json()["status"] == "finished"
+    assert r_both.json()["pending_return_count"] == 0
+    assert [m["x"] for m in moves] == [0.6, -0.6]

@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import io
 import json
+import math
 import os
 import time
 import urllib.error
@@ -723,8 +724,8 @@ def _step_to_move(step, plan_fwd, plan_turn):
         if act == "backward":
             return {"x": -d, "y": 0, "z": 0, "speed": sp}
         if act == "left":
-            return {"x": 0, "y": d, "z": 0, "speed": sp}
-        return {"x": 0, "y": -d, "z": 0, "speed": sp}
+            return {"x": 0, "y": -d, "z": 0, "speed": sp}
+        return {"x": 0, "y": d, "z": 0, "speed": sp}
     if act in ("turn_left", "turn_right"):
         # 实测：z>0 = 左转（逆时针），z<0 = 右转（顺时针）
         ang = step["value"] if act == "turn_left" else -step["value"]
@@ -733,13 +734,256 @@ def _step_to_move(step, plan_fwd, plan_turn):
     return None
 
 
+ANCHOR_FILE = os.path.join(ROUTES_DIR, "_anchor.json")
+MOTION_ACTIONS = {"forward", "backward", "left", "right", "turn_left", "turn_right"}
+
+
+def _wrap_deg(d: float) -> float:
+    return ((float(d) + 180.0) % 360.0) - 180.0
+
+
+def _load_anchor() -> dict:
+    if not os.path.exists(ANCHOR_FILE):
+        return {}
+    try:
+        return json.load(open(ANCHOR_FILE, encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _save_anchor(doc: dict):
+    os.makedirs(ROUTES_DIR, exist_ok=True)
+    json.dump(doc, open(ANCHOR_FILE, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+
+
+def build_return_steps(steps: list, mode: str = "reverse") -> list:
+    """将单程路线（或实际已执行动作序列）数学倒推为返回基准点的路线。
+
+    - mode='reverse'（默认，推荐）：逆序原路倒退，不额外掉头，位置与朝向均精确恢复基准点。
+    - mode='turn_back'：先掉头 180° 让摄像头朝前开回原点，回到基准点后再转回原朝向。
+    """
+    motion = [dict(s) for s in (steps or []) if isinstance(s, dict) and s.get("action") in MOTION_ACTIONS]
+    if not motion:
+        return []
+    m = (mode or "reverse").strip().lower()
+    rev_map = {
+        "forward": "backward",
+        "backward": "forward",
+        "left": "right",
+        "right": "left",
+        "turn_left": "turn_right",
+        "turn_right": "turn_left",
+    }
+    if m == "turn_back":
+        # 180° 旋转坐标系 R(φ+π) = -R(φ)：平移保持同局部方向，旋转取反
+        out = [{"action": "turn_right", "value": 180.0, "note": "返航掉头"}]
+        for s in reversed(motion):
+            act = s["action"]
+            new_act = rev_map[act] if act in ("turn_left", "turn_right") else act
+            item = {"action": new_act, "value": s["value"], "note": "自动返航(正开)"}
+            if s.get("speed") is not None:
+                item["speed"] = s["speed"]
+            if s.get("turn_speed") is not None:
+                item["turn_speed"] = s["turn_speed"]
+            out.append(item)
+        out.append({"action": "turn_left", "value": 180.0, "note": "恢复出发朝向"})
+        return out
+    # 默认 reverse：逆序取反
+    out = []
+    for s in reversed(motion):
+        item = {"action": rev_map[s["action"]], "value": s["value"], "note": "自动返航"}
+        if s.get("speed") is not None:
+            item["speed"] = s["speed"]
+        if s.get("turn_speed") is not None:
+            item["turn_speed"] = s["turn_speed"]
+        out.append(item)
+    return out
+
+
+def simulate_route_pose(steps: list, plan_fwd: float = 0.35, plan_turn: float = 60.0) -> dict:
+    """2D 运动学预览仿真（x 朝前，y 朝左，yaw 逆时针为正），用于轨迹校验与耗时估算。"""
+    x, y, yaw = 0.0, 0.0, 0.0
+    total_m, est_s = 0.0, 0.0
+    pts = [{"x": 0.0, "y": 0.0, "yaw": 0.0}]
+    for s in steps or []:
+        act = s.get("action")
+        val = float(s.get("value", 0) or 0)
+        rad = math.radians(yaw)
+        if act in ("forward", "backward", "left", "right"):
+            sp = max(0.1, float(s.get("speed") or plan_fwd))
+            dx_l = val if act == "forward" else (-val if act == "backward" else 0.0)
+            dy_l = val if act == "left" else (-val if act == "right" else 0.0)
+            x += dx_l * math.cos(rad) - dy_l * math.sin(rad)
+            y += dx_l * math.sin(rad) + dy_l * math.cos(rad)
+            total_m += abs(val)
+            est_s += abs(val) / sp + 0.15
+            pts.append({"x": round(x, 4), "y": round(y, 4), "yaw": round(_wrap_deg(yaw), 2)})
+        elif act in ("turn_left", "turn_right"):
+            ts = max(10.0, float(s.get("turn_speed") or plan_turn))
+            yaw = _wrap_deg(yaw + (val if act == "turn_left" else -val))
+            est_s += abs(val) / ts + 0.15
+            pts.append({"x": round(x, 4), "y": round(y, 4), "yaw": round(yaw, 2)})
+        elif act == "wait":
+            est_s += val
+        elif act == "photo":
+            est_s += 0.3
+    return {
+        "final_pose": {"x": round(x, 4), "y": round(y, 4), "yaw": round(_wrap_deg(yaw), 2)},
+        "end_dist_m": round(math.hypot(x, y), 4),
+        "total_m": round(total_m, 3),
+        "est_s": round(est_s, 1),
+        "points": pts,
+    }
+
+
+def _execute_route_steps(steps, plan_fwd, plan_turn, task_id, shot_dir, phase="outbound", start_idx=1):
+    """按块执行路线步骤，精确记录每一小块已完成的运动（供半路急停后精确原路倒推返航）。"""
+    done, shots, executed_motion = [], [], []
+    aborted = False
+    for offset, step in enumerate(steps):
+        i = start_idx + offset
+        if aborted:
+            done.append({"step": i, "phase": phase, "action": step["action"], "result": "skipped"})
+            continue
+        try:
+            if ctrl_json("/state").get("estop"):
+                done.append({"step": i, "phase": phase, "action": step["action"], "result": "aborted: estop"})
+                aborted = True
+                continue
+            act = step["action"]
+            if act == "wait":
+                time.sleep(step["value"])
+                done.append({"step": i, "phase": phase, "action": act, "value": step["value"], "result": "ok"})
+            elif act == "stop":
+                ctrl_json("/stop", "POST", {})
+                done.append({"step": i, "phase": phase, "action": act, "result": "ok"})
+            elif act == "photo":
+                jpg = ctrl("/frame.jpg")[0]
+                p = os.path.join(shot_dir, f"route_{task_id}_{i}.jpg")
+                open(p, "wb").write(jpg)
+                rel = os.path.relpath(p, ROOT)
+                shots.append(rel)
+                done.append({"step": i, "phase": phase, "action": act, "result": "ok", "photo": rel})
+            elif act in ("forward", "backward", "left", "right"):
+                parts = _split_chunks(step["value"], ROUTE_CHUNK_M)
+                for k, part in enumerate(parts, 1):
+                    if ctrl_json("/state").get("estop"):
+                        raise HTTPException(423, "急停中，块间中止")
+                    sub = dict(step)
+                    sub["value"] = part
+                    mv = _step_to_move(sub, plan_fwd, plan_turn)
+                    ctrl_json("/move", "POST", mv, timeout=_move_http_timeout(mv))
+                    executed_motion.append({k2: v2 for k2, v2 in sub.items()
+                                            if k2 in ("action", "value", "speed", "turn_speed")})
+                    if k < len(parts) and ROUTE_CHUNK_PAUSE_S > 0:
+                        time.sleep(ROUTE_CHUNK_PAUSE_S)
+                done.append({"step": i, "phase": phase, "action": act, "value": step.get("value"),
+                             "chunks": len(parts), "result": "ok"})
+            elif act in ("turn_left", "turn_right"):
+                parts = _split_chunks(step["value"], ROUTE_CHUNK_DEG)
+                for k, part in enumerate(parts, 1):
+                    if ctrl_json("/state").get("estop"):
+                        raise HTTPException(423, "急停中，块间中止")
+                    sub = dict(step)
+                    sub["value"] = part
+                    mv = _step_to_move(sub, plan_fwd, plan_turn)
+                    ctrl_json("/move", "POST", mv, timeout=_move_http_timeout(mv))
+                    executed_motion.append({k2: v2 for k2, v2 in sub.items()
+                                            if k2 in ("action", "value", "speed", "turn_speed")})
+                    if k < len(parts) and ROUTE_CHUNK_PAUSE_S > 0:
+                        time.sleep(ROUTE_CHUNK_PAUSE_S)
+                done.append({"step": i, "phase": phase, "action": act, "value": step.get("value"),
+                             "chunks": len(parts), "result": "ok"})
+            else:
+                mv = _step_to_move(step, plan_fwd, plan_turn)
+                ctrl_json("/move", "POST", mv)
+                done.append({"step": i, "phase": phase, "action": act, "value": step.get("value"), "result": "ok"})
+        except HTTPException as e:
+            done.append({"step": i, "phase": phase, "action": step["action"], "result": f"failed: {e.detail}"})
+            aborted = True
+    return done, shots, executed_motion, aborted
+
+
+def _anchor_odom_diff(anchor: dict, st: dict) -> dict | None:
+    """计算当前实机里程计/航向角相对基准点的偏差。"""
+    apos = anchor.get("chassis_pos")
+    cpos = st.get("chassis_pos")
+    if not (isinstance(apos, list) and len(apos) >= 2 and isinstance(cpos, list) and len(cpos) >= 2):
+        return None
+    dx = round(float(cpos[0]) - float(apos[0]), 4)
+    dy = round(float(cpos[1]) - float(apos[1]), 4)
+    dist = round(math.hypot(dx, dy), 4)
+    yaw_diff = None
+    if anchor.get("chassis_yaw") is not None and st.get("chassis_yaw") is not None:
+        yaw_diff = round(_wrap_deg(float(st["chassis_yaw"]) - float(anchor["chassis_yaw"])), 2)
+    return {"rel_x_m": dx, "rel_y_m": dy, "dist_m": dist, "yaw_diff_deg": yaw_diff}
+
+
+@app.get("/api/patrol/anchor")
+def get_patrol_anchor(request: Request):
+    """查询巡检基准点、实时相对位移以及待原路返航步数。"""
+    require(request)
+    anc = _load_anchor()
+    rel = None
+    if anc:
+        try:
+            st = ctrl_json("/state", timeout=3)
+            if st.get("connected"):
+                rel = _anchor_odom_diff(anc, st)
+        except Exception:
+            pass
+    pending = anc.get("pending_return_steps") or []
+    return {
+        "has_anchor": bool(anc),
+        "anchor": anc or None,
+        "relative": rel,
+        "pending_count": len(pending),
+        "return_preview_reverse": build_return_steps(pending, "reverse") if pending else [],
+    }
+
+
+@app.post("/api/patrol/anchor")
+def set_patrol_anchor(request: Request, payload: dict | None = Body(default=None)):
+    """将机器人当前位置设为巡检基准点（Home Anchor），清空历史未返航记录。"""
+    u = require(request, "caregiver")
+    note = str((payload or {}).get("note", "")).strip()[:60] or "手动设定基准点"
+    st = {}
+    try:
+        st = ctrl_json("/state", timeout=4)
+    except Exception:
+        pass
+    doc = {
+        "set_at": db.now(),
+        "set_by": u["username"],
+        "note": note,
+        "mode": st.get("mode") or "offline",
+        "chassis_pos": list(st["chassis_pos"]) if st.get("chassis_pos") else [0.0, 0.0, 0.0],
+        "chassis_yaw": float(st["chassis_yaw"]) if st.get("chassis_yaw") is not None else 0.0,
+        "pending_return_steps": [],
+        "last_route_name": "",
+        "last_task_id": None,
+    }
+    _save_anchor(doc)
+    db.audit(u["username"], "set_anchor", f"{note} pos={doc['chassis_pos']} yaw={doc['chassis_yaw']}")
+    return {"ok": True, "anchor": doc}
+
+
+@app.delete("/api/patrol/anchor")
+def clear_patrol_anchor(request: Request):
+    u = require(request, "caregiver")
+    if os.path.exists(ANCHOR_FILE):
+        os.remove(ANCHOR_FILE)
+    db.audit(u["username"], "clear_anchor", "")
+    return {"ok": True}
+
+
 @app.get("/api/routes")
 def list_routes(request: Request):
     require(request)
     os.makedirs(ROUTES_DIR, exist_ok=True)
     items = []
     for fn in sorted(os.listdir(ROUTES_DIR)):
-        if not fn.endswith(".json"):
+        if not fn.endswith(".json") or fn.startswith("_"):
             continue
         try:
             d = json.load(open(os.path.join(ROUTES_DIR, fn), encoding="utf-8"))
@@ -784,10 +1028,12 @@ def delete_route(request: Request, name: str):
 
 @app.post("/api/tasks/run_route")
 def run_route(request: Request, payload: dict = Body(...)):
-    """执行自定义路线：steps 直接给，或用 name 载入已存路线。"""
+    """执行自定义路线：支持基准点记录与单程完成后自动路线倒推返航（auto_return）。"""
     u = require(request, "caregiver")
+    route_name = ""
     if payload.get("name"):
-        path = _route_path(str(payload["name"]))
+        route_name = str(payload["name"]).strip()
+        path = _route_path(route_name)
         if not os.path.exists(path):
             raise HTTPException(404, "路线不存在")
         steps = json.load(open(path, encoding="utf-8"))["steps"]
@@ -795,10 +1041,24 @@ def run_route(request: Request, payload: dict = Body(...)):
         steps = _validate_steps(payload.get("steps"))
     plan_fwd = max(0.1, min(1.0, float(payload.get("forward_speed", 0.35))))
     plan_turn = max(10.0, min(120.0, float(payload.get("turn_speed", 60))))
+    auto_return = bool(payload.get("auto_return", False))
+    return_mode = str(payload.get("return_mode", "reverse")).strip().lower()
+    if return_mode not in ("reverse", "turn_back"):
+        return_mode = "reverse"
+    save_as_anchor = bool(payload.get("save_as_anchor", False))
 
+    ret_steps = build_return_steps(steps, return_mode) if auto_return else []
     if payload.get("dry_run"):
-        return {"ok": True, "dry_run": True, "steps": steps, "n_steps": len(steps),
-                "forward_speed": plan_fwd, "turn_speed": plan_turn}
+        out_sim = simulate_route_pose(steps, plan_fwd, plan_turn)
+        full_sim = simulate_route_pose(steps + ret_steps, plan_fwd, plan_turn)
+        return {
+            "ok": True, "dry_run": True,
+            "steps": steps, "return_steps": ret_steps,
+            "n_steps": len(steps), "n_return_steps": len(ret_steps),
+            "forward_speed": plan_fwd, "turn_speed": plan_turn,
+            "auto_return": auto_return, "return_mode": return_mode,
+            "outbound_summary": out_sim, "total_summary": full_sim,
+        }
 
     st = ctrl_json("/state")
     if st.get("mode") != "real":
@@ -808,85 +1068,152 @@ def run_route(request: Request, payload: dict = Body(...)):
     if st.get("battery") is not None and st["battery"] < 25:
         raise HTTPException(409, f"电量过低（{st['battery']}%）")
 
+    # 基准点：若勾选出发前设基准点、或尚未设置基准点，则自动锁定当前位姿为基准点
+    anc = _load_anchor()
+    if save_as_anchor or not anc:
+        anc = {
+            "set_at": db.now(),
+            "set_by": u["username"],
+            "note": f"路线出发点({route_name or '未命名'})",
+            "mode": st.get("mode"),
+            "chassis_pos": list(st["chassis_pos"]) if st.get("chassis_pos") else [0.0, 0.0, 0.0],
+            "chassis_yaw": float(st["chassis_yaw"]) if st.get("chassis_yaw") is not None else 0.0,
+            "pending_return_steps": [],
+            "last_route_name": route_name,
+            "last_task_id": None,
+        }
+        _save_anchor(anc)
+
     shot_dir = os.path.join(ROOT, "results", "patrol")
     os.makedirs(shot_dir, exist_ok=True)
     with db.conn() as c:
         cur = c.execute(
             "INSERT INTO tasks(kind, payload, status, result, created_by, created) "
             "VALUES(?,?,?,?,?,?)",
-            ("route", json.dumps({"steps": steps, "forward_speed": plan_fwd,
-                                  "turn_speed": plan_turn}, ensure_ascii=False),
-             "running", "{}", u["username"], db.now()))
+            ("route", json.dumps({
+                "name": route_name, "steps": steps, "forward_speed": plan_fwd,
+                "turn_speed": plan_turn, "auto_return": auto_return, "return_mode": return_mode,
+            }, ensure_ascii=False), "running", "{}", u["username"], db.now()))
         task_id = cur.lastrowid
 
-    done, shots = [], []
-    aborted = False
-    for i, step in enumerate(steps, 1):
-        if aborted:
-            done.append({"step": i, "action": step["action"], "result": "skipped"})
-            continue
-        try:
-            if ctrl_json("/state").get("estop"):
-                done.append({"step": i, "action": step["action"], "result": "aborted: estop"})
-                aborted = True
-                continue
-            act = step["action"]
-            if act == "wait":
-                time.sleep(step["value"])
-                done.append({"step": i, "action": act, "value": step["value"], "result": "ok"})
-            elif act == "stop":
-                ctrl_json("/stop", "POST", {})
-                done.append({"step": i, "action": act, "result": "ok"})
-            elif act == "photo":
-                jpg = ctrl("/frame.jpg")[0]
-                p = os.path.join(shot_dir, f"route_{task_id}_{i}.jpg")
-                open(p, "wb").write(jpg)
-                rel = os.path.relpath(p, ROOT)
-                shots.append(rel)
-                done.append({"step": i, "action": act, "result": "ok", "photo": rel})
-            elif act in ("forward", "backward", "left", "right"):
-                parts = _split_chunks(step["value"], ROUTE_CHUNK_M)
-                for k, part in enumerate(parts, 1):
-                    if ctrl_json("/state").get("estop"):
-                        raise HTTPException(423, "急停中，块间中止")
-                    sub = dict(step)
-                    sub["value"] = part
-                    mv = _step_to_move(sub, plan_fwd, plan_turn)
-                    ctrl_json("/move", "POST", mv, timeout=_move_http_timeout(mv))
-                    if k < len(parts) and ROUTE_CHUNK_PAUSE_S > 0:
-                        time.sleep(ROUTE_CHUNK_PAUSE_S)
-                done.append({"step": i, "action": act, "value": step.get("value"),
-                             "chunks": len(parts), "result": "ok"})
-            elif act in ("turn_left", "turn_right"):
-                parts = _split_chunks(step["value"], ROUTE_CHUNK_DEG)
-                for k, part in enumerate(parts, 1):
-                    if ctrl_json("/state").get("estop"):
-                        raise HTTPException(423, "急停中，块间中止")
-                    sub = dict(step)
-                    sub["value"] = part
-                    mv = _step_to_move(sub, plan_fwd, plan_turn)
-                    ctrl_json("/move", "POST", mv, timeout=_move_http_timeout(mv))
-                    if k < len(parts) and ROUTE_CHUNK_PAUSE_S > 0:
-                        time.sleep(ROUTE_CHUNK_PAUSE_S)
-                done.append({"step": i, "action": act, "value": step.get("value"),
-                             "chunks": len(parts), "result": "ok"})
-            else:
-                mv = _step_to_move(step, plan_fwd, plan_turn)
-                ctrl_json("/move", "POST", mv)
-                done.append({"step": i, "action": act, "value": step.get("value"),
-                             "result": "ok"})
-        except HTTPException as e:
-            done.append({"step": i, "action": step["action"], "result": f"failed: {e.detail}"})
-            aborted = True
+    done, shots, exec_out, aborted = _execute_route_steps(
+        steps, plan_fwd, plan_turn, task_id, shot_dir, phase="outbound", start_idx=1
+    )
 
+    ret_done = []
+    ret_aborted = False
+    if auto_return and not aborted and exec_out:
+        actual_ret = build_return_steps(exec_out, return_mode)
+        ret_done, ret_shots, exec_ret, ret_aborted = _execute_route_steps(
+            actual_ret, plan_fwd, plan_turn, task_id, shot_dir, phase="return", start_idx=len(done) + 1
+        )
+        done.extend(ret_done)
+        shots.extend(ret_shots)
+        if not ret_aborted:
+            anc["pending_return_steps"] = []
+        else:
+            # 若返航半路中断，保留原去程叠加已完成返航的净待返步（供再次返航）
+            anc["pending_return_steps"] = (anc.get("pending_return_steps") or []) + exec_out + exec_ret
+    else:
+        # 单程执行或去程半路中止：把实际已走完的去程步追加进待返航栈
+        anc["pending_return_steps"] = (anc.get("pending_return_steps") or []) + exec_out
+
+    anc["last_route_name"] = route_name or anc.get("last_route_name", "")
+    anc["last_task_id"] = task_id
+    _save_anchor(anc)
+
+    odom_after = None
+    try:
+        odom_after = _anchor_odom_diff(anc, ctrl_json("/state", timeout=3))
+    except Exception:
+        pass
+
+    total_expected = len(steps) + (len(ret_done) if auto_return and not aborted else 0)
     ok_n = sum(1 for d in done if d["result"] == "ok")
-    status = "finished" if ok_n == len(steps) else ("aborted" if aborted else "failed")
+    any_aborted = aborted or ret_aborted
+    status = "finished" if (not any_aborted and ok_n == total_expected) else ("aborted" if any_aborted else "failed")
+    res_obj = {
+        "steps": done, "shots": shots, "auto_return": auto_return, "return_mode": return_mode,
+        "pending_return_count": len(anc.get("pending_return_steps") or []),
+        "anchor_diff": odom_after,
+    }
     with db.conn() as c:
         c.execute("UPDATE tasks SET status=?, result=?, finished=? WHERE id=?",
-                  (status, json.dumps({"steps": done, "shots": shots}, ensure_ascii=False),
-                   db.now(), task_id))
-    db.audit(u["username"], "run_route", f"task {task_id} {ok_n}/{len(steps)} 步")
-    return {"task_id": task_id, "status": status, "steps": done, "shots": shots}
+                  (status, json.dumps(res_obj, ensure_ascii=False), db.now(), task_id))
+    db.audit(u["username"], "run_route",
+             f"task {task_id} {ok_n}/{len(done)} 步 auto_return={auto_return}({return_mode}) status={status}")
+    return {"task_id": task_id, "status": status, **res_obj}
+
+
+@app.post("/api/tasks/return_home")
+def return_home(request: Request, payload: dict | None = Body(default=None)):
+    """一键返航：根据基准点记录的实际已执行去程步骤，自动倒推路线回到原基准点。"""
+    u = require(request, "caregiver")
+    body = payload or {}
+    anc = _load_anchor()
+    pending = anc.get("pending_return_steps") or []
+    if not pending:
+        raise HTTPException(400, "当前没有待返航的已执行路线（或已在基准点）")
+    return_mode = str(body.get("return_mode", "reverse")).strip().lower()
+    if return_mode not in ("reverse", "turn_back"):
+        return_mode = "reverse"
+    plan_fwd = max(0.1, min(1.0, float(body.get("forward_speed", 0.35))))
+    plan_turn = max(10.0, min(120.0, float(body.get("turn_speed", 60))))
+    ret_steps = build_return_steps(pending, return_mode)
+
+    if body.get("dry_run"):
+        sim = simulate_route_pose(ret_steps, plan_fwd, plan_turn)
+        return {"ok": True, "dry_run": True, "return_mode": return_mode,
+                "steps": ret_steps, "n_steps": len(ret_steps), "summary": sim}
+
+    st = ctrl_json("/state")
+    if st.get("mode") != "real":
+        raise HTTPException(409, "仅真机模式可用")
+    if not body.get("confirm_real"):
+        raise HTTPException(409, "需现场确认：传 confirm_real=true（返航路径无障碍）")
+    if st.get("battery") is not None and st["battery"] < 20:
+        raise HTTPException(409, f"电量过低（{st['battery']}%）")
+
+    shot_dir = os.path.join(ROOT, "results", "patrol")
+    os.makedirs(shot_dir, exist_ok=True)
+    with db.conn() as c:
+        cur = c.execute(
+            "INSERT INTO tasks(kind, payload, status, result, created_by, created) "
+            "VALUES(?,?,?,?,?,?)",
+            ("return_home", json.dumps({
+                "return_mode": return_mode, "n_steps": len(ret_steps),
+                "forward_speed": plan_fwd, "turn_speed": plan_turn,
+            }, ensure_ascii=False), "running", "{}", u["username"], db.now()))
+        task_id = cur.lastrowid
+
+    done, shots, exec_ret, aborted = _execute_route_steps(
+        ret_steps, plan_fwd, plan_turn, task_id, shot_dir, phase="return", start_idx=1
+    )
+    if not aborted:
+        anc["pending_return_steps"] = []
+    else:
+        anc["pending_return_steps"] = pending + exec_ret
+    anc["last_task_id"] = task_id
+    _save_anchor(anc)
+
+    odom_after = None
+    try:
+        odom_after = _anchor_odom_diff(anc, ctrl_json("/state", timeout=3))
+    except Exception:
+        pass
+
+    ok_n = sum(1 for d in done if d["result"] == "ok")
+    status = "finished" if (not aborted and ok_n == len(ret_steps)) else "aborted"
+    res_obj = {
+        "steps": done, "shots": shots, "return_mode": return_mode,
+        "pending_return_count": len(anc.get("pending_return_steps") or []),
+        "anchor_diff": odom_after,
+    }
+    with db.conn() as c:
+        c.execute("UPDATE tasks SET status=?, result=?, finished=? WHERE id=?",
+                  (status, json.dumps(res_obj, ensure_ascii=False), db.now(), task_id))
+    db.audit(u["username"], "return_home", f"task {task_id} {ok_n}/{len(ret_steps)} 步 status={status}")
+    return {"task_id": task_id, "status": status, **res_obj}
 
 
 # ---------------- 数据中台 / 安全校验（Tier-1 MVP） ----------------
@@ -994,6 +1321,25 @@ async def upload_ranging_image(request: Request, image: UploadFile = File(...)):
     with open(out_path, "wb") as f:
         f.write(raw)
     db.audit(u["username"], "ranging_upload", f"{name} ({len(raw)}B)")
+    return {"ok": True, "file": name, "size": len(raw)}
+
+
+@app.post("/api/data-hub/capture")
+def capture_ranging_image(request: Request, payload: dict | None = Body(default=None)):
+    """一键从当前机器人图传抓拍并保存到 data/ep_ranging/images/，方便快速采集多材质测距图。"""
+    u = require(request, "admin")
+    raw = latest_frame()
+    tag = "".join(ch for ch in str((payload or {}).get("tag", "ep")) if ch.isalnum() or ch in "-_")[:24] or "ep"
+    img_dir = os.path.join(ROOT, "data", "ep_ranging", "images")
+    os.makedirs(img_dir, exist_ok=True)
+    name = f"{tag}_{time.strftime('%Y%m%d_%H%M%S')}.jpg"
+    out_path = os.path.join(img_dir, name)
+    if os.path.exists(out_path):
+        name = f"{tag}_{time.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:4]}.jpg"
+        out_path = os.path.join(img_dir, name)
+    with open(out_path, "wb") as f:
+        f.write(raw)
+    db.audit(u["username"], "ranging_capture", f"{name} ({len(raw)}B)")
     return {"ok": True, "file": name, "size": len(raw)}
 
 
