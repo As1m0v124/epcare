@@ -539,4 +539,10 @@ NYU `.mat` 的图像与深度是转置存储（旋转+镜像），还原后 AbsR
 - 新建 `tests/test_epcare.py`（**20/20 passed，1.95s**），测试中顺手修复 `recalibrate-commit` `absrel == 0.0` 被 `or 1.0` 误覆盖的金丝雀 Bug。
 
 ### 📌 待现场/5070 确认
-- 见 `docs/handoff_week7_2026-12-05.md`（5070 侧 11/30 会话导出、测距集 `9 → ≥30` 张多材质实拍、真机复测 1.0m 路线与双视角急停录屏）。
+- 见 `docs/handoff_week7_2026-12-05.md`（以下 5070 侧剩余项已于当晚收口）。
+
+### ✅ 5. 2026-12-05 晚（Windows RTX 5070 侧同步与第 7 周收口）
+- **GitHub 同步与双机自检**：本地 RTX 5070 仓库快进同步 60 个提交至 `acf2679`；安装 `pytest` 后复跑 `tests/test_epcare.py` **30/30 全绿**、`scripts/verify_epcare_z3_mutants.py` **10/10 击杀**、`eval_det_gt.py --by-class` 数值 100% 复现。
+- **补齐 5070 侧会话归档**：修复 `scripts/export_zcode_session.py` 对 Windows `session_` 前缀、反斜杠家目录路径脱敏与 UTF-8 元数据编码的兼容；导出 5070 完整会话 `session_295102c697a4cce9c0ad6cd0e503d1a7`（11/16–12/01 共 656 条消息 / 31 轮用户对话 / 679 次工具调用）至 `agent-sessions/2026-11-30/`，脱敏扫描 0 泄露，更新 `agent-sessions/INDEX.md` 并推送（`b31dab5`）。
+- **5070 CUDA 复测 `gdino_joint`**：30 帧结果写入 `results/det_gdino_joint_5070_gt30.jsonl` 与 `results/gt_eval.md`——类别感知 `mAP@0.5 = 0.5153`（与 Mac MPS `0.5155` 差 `<0.0002`），全量平均 `303.2ms`，剔除首帧冷启动后稳态 **`191.1ms/帧`**（较 Mac MPS `630.2ms` 快 **3.3×**），推送（`b4d706f`）。
+- **第 7 周提交包定稿**：完善 `submission/2026-12-08/`（`01_进度报告.md`、`02_视频讲解提纲.md`、`03_日志口头总结_提纲.md`、`04_提交清单.md`、`README.md` 与 `evidence/` 同步），勾销 `docs/handoff_week7_2026-12-05.md` 与 `docs/dual_hub_plan.md` 全部已完成项。
