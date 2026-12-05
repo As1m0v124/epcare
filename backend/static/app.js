@@ -740,7 +740,11 @@ const RT_ACTS = [
   ['forward', '前进'], ['backward', '后退'], ['left', '左移'], ['right', '右移'],
   ['turn_left', '左转'], ['turn_right', '右转'], ['wait', '等待'], ['photo', '拍照'], ['stop', '停止'],
 ];
-function rtActLabel(a) { const f = RT_ACTS.find(x => x[0] === a); return f ? f[1] : a; }
+function rtActLabel(a) {
+  if (a === 'homing_trim') return '基准点精微对准';
+  const f = RT_ACTS.find(x => x[0] === a);
+  return f ? f[1] : a;
+}
 function rtUnit(a) { return a === 'wait' ? '秒' : (a.startsWith('turn') ? '°' : 'm'); }
 
 function buildReturnStepsLocal(steps, mode) {
