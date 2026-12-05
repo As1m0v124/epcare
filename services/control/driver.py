@@ -168,7 +168,7 @@ class RealEPDriver(BaseDriver):
         self._keepalive_thread = None
         self._keepalive_failures = 0
         self._keepalive_interval = max(5.0, float(os.environ.get("EP_KEEPALIVE_INTERVAL", "15")))
-        self._keepalive_stale = max(10.0, float(os.environ.get("EP_KEEPALIVE_STALE", "20")))
+        self._keepalive_stale = max(10.0, float(os.environ.get("EP_KEEPALIVE_STALE", "45")))
 
     # ---------- 连接 ----------
     def connect(self):
@@ -310,7 +310,9 @@ class RealEPDriver(BaseDriver):
             time.sleep(self._keepalive_interval)
             if not self._running or not self.connected or self.ep is None:
                 continue
-            last_ok = max(self._last_telemetry_ts, self._last_cmd_ts)
+            if self._drive_running:
+                continue  # 遥控行驶中不发同步探测，避免抢占 SDK 通道
+            last_ok = max(self._last_telemetry_ts, self._last_cmd_ts, self._last_frame_ts)
             if time.time() - last_ok < self._keepalive_stale:
                 self._keepalive_failures = 0
                 continue
@@ -502,6 +504,7 @@ class RealEPDriver(BaseDriver):
         """按住走：后台 10Hz 重发速度，1.5 秒没有新指令自动停（防失联）。"""
         self._drive = (x, y, z)
         self._drive_deadline = time.time() + 1.5
+        self._last_cmd_ts = time.time()
         if self._drive_thread is None or not self._drive_thread.is_alive():
             self._drive_running = True
             self._drive_thread = threading.Thread(target=self._drive_loop, daemon=True)
