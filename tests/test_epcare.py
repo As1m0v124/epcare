@@ -627,6 +627,10 @@ def test_real_driver_jpeg_cache_and_instant_gripper():
     assert drv.grab("close", power=85) is True
     assert (time.perf_counter() - t0) * 1000 < 50.0
     assert calls == [("open", 85), ("pause", 0), ("close", 85)]
+    # 验证 SDK 返回 False 时 grab 透传 False（便于排查固件拒绝）
+    drv.ep.gripper.close = lambda power=80: False
+    assert drv.grab("close", power=80) is False
+    assert "gripper_status" in drv.state()
 
 
 # -------------------- 5. 标定测距模块安全边界测试 --------------------

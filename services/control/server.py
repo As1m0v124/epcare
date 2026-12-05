@@ -362,8 +362,9 @@ def grab(req: GrabReq):
     if req.action not in ("open", "close", "pause"):
         raise HTTPException(400, "action 只能是 open/close/pause")
     # 机械爪为 4 字节轻量直发指令（~25ms），不挤占慢动作队列，连按不报 429
-    d.grab(req.action, power=req.power)
-    return {"ok": True, "action": req.action, "power": req.power}
+    ok = d.grab(req.action, power=req.power)
+    return {"ok": bool(ok), "action": req.action, "power": req.power,
+            "gripper_status": getattr(d, "_gripper_status", None)}
 
 
 @app.post("/arm")
