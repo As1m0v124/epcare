@@ -270,9 +270,10 @@ th{color:var(--muted);font-weight:600}
 
   <section class="view" id="v-datahub">
     <h2>数据中台 · 测距标定</h2>
-    <div class="grid g2">
+    <div class="grid g3">
       <div class="panel"><h3>当前锁文件</h3><div id="dhLock" class="small">…</div></div>
-      <div class="panel"><h3>采集配额</h3><div id="dhQuota" class="small">…</div></div>
+      <div class="panel"><h3>采集配额（目标 ≥30 点）</h3><div id="dhQuota" class="small">…</div></div>
+      <div class="panel"><h3>方法 A / B / C 残差对比</h3><div id="dhABC" class="small">…</div></div>
     </div>
     <div class="panel" style="margin-top:12px">
       <h3>B 地平面标定滑块（预览）</h3>
@@ -286,13 +287,18 @@ th{color:var(--muted);font-weight:600}
       <div id="dhMsg" class="small"></div>
     </div>
     <div class="panel" style="margin-top:12px">
-      <h3>网页标注（点击图片底部接触点）</h3>
+      <h3>网页标注（上传实拍图 + 点击物体底部接触点）</h3>
+      <div class="row" style="margin-bottom:8px">
+        <input id="dhUploadFile" type="file" accept=".jpg,.jpeg,.png">
+        <button onclick="dhUploadImage()">上传实拍图</button>
+        <span id="dhUploadMsg" class="small"></span>
+      </div>
       <div class="row">
         <select id="dhImg" onchange="dhPickImage()"></select>
         <label class="small">物体 <input id="dhObj" value="水瓶" style="width:90px"></label>
         <label class="small">真值 m <input id="dhDist" type="number" step="0.1" value="0.6" style="width:80px"></label>
-        <label class="small">地面 <input id="dhSurface" value="瓷砖" style="width:70px"></label>
-        <label class="small">光照 <input id="dhLight" value="白天" style="width:70px"></label>
+        <label class="small">地面 <select id="dhSurface"><option>瓷砖</option><option>木地板</option><option>地垫</option></select></label>
+        <label class="small">光照 <select id="dhLight"><option>白天</option><option>夜晚</option></select></label>
       </div>
       <div style="position:relative;display:inline-block;margin-top:8px;max-width:100%">
         <img id="dhPic" style="max-width:100%;border-radius:8px;cursor:crosshair" onclick="dhClick(event)">
@@ -303,8 +309,8 @@ th{color:var(--muted);font-weight:600}
       <div id="dhSaveMsg" class="small"></div>
     </div>
     <div class="panel" style="margin-top:12px">
-      <h3>标定点（B 预测 vs 真值）</h3>
-      <table id="dhTable"><thead><tr><th>文件</th><th>物体</th><th>v_px</th><th>GT(m)</th><th>B 预测(m)</th><th>误差</th></tr></thead><tbody></tbody></table>
+      <h3>标定点（方法 A 针孔 vs 方法 B 标定 vs 真值）</h3>
+      <table id="dhTable"><thead><tr><th>文件</th><th>物体</th><th>材质/光照</th><th>v_px</th><th>GT(m)</th><th>A 针孔(m)</th><th>A 误差</th><th>B 预测(m)</th><th>B 误差</th></tr></thead><tbody></tbody></table>
     </div>
   </section>
 
@@ -967,7 +973,15 @@ async function loadDataHub(){
       `<div>数据集：${(lock.dataset&&lock.dataset.files)||'—'} 张 / ${(lock.dataset&&lock.dataset.points)||'—'} 点</div>`
     ].join('');
     const q=DH.quota||{};
-    $('#dhQuota').innerHTML=Object.keys(q).length?Object.entries(q).map(([k,v])=>`<div>${k}：${v} 张</div>`).join(''):'暂无';
+    const prog=`<div><b>进度：${DH.n_points||0} / ${DH.target_points||30} 点</b></div>`;
+    $('#dhQuota').innerHTML=prog+(Object.keys(q).length?Object.entries(q).map(([k,v])=>`<div>${k}：${v} 点</div>`).join(''):'暂无');
+    const ms=DH.methods_summary||{};
+    const ma=ms.method_a||{}, mb=ms.method_b||{}, mc=ms.method_c||{};
+    $('#dhABC').innerHTML=[
+      `<div>A 固定针孔：<b>${ma.mean_err_pct==null?'不适用(v≤180)':ma.mean_err_pct+'%'}</b>（${ma.valid||0} 点有效）</div>`,
+      `<div>B 地平面标定：<b>${mb.mean_err_pct==null?'—':mb.mean_err_pct+'%'}</b>（${mb.valid||0} 点）</div>`,
+      `<div>C 深度标定：<b>${mc.mean_err_pct!=null?mc.mean_err_pct+'%':(mc.eval_absrel_pct!=null?mc.eval_absrel_pct+'%（评测）':(mc.lock_absrel_pct!=null?mc.lock_absrel_pct+'%（锁）':'—'))}</b></div>`,
+    ].join('');
     const a=Number(b.a??90.12), yh=Number(b.y_h??-12);
     $('#dhA').value=a; $('#dhYh').value=yh;
     const sel=$('#dhImg'), imgs=DH.images||[], cur=sel.value;
@@ -990,7 +1004,21 @@ function dhRecalc(){
   const errs=pts.map(p=>p.err).filter(x=>x!=null);
   const mean=errs.length?errs.reduce((x,y)=>x+y,0)/errs.length:null;
   $('#dhSummary').innerHTML=`预览 AbsRel：<b>${mean==null?'—':mean.toFixed(2)+'%'}</b>（${errs.length}/${pts.length} 点有效）<br><span class="small">滑块只做预览；提交时后端按 CSV 重新拟合 B，并通过金丝雀门禁。</span>`;
-  $('#dhTable tbody').innerHTML=pts.map(p=>`<tr><td>${p.file||''}</td><td>${p.object||''}</td><td>${p.v_px}</td><td>${p.gt_m}</td><td>${p.z==null?'—':p.z.toFixed(3)}</td><td>${p.err==null?'—':p.err.toFixed(1)+'%'}</td></tr>`).join('')||'<tr><td colspan="6">暂无标定点</td></tr>';
+  $('#dhTable tbody').innerHTML=pts.map(p=>`<tr><td>${p.file||''}</td><td>${p.object||''}</td><td>${p.surface||''}/${p.light||''}</td><td>${p.v_px}</td><td>${p.gt_m}</td><td>${p.pred_a_m==null?'—':p.pred_a_m}</td><td>${p.err_a_pct==null?'—':p.err_a_pct+'%'}</td><td>${p.z==null?'—':p.z.toFixed(3)}</td><td>${p.err==null?'—':p.err.toFixed(1)+'%'}</td></tr>`).join('')||'<tr><td colspan="9">暂无标定点</td></tr>';
+}
+async function dhUploadImage(){
+  const inp=$('#dhUploadFile');
+  if(!inp||!inp.files||!inp.files.length){$('#dhUploadMsg').textContent='请先选择图片';return;}
+  const fd=new FormData(); fd.append('image',inp.files[0]);
+  try{
+    const res=await fetch('/api/data-hub/upload',{method:'POST',body:fd,credentials:'same-origin'});
+    const d=await res.json();
+    if(!res.ok)throw new Error(d.detail||res.status);
+    $('#dhUploadMsg').innerHTML=`<span class="chip ok">已上传</span> ${d.file}`;
+    inp.value='';
+    await loadDataHub();
+    $('#dhImg').value=d.file; dhPickImage();
+  }catch(e){$('#dhUploadMsg').innerHTML=`<span class="chip bad">上传失败</span> ${e.message}`}
 }
 function dhReset(){
   if(!DH)return;

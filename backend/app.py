@@ -852,7 +852,7 @@ def run_route(request: Request, payload: dict = Body(...)):
 # ---------------- 数据中台 / 安全校验（Tier-1 MVP） ----------------
 @app.get("/api/data-hub/ranging-overview")
 def ranging_overview(request: Request):
-    """测距标定进度与残差：3×2 材质×光照配额 + 每个点的 B/C 预测。"""
+    """测距标定进度与方法 A/B/C 残差：3×2 材质×光照配额 + 逐点 A/B/C 预测。"""
     require(request)
     from . import ranging_calib as rcal
     lock = rcal.load_lock()
@@ -862,6 +862,7 @@ def ranging_overview(request: Request):
         import csv as _csv
         rows = list(_csv.DictReader(open(csv_path, encoding="utf-8")))
     quota, points = {}, []
+    f_px_640, cam_h, h_half = 212.0, 0.25, 180.0
     for r in rows:
         key = f"{r.get('surface','?')}/{r.get('light','?')}"
         quota[key] = quota.get(key, 0) + 1
@@ -870,18 +871,90 @@ def ranging_overview(request: Request):
             u = float(r.get("u_px"))
         except (TypeError, ValueError):
             continue
+        # 方法 A：固定针孔 Z = f*H / (v - h/2)
+        za = (f_px_640 * cam_h / (v - h_half)) if v > h_half + 1.0 else None
+        if za is not None and not (0.05 < za < 20):
+            za = None
+        # 方法 B：地平面标定 Z = a / (v - y_h)
         zb = rcal.row_to_distance(v, lock)
+        # 方法 C：若 CSV 含 disp 列则用锁文件深度标定参数计算
         zc = None
-        points.append({"file": r.get("file"), "object": r.get("object"),
-                       "u_px": u, "v_px": v, "gt_m": gt,
-                       "pred_b_m": round(zb, 3) if zb else None,
-                       "err_b_pct": round(abs(zb - gt) / gt * 100, 1) if zb else None})
-    errs = [p["err_b_pct"] for p in points if p["err_b_pct"] is not None]
+        if r.get("disp") not in (None, ""):
+            try:
+                zc = rcal.depth_to_distance(float(r["disp"]), lock)
+            except (TypeError, ValueError):
+                zc = None
+        points.append({
+            "file": r.get("file"), "object": r.get("object"),
+            "surface": r.get("surface", ""), "light": r.get("light", ""),
+            "u_px": u, "v_px": v, "gt_m": gt,
+            "pred_a_m": round(za, 3) if za else None,
+            "err_a_pct": round(abs(za - gt) / gt * 100, 1) if za else None,
+            "pred_b_m": round(zb, 3) if zb else None,
+            "err_b_pct": round(abs(zb - gt) / gt * 100, 1) if zb else None,
+            "pred_c_m": round(zc, 3) if zc else None,
+            "err_c_pct": round(abs(zc - gt) / gt * 100, 1) if zc else None,
+        })
+    errs_a = [p["err_a_pct"] for p in points if p["err_a_pct"] is not None]
+    errs_b = [p["err_b_pct"] for p in points if p["err_b_pct"] is not None]
+    errs_c = [p["err_c_pct"] for p in points if p["err_c_pct"] is not None]
+    eval_c_pct = None
+    eval_json = os.path.join(ROOT, "results", "ep_ranging_eval.json")
+    if os.path.exists(eval_json):
+        try:
+            ev = json.load(open(eval_json, encoding="utf-8"))
+            mc_abs = (ev.get("method_c") or ev.get("C") or {}).get("absrel")
+            if mc_abs is not None:
+                eval_c_pct = round(float(mc_abs) * 100, 2)
+        except Exception:
+            pass
+    lock_c_abs = (lock.get("method_c") or {}).get("absrel")
     img_dir = os.path.join(ROOT, "data", "ep_ranging", "images")
     images = sorted(os.listdir(img_dir)) if os.path.isdir(img_dir) else []
-    return {"quota": quota, "n_points": len(points),
-            "mean_err_b_pct": round(sum(errs) / len(errs), 2) if errs else None,
-            "lock": lock, "points": points, "images": images}
+    return {
+        "quota": quota,
+        "n_points": len(points),
+        "target_points": 30,
+        "mean_err_a_pct": round(sum(errs_a) / len(errs_a), 2) if errs_a else None,
+        "mean_err_b_pct": round(sum(errs_b) / len(errs_b), 2) if errs_b else None,
+        "mean_err_c_pct": round(sum(errs_c) / len(errs_c), 2) if errs_c else None,
+        "methods_summary": {
+            "method_a": {"mean_err_pct": round(sum(errs_a) / len(errs_a), 2) if errs_a else None, "valid": len(errs_a)},
+            "method_b": {"mean_err_pct": round(sum(errs_b) / len(errs_b), 2) if errs_b else None, "valid": len(errs_b)},
+            "method_c": {
+                "mean_err_pct": round(sum(errs_c) / len(errs_c), 2) if errs_c else None,
+                "lock_absrel_pct": round(float(lock_c_abs) * 100, 2) if lock_c_abs is not None else None,
+                "eval_absrel_pct": eval_c_pct,
+                "valid": len(errs_c),
+            },
+        },
+        "lock": lock, "points": points, "images": images,
+    }
+
+
+@app.post("/api/data-hub/upload")
+async def upload_ranging_image(request: Request, image: UploadFile = File(...)):
+    """网页直接上传实拍测距图到 data/ep_ranging/images/（供立即点选底部接触点）。"""
+    u = require(request, "admin")
+    raw_name = os.path.basename(image.filename or "")
+    ext = os.path.splitext(raw_name)[1].lower()
+    if ext not in (".jpg", ".jpeg", ".png"):
+        raise HTTPException(400, "仅支持 .jpg / .jpeg / .png 图片")
+    raw = await image.read()
+    if not raw or len(raw) > 10 * 1024 * 1024:
+        raise HTTPException(400, "图片为空或超过 10MB 上限")
+    stem = "".join(ch for ch in os.path.splitext(raw_name)[0] if ch.isalnum() or ch in "-_中文")[:40] or "ranging"
+    img_dir = os.path.join(ROOT, "data", "ep_ranging", "images")
+    os.makedirs(img_dir, exist_ok=True)
+    name = f"{stem}{ext}"
+    out_path = os.path.join(img_dir, name)
+    if os.path.exists(out_path):
+        name = f"{stem}_{int(time.time())}{ext}"
+        out_path = os.path.join(img_dir, name)
+    with open(out_path, "wb") as f:
+        f.write(raw)
+    db.audit(u["username"], "ranging_upload", f"{name} ({len(raw)}B)")
+    return {"ok": True, "file": name, "size": len(raw)}
 
 
 @app.get("/api/data-hub/image/{name}")
