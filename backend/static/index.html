@@ -584,7 +584,7 @@ async function sendDrive(){
     const ks=document.querySelector('#keyState'); if(ks) ks.textContent='遥控失败：'+m;
   }
 }
-function stopAll(){ pressed.clear(); lastDrive=''; if(driveHb){clearInterval(driveHb);driveHb=null;} api('/api/control/stop_drive',{method:'POST'}).catch(()=>{}); }
+function stopAll(){ pressed.clear(); lastDrive=''; if(driveHb){clearInterval(driveHb);driveHb=null;} api('/api/control/stop_drive',{method:'POST'}).catch(()=>{}); armStopAll(); }
 document.addEventListener('keydown',e=>{
   if(!$('#v-cockpit').classList.contains('on'))return;
   const k=(e.key||'').toLowerCase();
@@ -605,60 +605,47 @@ function bindDpad(){
   });
 }
 bindDpad();
-async function armSend(a){
+// 机械臂流式按住连动（与底盘 drive_hold 同一套按住走/松手停，零额外轮询）
+const armPressed=new Set();
+let lastArm='', armHb=null;
+function armBody(){
+  return {
+    dx_mm:(armPressed.has('xp')?14:0)-(armPressed.has('xm')?14:0),
+    dy_mm:(armPressed.has('yp')?14:0)-(armPressed.has('ym')?14:0),
+  };
+}
+async function sendArm(){
+  const b=armBody(); const key=JSON.stringify(b);
+  const moving=!!(b.dx_mm||b.dy_mm);
+  if(key===lastArm) return; lastArm=key;
   const ks=document.querySelector('#keyState');
-  const names={xp:'前伸',xm:'后收',yp:'上升',ym:'下降'};
-  if(ks) ks.textContent='机械臂：'+names[a]+'（按住中）';
-  const body = a==='xp'?{x_mm:10,y_mm:0}:a==='xm'?{x_mm:-10,y_mm:0}
-             : a==='yp'?{x_mm:0,y_mm:10}:{x_mm:0,y_mm:-10};
-  try{ await api('/api/control/arm',{method:'POST',body:JSON.stringify(body)}); }
-  catch(e){
+  if(ks) ks.textContent='机械臂：dx='+b.dx_mm+' dy='+b.dy_mm+(moving?'（连动中）':'（已停）');
+  try{
+    if(moving){
+      await api('/api/control/arm_hold',{method:'POST',body:JSON.stringify(b)});
+      if(!armHb) armHb=setInterval(()=>{const nb=armBody(); if(nb.dx_mm||nb.dy_mm) api('/api/control/arm_hold',{method:'POST',body:JSON.stringify(nb)}).catch(()=>{});},350);
+    }else{
+      if(armHb){clearInterval(armHb);armHb=null;}
+      await api('/api/control/stop_arm',{method:'POST'});
+    }
+  }catch(e){
     const m=''+e.message;
     if(m.includes('423')||m.includes('急停')) toast('急停中：先点右上角「解除急停」');
     else if(!m.includes('忙')) toast('机械臂失败：'+m);
   }
 }
-async function armPos(){
-  try{const st=await api('/api/control/state');return st.arm_pos;}catch(e){return null;}
-}
-async function armStep(a){
-  const p0=await armPos();
-  await armSend(a);
-  for(let i=0;i<20;i++){
-    await new Promise(r=>setTimeout(r,150));
-    const p1=await armPos();
-    if(p0&&p1){
-      const d=Math.abs(p1[0]-p0[0])+Math.abs(p1[1]-p0[1]);
-      if(d>=3) return 'moved';
-    }
-  }
-  return 'stuck';
+function armStart(a){ if(!armPressed.has(a)){ armPressed.add(a); sendArm(); } }
+function armStop(a){ if(armPressed.delete(a)) sendArm(); }
+function armStopAll(){
+  if(!armPressed.size&&!armHb) return;
+  armPressed.clear(); lastArm='';
+  if(armHb){clearInterval(armHb);armHb=null;}
+  api('/api/control/stop_arm',{method:'POST'}).catch(()=>{});
 }
 async function grabAct(action){
   try{await api('/api/control/grab',{method:'POST',body:JSON.stringify({action})});toast('爪子：'+(action==='open'?'张开':'闭合'));}
   catch(e){toast('爪子失败：'+e.message)}
 }
-const armActive={};
-async function armLoop(a){
-  let fails=0;
-  while(armActive[a]){
-    const r = await armStep(a);
-    if(r==='stuck'){
-      fails++;
-      if(fails>=2){
-        const ks=document.querySelector('#keyState');
-        if(ks) ks.textContent='机械臂已到限位（'+JSON.stringify(await armPos())+'），换方向试试';
-        armActive[a]=false;
-        break;
-      }
-    }else{
-      fails=0;
-    }
-    await new Promise(r=>setTimeout(r,60));
-  }
-}
-function armStart(a){ if(armActive[a]) return; armActive[a]=true; armLoop(a); }
-function armStop(a){ armActive[a]=false; }
 function bindArm(){
   $$('#armpad button[data-arm]').forEach(b=>{
     b.addEventListener('pointerdown',ev=>{ev.preventDefault(); armStart(b.dataset.arm);});

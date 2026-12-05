@@ -209,6 +209,11 @@ class ArmReq(BaseModel):
     wait: bool = True
 
 
+class ArmHoldReq(BaseModel):
+    dx_mm: float = 0.0
+    dy_mm: float = 0.0
+
+
 class LimitsReq(BaseModel):
     speed_limit: Optional[float] = None
     max_move: Optional[float] = None
@@ -360,6 +365,24 @@ def arm(req: ArmReq):
         raise HTTPException(400, f"机械臂单次位移超限（>{_state['arm_limit_mm']}mm）")
     # 队列模式下必须等动作完成再执行下一条，否则 SDK 报 already performing
     submit_action(d.arm_move, req.x_mm, req.y_mm, True if not LEGACY else req.wait)
+    return {"ok": True}
+
+
+@app.post("/arm_hold")
+def arm_hold(req: ArmHoldReq):
+    d = require_driver()
+    guard_motion(d)
+    if abs(req.dx_mm) > _state["arm_limit_mm"] or abs(req.dy_mm) > _state["arm_limit_mm"]:
+        raise HTTPException(400, f"机械臂单步超限（>{_state['arm_limit_mm']}mm）")
+    d.arm_hold(req.dx_mm, req.dy_mm)
+    return {"ok": True}
+
+
+@app.post("/stop_arm")
+def stop_arm():
+    d = driver()
+    if d and d.connected:
+        d.stop_arm()
     return {"ok": True}
 
 
