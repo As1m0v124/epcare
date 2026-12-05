@@ -690,18 +690,28 @@ function getPatrolCaptureOpts() {
 }
 
 async function loadPatrolShots() {
-  const box = $('#patrolShotGallery'), meta = $('#patrolShotMeta');
+  const box = $('#patrolShotGallery'), meta = $('#patrolShotMeta'), sel = $('#patrolShotFolder');
   if (!box) return;
+  const curFolder = sel ? sel.value : '';
   try {
-    const r = await api('/api/patrol/shots?limit=36');
+    const q = curFolder ? `?folder=${encodeURIComponent(curFolder)}&limit=60` : '?limit=48';
+    const r = await api('/api/patrol/shots' + q);
+    const folders = r.folders || [];
+    if (sel) {
+      sel.innerHTML = '<option value="">全部巡检文件夹（' + folders.length + ' 次）</option>' +
+        folders.map(f => `<option value="${f.name}">${f.name}（${f.count} 张）</option>`).join('');
+      if (curFolder && folders.some(f => f.name === curFolder)) sel.value = curFolder;
+    }
     const list = r.shots || [];
-    setText(meta, `共保存 ${r.total || 0} 张巡检图片（目录：results/patrol/），当前展示最新 ${list.length} 张`);
+    setText(meta, curFolder
+      ? `文件夹 ${curFolder}：共 ${r.total || 0} 张（目录：results/patrol/${curFolder}/）`
+      : `共 ${folders.length} 个巡检任务文件夹、${r.total || 0} 张图片（按时间分类于 results/patrol/）`);
     box.innerHTML = list.length
       ? list.map(s => `<a class="shot-card" href="${s.url}" target="_blank" title="${s.rel}">
           <img loading="lazy" src="${s.url}" alt="${s.file}">
-          <div class="shot-cap"><b>${s.group}</b> · ${s.file}<br>${s.time}</div>
+          <div class="shot-cap"><b>${s.group}</b><br>${s.file} · ${s.time.slice(11)}</div>
         </a>`).join('')
-      : '<div class="small">还没有巡检抓拍图片。勾选「巡检中自动定时抓拍」并运行路线即可自动留存。</div>';
+      : '<div class="small">暂无巡检图片。勾选「巡检中自动定时抓拍」并运行路线即可自动按任务时间建文件夹保存。</div>';
   } catch (e) { setText(meta, '相册加载失败：' + e.message); }
 }
 
