@@ -122,7 +122,7 @@ th{color:var(--muted);font-weight:600}
         <div class="row" id="dpad" onclick="document.activeElement&&document.activeElement.blur()">
           <button data-dir="q">↺ 左转</button><button data-dir="w">▲ 前进</button><button data-dir="e">右转 ↻</button>
           <button data-dir="a">◀ 左移</button><button data-dir="s">▼ 后退</button><button data-dir="d">右移 ▶</button>
-          <label class="small" style="margin-left:6px">档位 <select id="driveGear" onchange="this.blur()"><option value="slow">慢 0.2</option><option value="mid" selected>中 0.35</option><option value="fast">快 0.5</option></select></label>
+          <label class="small" style="margin-left:6px">档位 <select id="driveGear" onclick="event.stopPropagation()" onchange="this.blur()"><option value="slow">慢 0.2</option><option value="mid" selected>中 0.35</option><option value="fast">快 0.5</option></select></label>
         </div>
         <div class="row" id="armpad" onclick="document.activeElement&&document.activeElement.blur()">
           <span class="small">机械臂</span>
@@ -565,6 +565,7 @@ const pressed=new Set();
 let lastDrive='';
 let driveHb=null;
 let driveSeq=0;
+function nextDriveSeq(){ driveSeq=Math.max(driveSeq+1, Date.now()*100); return driveSeq; }
 function driveBody(){
   const g=($('#driveGear')&&$('#driveGear').value)||'mid';
   const sp=g==='slow'?0.2:(g==='fast'?0.5:0.35);
@@ -580,13 +581,13 @@ async function sendDrive(){
   const b=driveBody(); const key=JSON.stringify(b);
   const moving=!!(b.x||b.y||b.z);
   if(key===lastDrive) return; lastDrive=key;
-  const seq=++driveSeq;
+  const seq=nextDriveSeq();
   try{
     const ks=document.querySelector('#keyState');
     if(ks) ks.textContent='底盘：x='+b.x.toFixed(1)+' y='+b.y.toFixed(1)+' z='+b.z.toFixed(0)+(moving?'（按住中）':'（已停）');
     if(moving){
       await api('/api/control/drive_hold',{method:'POST',body:JSON.stringify({...b,seq})});
-      if(!driveHb) driveHb=setInterval(()=>{const nb=driveBody(); if(nb.x||nb.y||nb.z) api('/api/control/drive_hold',{method:'POST',body:JSON.stringify({...nb,seq:++driveSeq})}).catch(()=>{});},350);
+      if(!driveHb) driveHb=setInterval(()=>{const nb=driveBody(); if(nb.x||nb.y||nb.z) api('/api/control/drive_hold',{method:'POST',body:JSON.stringify({...nb,seq:nextDriveSeq()})}).catch(()=>{});},350);
     }else{
       if(driveHb){clearInterval(driveHb);driveHb=null;}
       await api('/api/control/stop_drive',{method:'POST',body:JSON.stringify({seq})});
@@ -599,9 +600,10 @@ async function sendDrive(){
     const ks=document.querySelector('#keyState'); if(ks) ks.textContent='遥控失败：'+m;
   }
 }
-function stopAll(){ pressed.clear(); lastDrive=''; if(driveHb){clearInterval(driveHb);driveHb=null;} api('/api/control/stop_drive',{method:'POST',body:JSON.stringify({seq:++driveSeq})}).catch(()=>{}); armStopAll(); }
+function stopAll(){ pressed.clear(); lastDrive=''; if(driveHb){clearInterval(driveHb);driveHb=null;} api('/api/control/stop_drive',{method:'POST',body:JSON.stringify({seq:nextDriveSeq()})}).catch(()=>{}); armStopAll(); }
 document.addEventListener('keydown',e=>{
   if(!$('#v-cockpit').classList.contains('on'))return;
+  if(['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return;
   const k=(e.key||'').toLowerCase();
   if(['w','a','s','d','q','e'].includes(k)){ e.preventDefault(); if(!pressed.has(k)){pressed.add(k);sendDrive();} }
 });
