@@ -1,0 +1,686 @@
+{
+  "window": "2026-12-05T15:50:00+",
+  "count": 96,
+  "events": [
+    {
+      "ts": "2026-12-05T15:50:38",
+      "event": "estop"
+    },
+    {
+      "ts": "2026-12-05T15:50:38",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T15:50:38",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T15:50:38",
+      "event": "clear_estop"
+    },
+    {
+      "ts": "2026-12-05T15:50:39",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 90.0,
+      "turned_deg": 90.81,
+      "target_yaw": null,
+      "yaw_scale": 1.0,
+      "dur_s": 0.47
+    },
+    {
+      "ts": "2026-12-05T15:50:39",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 90.0,
+      "turned_deg": 90.81,
+      "target_yaw": null,
+      "yaw_scale": 1.0,
+      "dur_s": 0.49
+    },
+    {
+      "ts": "2026-12-05T15:50:41",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 97.2,
+      "turned_deg": 96.76,
+      "target_yaw": null,
+      "yaw_scale": 1.08,
+      "dur_s": 1.48
+    },
+    {
+      "ts": "2026-12-05T15:50:43",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 90.0,
+      "turned_deg": 86.88,
+      "target_yaw": 90.0,
+      "yaw_scale": 1.0,
+      "dur_s": 1.27
+    },
+    {
+      "ts": "2026-12-05T15:53:48",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 90.0,
+      "turned_deg": 90.43,
+      "target_yaw": -3.22,
+      "yaw_scale": 1.0,
+      "dur_s": 2.04
+    },
+    {
+      "ts": "2026-12-05T15:53:56",
+      "event": "estop"
+    },
+    {
+      "ts": "2026-12-05T15:53:59",
+      "event": "clear_estop"
+    },
+    {
+      "ts": "2026-12-05T15:55:19",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 90.0,
+      "turned_deg": 90.03,
+      "target_yaw": 174.57,
+      "yaw_scale": 1.0,
+      "dur_s": 1.96
+    },
+    {
+      "ts": "2026-12-05T15:55:38",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 90.0,
+      "turned_deg": 90.02,
+      "target_yaw": -97.21,
+      "yaw_scale": 1.0,
+      "dur_s": 2.0
+    },
+    {
+      "ts": "2026-12-05T15:55:58",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 90.0,
+      "turned_deg": 89.71,
+      "target_yaw": 174.71,
+      "yaw_scale": 1.0,
+      "dur_s": 1.99
+    },
+    {
+      "ts": "2026-12-05T15:56:03",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 90.0,
+      "turned_deg": 89.65,
+      "target_yaw": 82.91,
+      "yaw_scale": 1.0,
+      "dur_s": 1.88
+    },
+    {
+      "ts": "2026-12-05T15:56:33",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.63,
+      "target_yaw": -8.95,
+      "yaw_scale": 1.02,
+      "dur_s": 1.98
+    },
+    {
+      "ts": "2026-12-05T15:56:35",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.76,
+      "target_yaw": -95.38,
+      "yaw_scale": 1.02,
+      "dur_s": 1.93
+    },
+    {
+      "ts": "2026-12-05T15:56:37",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.76,
+      "target_yaw": -113.83,
+      "yaw_scale": 1.02,
+      "dur_s": 1.91
+    },
+    {
+      "ts": "2026-12-05T15:56:40",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.41,
+      "target_yaw": -107.7,
+      "yaw_scale": 1.02,
+      "dur_s": 1.98
+    },
+    {
+      "ts": "2026-12-05T15:57:01",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.51,
+      "target_yaw": -4.86,
+      "yaw_scale": 1.02,
+      "dur_s": 1.99
+    },
+    {
+      "ts": "2026-12-05T15:57:10",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 92.3,
+      "target_yaw": -94.86,
+      "yaw_scale": 1.02,
+      "dur_s": 1.97
+    },
+    {
+      "ts": "2026-12-05T15:57:20",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.85,
+      "target_yaw": -4.86,
+      "yaw_scale": 1.02,
+      "dur_s": 2.01
+    },
+    {
+      "ts": "2026-12-05T15:57:29",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 92.02,
+      "target_yaw": -94.86,
+      "yaw_scale": 1.02,
+      "dur_s": 1.97
+    },
+    {
+      "ts": "2026-12-05T15:58:27",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.71,
+      "target_yaw": -4.92,
+      "yaw_scale": 1.02,
+      "dur_s": 1.99
+    },
+    {
+      "ts": "2026-12-05T15:58:36",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 92.06,
+      "target_yaw": -94.92,
+      "yaw_scale": 1.02,
+      "dur_s": 1.97
+    },
+    {
+      "ts": "2026-12-05T15:58:42",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 92.04,
+      "target_yaw": -4.92,
+      "yaw_scale": 1.02,
+      "dur_s": 1.96
+    },
+    {
+      "ts": "2026-12-05T15:58:44",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.83,
+      "target_yaw": 85.08,
+      "yaw_scale": 1.02,
+      "dur_s": 2.03
+    },
+    {
+      "ts": "2026-12-05T15:58:50",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 92.75,
+      "target_yaw": 175.08,
+      "yaw_scale": 1.02,
+      "dur_s": 1.98
+    },
+    {
+      "ts": "2026-12-05T15:58:59",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.64,
+      "target_yaw": 85.08,
+      "yaw_scale": 1.02,
+      "dur_s": 1.94
+    },
+    {
+      "ts": "2026-12-05T15:59:05",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 92.33,
+      "target_yaw": -4.92,
+      "yaw_scale": 1.02,
+      "dur_s": 2.01
+    },
+    {
+      "ts": "2026-12-05T15:59:07",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.47,
+      "target_yaw": -94.92,
+      "yaw_scale": 1.02,
+      "dur_s": 1.98
+    },
+    {
+      "ts": "2026-12-05T15:59:07",
+      "event": "rotate_done",
+      "target_deg": 6.39,
+      "effective_deg": 6.52,
+      "turned_deg": 6.65,
+      "target_yaw": -94.92,
+      "yaw_scale": 1.02,
+      "dur_s": 0.43
+    },
+    {
+      "ts": "2026-12-05T16:07:01",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.86,
+      "target_yaw": -5.65,
+      "yaw_scale": 1.02,
+      "dur_s": 2.04
+    },
+    {
+      "ts": "2026-12-05T16:07:10",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.87,
+      "target_yaw": -95.65,
+      "yaw_scale": 1.02,
+      "dur_s": 2.04
+    },
+    {
+      "ts": "2026-12-05T16:07:16",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.71,
+      "target_yaw": -5.65,
+      "yaw_scale": 1.02,
+      "dur_s": 2.0
+    },
+    {
+      "ts": "2026-12-05T16:07:18",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.59,
+      "target_yaw": 84.35,
+      "yaw_scale": 1.02,
+      "dur_s": 1.95
+    },
+    {
+      "ts": "2026-12-05T16:07:24",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.95,
+      "target_yaw": 174.35,
+      "yaw_scale": 1.02,
+      "dur_s": 1.98
+    },
+    {
+      "ts": "2026-12-05T16:07:33",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.68,
+      "target_yaw": 84.35,
+      "yaw_scale": 1.02,
+      "dur_s": 2.01
+    },
+    {
+      "ts": "2026-12-05T16:07:39",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.41,
+      "target_yaw": -5.65,
+      "yaw_scale": 1.02,
+      "dur_s": 1.96
+    },
+    {
+      "ts": "2026-12-05T16:07:41",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.83,
+      "target_yaw": -95.65,
+      "yaw_scale": 1.02,
+      "dur_s": 1.94
+    },
+    {
+      "ts": "2026-12-05T16:07:42",
+      "event": "rotate_done",
+      "target_deg": 5.67,
+      "effective_deg": 5.78,
+      "turned_deg": 5.29,
+      "target_yaw": -95.65,
+      "yaw_scale": 1.02,
+      "dur_s": 0.36
+    },
+    {
+      "ts": "2026-12-05T16:10:32",
+      "event": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:10:32",
+      "event": "move_cancelled",
+      "phase": "rotate"
+    },
+    {
+      "ts": "2026-12-05T16:10:32",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 35.45,
+      "target_yaw": -4.29,
+      "yaw_scale": 1.02,
+      "dur_s": 0.77
+    },
+    {
+      "ts": "2026-12-05T16:10:35",
+      "event": "clear_estop"
+    },
+    {
+      "ts": "2026-12-05T16:10:42",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.72,
+      "target_yaw": 41.18,
+      "yaw_scale": 1.02,
+      "dur_s": 2.04
+    },
+    {
+      "ts": "2026-12-05T16:10:44",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.69,
+      "target_yaw": 131.18,
+      "yaw_scale": 1.02,
+      "dur_s": 1.95
+    },
+    {
+      "ts": "2026-12-05T16:10:46",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.67,
+      "target_yaw": 41.18,
+      "yaw_scale": 1.02,
+      "dur_s": 1.97
+    },
+    {
+      "ts": "2026-12-05T16:10:48",
+      "event": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:10:48",
+      "event": "move_cancelled",
+      "phase": "translate"
+    },
+    {
+      "ts": "2026-12-05T16:10:58",
+      "event": "clear_estop"
+    },
+    {
+      "ts": "2026-12-05T16:11:04",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.77,
+      "target_yaw": 130.95,
+      "yaw_scale": 1.02,
+      "dur_s": 1.92
+    },
+    {
+      "ts": "2026-12-05T16:11:06",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.64,
+      "target_yaw": 40.95,
+      "yaw_scale": 1.02,
+      "dur_s": 1.95
+    },
+    {
+      "ts": "2026-12-05T16:11:08",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.43,
+      "target_yaw": -49.05,
+      "yaw_scale": 1.02,
+      "dur_s": 2.06
+    },
+    {
+      "ts": "2026-12-05T16:11:10",
+      "event": "rotate_done",
+      "target_deg": 90.0,
+      "effective_deg": 91.8,
+      "turned_deg": 91.52,
+      "target_yaw": -139.05,
+      "yaw_scale": 1.02,
+      "dur_s": 1.85
+    },
+    {
+      "ts": "2026-12-05T16:11:15",
+      "event": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:11:15",
+      "event": "move_cancelled",
+      "phase": "translate"
+    },
+    {
+      "ts": "2026-12-05T16:11:22",
+      "event": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:11:23",
+      "event": "clear_estop"
+    },
+    {
+      "ts": "2026-12-05T16:15:57",
+      "event": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:06",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:06",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:06",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:06",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:06",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:07",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:07",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:07",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:07",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:07",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:07",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:07",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:07",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:08",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:08",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:08",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:08",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:08",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:08",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:08",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:08",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:08",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:08",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:08",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:08",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:09",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:09",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:10",
+      "event": "clear_estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:23",
+      "event": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:24",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:24",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:25",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:26",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:28",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:28",
+      "event": "reject",
+      "reason": "estop"
+    },
+    {
+      "ts": "2026-12-05T16:16:30",
+      "event": "clear_estop"
+    }
+  ]
+}

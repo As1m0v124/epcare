@@ -1,0 +1,3900 @@
+{
+  "exported_at": "2026-12-05T16:18:00",
+  "count": 34,
+  "tasks": [
+    {
+      "id": 34,
+      "kind": "route",
+      "payload": {
+        "steps": [
+          {
+            "action": "forward",
+            "note": "",
+            "value": 3.0,
+            "speed": 1.0
+          },
+          {
+            "action": "turn_right",
+            "note": "",
+            "value": 90.0
+          },
+          {
+            "action": "turn_right",
+            "note": "",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "",
+            "value": 3.0
+          }
+        ],
+        "forward_speed": 0.35,
+        "turn_speed": 60.0
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "action": "forward",
+            "value": 3.0,
+            "chunks": 6,
+            "result": "ok"
+          },
+          {
+            "step": 2,
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 3,
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 4,
+            "action": "forward",
+            "value": 3.0,
+            "chunks": 6,
+            "result": "ok"
+          }
+        ],
+        "shots": []
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T14:04:17",
+      "finished": "2026-12-05T14:04:54"
+    },
+    {
+      "id": 35,
+      "kind": "route",
+      "payload": {
+        "steps": [
+          {
+            "action": "forward",
+            "note": "",
+            "value": 2.0
+          },
+          {
+            "action": "backward",
+            "note": "",
+            "value": 2.0
+          }
+        ],
+        "forward_speed": 0.35,
+        "turn_speed": 60.0
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "action": "forward",
+            "value": 2.0,
+            "chunks": 2,
+            "result": "ok"
+          },
+          {
+            "step": 2,
+            "action": "backward",
+            "value": 2.0,
+            "chunks": 2,
+            "result": "ok"
+          }
+        ],
+        "shots": []
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T14:14:58",
+      "finished": "2026-12-05T14:15:10"
+    },
+    {
+      "id": 36,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "forward",
+            "note": "向前巡检",
+            "value": 0.5
+          },
+          {
+            "action": "turn_right",
+            "note": "终点拍照",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "",
+            "value": 1.0
+          }
+        ],
+        "forward_speed": 0.35,
+        "turn_speed": 60.0,
+        "auto_return": true,
+        "return_mode": "reverse"
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 0.5,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 2,
+            "phase": "outbound",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 3,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 1.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 4,
+            "phase": "return",
+            "action": "backward",
+            "value": 1.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 5,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 6,
+            "phase": "return",
+            "action": "backward",
+            "value": 0.5,
+            "chunks": 1,
+            "result": "ok"
+          }
+        ],
+        "shots": [],
+        "auto_return": true,
+        "return_mode": "reverse",
+        "pending_return_count": 0,
+        "anchor_diff": {
+          "rel_x_m": -0.0203,
+          "rel_y_m": -0.0098,
+          "dist_m": 0.0225,
+          "yaw_diff_deg": 0.86
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:19:28",
+      "finished": "2026-12-05T15:19:41"
+    },
+    {
+      "id": 37,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "forward",
+            "note": "向前巡检",
+            "value": 0.5
+          },
+          {
+            "action": "turn_right",
+            "note": "终点拍照",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "",
+            "value": 1.0
+          }
+        ],
+        "forward_speed": 0.35,
+        "turn_speed": 60.0,
+        "auto_return": true,
+        "return_mode": "turn_back"
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 0.5,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 2,
+            "phase": "outbound",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 3,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 1.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 4,
+            "phase": "return",
+            "action": "turn_right",
+            "value": 180.0,
+            "chunks": 2,
+            "result": "ok"
+          },
+          {
+            "step": 5,
+            "phase": "return",
+            "action": "forward",
+            "value": 1.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 6,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 7,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.5,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 8,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 180.0,
+            "chunks": 2,
+            "result": "ok"
+          }
+        ],
+        "shots": [],
+        "auto_return": true,
+        "return_mode": "turn_back",
+        "pending_return_count": 0,
+        "anchor_diff": {
+          "rel_x_m": 0.0226,
+          "rel_y_m": 0.0186,
+          "dist_m": 0.0293,
+          "yaw_diff_deg": 2.32
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:19:51",
+      "finished": "2026-12-05T15:20:11"
+    },
+    {
+      "id": 38,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "forward",
+            "note": "",
+            "value": 2.0
+          },
+          {
+            "action": "turn_right",
+            "note": "",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "",
+            "value": 3.0
+          }
+        ],
+        "forward_speed": 0.35,
+        "turn_speed": 60.0,
+        "auto_return": true,
+        "return_mode": "turn_back"
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 2.0,
+            "chunks": 2,
+            "result": "ok"
+          },
+          {
+            "step": 2,
+            "phase": "outbound",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 3,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 3.0,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 4,
+            "phase": "return",
+            "action": "turn_right",
+            "value": 180.0,
+            "chunks": 2,
+            "result": "ok"
+          },
+          {
+            "step": 5,
+            "phase": "return",
+            "action": "forward",
+            "value": 1.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 6,
+            "phase": "return",
+            "action": "forward",
+            "value": 1.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 7,
+            "phase": "return",
+            "action": "forward",
+            "value": 1.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 8,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 9,
+            "phase": "return",
+            "action": "forward",
+            "value": 1.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 10,
+            "phase": "return",
+            "action": "forward",
+            "value": 1.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 11,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 180.0,
+            "chunks": 2,
+            "result": "ok"
+          }
+        ],
+        "shots": [],
+        "auto_return": true,
+        "return_mode": "turn_back",
+        "pending_return_count": 0,
+        "anchor_diff": {
+          "rel_x_m": 0.0579,
+          "rel_y_m": 0.0641,
+          "dist_m": 0.0864,
+          "yaw_diff_deg": -1.0
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:21:17",
+      "finished": "2026-12-05T15:21:57"
+    },
+    {
+      "id": 39,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "forward",
+            "note": "",
+            "value": 2.5
+          },
+          {
+            "action": "turn_right",
+            "note": "",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "",
+            "value": 3.0
+          }
+        ],
+        "forward_speed": 1.0,
+        "turn_speed": 60.0,
+        "auto_return": true,
+        "return_mode": "turn_back"
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 2.5,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 2,
+            "phase": "outbound",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 3,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 3.0,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 4,
+            "phase": "return",
+            "action": "turn_right",
+            "value": 180.0,
+            "chunks": 2,
+            "result": "ok"
+          },
+          {
+            "step": 5,
+            "phase": "return",
+            "action": "forward",
+            "value": 1.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 6,
+            "phase": "return",
+            "action": "forward",
+            "value": 1.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 7,
+            "phase": "return",
+            "action": "forward",
+            "value": 1.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 8,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 9,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 10,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 11,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 12,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 180.0,
+            "chunks": 2,
+            "result": "ok"
+          }
+        ],
+        "shots": [],
+        "auto_return": true,
+        "return_mode": "turn_back",
+        "pending_return_count": 0,
+        "anchor_diff": {
+          "rel_x_m": 0.0324,
+          "rel_y_m": -0.1115,
+          "dist_m": 0.1161,
+          "yaw_diff_deg": 1.68
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:22:41",
+      "finished": "2026-12-05T15:23:06"
+    },
+    {
+      "id": 40,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "forward",
+            "note": "",
+            "value": 2.3
+          },
+          {
+            "action": "turn_right",
+            "note": "",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "",
+            "value": 3.0
+          }
+        ],
+        "forward_speed": 0.75,
+        "turn_speed": 60.0,
+        "auto_return": true,
+        "return_mode": "turn_back"
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 2.3,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 2,
+            "phase": "outbound",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 3,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 3.0,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 4,
+            "phase": "return",
+            "action": "turn_right",
+            "value": 180.0,
+            "chunks": 2,
+            "result": "ok"
+          },
+          {
+            "step": 5,
+            "phase": "return",
+            "action": "forward",
+            "value": 1.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 6,
+            "phase": "return",
+            "action": "forward",
+            "value": 1.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 7,
+            "phase": "return",
+            "action": "forward",
+            "value": 1.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 8,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 9,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.7667,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 10,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.7667,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 11,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.7667,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 12,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 180.0,
+            "chunks": 2,
+            "result": "ok"
+          }
+        ],
+        "shots": [],
+        "auto_return": true,
+        "return_mode": "turn_back",
+        "pending_return_count": 0,
+        "anchor_diff": {
+          "rel_x_m": 0.0953,
+          "rel_y_m": -0.0009,
+          "dist_m": 0.0953,
+          "yaw_diff_deg": -0.75
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:24:11",
+      "finished": "2026-12-05T15:24:37"
+    },
+    {
+      "id": 41,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "forward",
+            "note": "",
+            "value": 2.3
+          },
+          {
+            "action": "turn_right",
+            "note": "",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "",
+            "value": 3.0
+          }
+        ],
+        "forward_speed": 0.75,
+        "turn_speed": 60.0,
+        "auto_return": true,
+        "return_mode": "turn_back"
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 2.3,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 2,
+            "phase": "outbound",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 3,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 3.0,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 4,
+            "phase": "return",
+            "action": "turn_right",
+            "value": 180.0,
+            "chunks": 2,
+            "result": "ok"
+          },
+          {
+            "step": 5,
+            "phase": "return",
+            "action": "forward",
+            "value": 1.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 6,
+            "phase": "return",
+            "action": "forward",
+            "value": 1.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 7,
+            "phase": "return",
+            "action": "forward",
+            "value": 1.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 8,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 9,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.7667,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 10,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.7667,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 11,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.7667,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 12,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 180.0,
+            "chunks": 2,
+            "result": "ok"
+          }
+        ],
+        "shots": [],
+        "auto_return": true,
+        "return_mode": "turn_back",
+        "pending_return_count": 0,
+        "anchor_diff": {
+          "rel_x_m": 0.1035,
+          "rel_y_m": 0.1534,
+          "dist_m": 0.1851,
+          "yaw_diff_deg": -1.46
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:25:11",
+      "finished": "2026-12-05T15:25:37"
+    },
+    {
+      "id": 42,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "forward",
+            "note": "向前巡检",
+            "value": 2.3
+          },
+          {
+            "action": "turn_right",
+            "note": "终点拍照",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "",
+            "value": 3.5
+          }
+        ],
+        "forward_speed": 0.35,
+        "turn_speed": 60.0,
+        "auto_return": true,
+        "return_mode": "reverse",
+        "auto_capture_interval_s": 1.0
+      },
+      "status": "aborted",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 2.3,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 2,
+            "phase": "outbound",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 3,
+            "phase": "outbound",
+            "action": "forward",
+            "result": "failed: 急停中，块间中止"
+          }
+        ],
+        "shots": [
+          "results/patrol/task_42/snap_001_153048.jpg",
+          "results/patrol/task_42/snap_002_153049.jpg",
+          "results/patrol/task_42/snap_003_153050.jpg",
+          "results/patrol/task_42/snap_004_153051.jpg",
+          "results/patrol/task_42/snap_005_153052.jpg",
+          "results/patrol/task_42/snap_006_153053.jpg",
+          "results/patrol/task_42/snap_007_153054.jpg",
+          "results/patrol/task_42/snap_008_153055.jpg",
+          "results/patrol/task_42/snap_009_153056.jpg",
+          "results/patrol/task_42/snap_010_153057.jpg",
+          "results/patrol/task_42/snap_011_153058.jpg",
+          "results/patrol/task_42/snap_012_153059.jpg",
+          "results/patrol/task_42/snap_013_153100.jpg",
+          "results/patrol/task_42/snap_014_153101.jpg"
+        ],
+        "auto_shots": [
+          {
+            "idx": 1,
+            "path": "results/patrol/task_42/snap_001_153048.jpg",
+            "ts": "2026-12-05T15:30:48",
+            "size": 25671
+          },
+          {
+            "idx": 2,
+            "path": "results/patrol/task_42/snap_002_153049.jpg",
+            "ts": "2026-12-05T15:30:49",
+            "size": 23012
+          },
+          {
+            "idx": 3,
+            "path": "results/patrol/task_42/snap_003_153050.jpg",
+            "ts": "2026-12-05T15:30:50",
+            "size": 22525
+          },
+          {
+            "idx": 4,
+            "path": "results/patrol/task_42/snap_004_153051.jpg",
+            "ts": "2026-12-05T15:30:51",
+            "size": 22679
+          },
+          {
+            "idx": 5,
+            "path": "results/patrol/task_42/snap_005_153052.jpg",
+            "ts": "2026-12-05T15:30:52",
+            "size": 22585
+          },
+          {
+            "idx": 6,
+            "path": "results/patrol/task_42/snap_006_153053.jpg",
+            "ts": "2026-12-05T15:30:53",
+            "size": 22251
+          },
+          {
+            "idx": 7,
+            "path": "results/patrol/task_42/snap_007_153054.jpg",
+            "ts": "2026-12-05T15:30:54",
+            "size": 22953
+          },
+          {
+            "idx": 8,
+            "path": "results/patrol/task_42/snap_008_153055.jpg",
+            "ts": "2026-12-05T15:30:55",
+            "size": 24294
+          },
+          {
+            "idx": 9,
+            "path": "results/patrol/task_42/snap_009_153056.jpg",
+            "ts": "2026-12-05T15:30:56",
+            "size": 18133
+          },
+          {
+            "idx": 10,
+            "path": "results/patrol/task_42/snap_010_153057.jpg",
+            "ts": "2026-12-05T15:30:57",
+            "size": 20426
+          },
+          {
+            "idx": 11,
+            "path": "results/patrol/task_42/snap_011_153058.jpg",
+            "ts": "2026-12-05T15:30:58",
+            "size": 22116
+          },
+          {
+            "idx": 12,
+            "path": "results/patrol/task_42/snap_012_153059.jpg",
+            "ts": "2026-12-05T15:30:59",
+            "size": 23299
+          },
+          {
+            "idx": 13,
+            "path": "results/patrol/task_42/snap_013_153100.jpg",
+            "ts": "2026-12-05T15:31:00",
+            "size": 22790
+          },
+          {
+            "idx": 14,
+            "path": "results/patrol/task_42/snap_014_153101.jpg",
+            "ts": "2026-12-05T15:31:01",
+            "size": 20641
+          }
+        ],
+        "auto_capture_count": 14,
+        "auto_capture_interval_s": 1.0,
+        "auto_return": true,
+        "return_mode": "reverse",
+        "pending_return_count": 6,
+        "anchor_diff": {
+          "rel_x_m": 1.6508,
+          "rel_y_m": -2.2476,
+          "dist_m": 2.7887,
+          "yaw_diff_deg": 90.16
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:30:48",
+      "finished": "2026-12-05T15:31:02"
+    },
+    {
+      "id": 43,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "forward",
+            "note": "向前巡检",
+            "value": 2.8
+          },
+          {
+            "action": "turn_right",
+            "note": "终点拍照",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "",
+            "value": 3.5
+          }
+        ],
+        "forward_speed": 0.75,
+        "turn_speed": 60.0,
+        "auto_return": true,
+        "return_mode": "reverse",
+        "auto_capture_interval_s": 1.0
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 2.8,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 2,
+            "phase": "outbound",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 3,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 3.5,
+            "chunks": 4,
+            "result": "ok"
+          },
+          {
+            "step": 4,
+            "phase": "return",
+            "action": "backward",
+            "value": 0.875,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 5,
+            "phase": "return",
+            "action": "backward",
+            "value": 0.875,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 6,
+            "phase": "return",
+            "action": "backward",
+            "value": 0.875,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 7,
+            "phase": "return",
+            "action": "backward",
+            "value": 0.875,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 8,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 9,
+            "phase": "return",
+            "action": "backward",
+            "value": 0.9333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 10,
+            "phase": "return",
+            "action": "backward",
+            "value": 0.9333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 11,
+            "phase": "return",
+            "action": "backward",
+            "value": 0.9333,
+            "chunks": 1,
+            "result": "ok"
+          }
+        ],
+        "shots": [
+          "results/patrol/task_43/snap_001_153150.jpg",
+          "results/patrol/task_43/snap_002_153151.jpg",
+          "results/patrol/task_43/snap_003_153152.jpg",
+          "results/patrol/task_43/snap_004_153153.jpg",
+          "results/patrol/task_43/snap_005_153154.jpg",
+          "results/patrol/task_43/snap_006_153155.jpg",
+          "results/patrol/task_43/snap_007_153156.jpg",
+          "results/patrol/task_43/snap_008_153157.jpg",
+          "results/patrol/task_43/snap_009_153158.jpg",
+          "results/patrol/task_43/snap_010_153159.jpg",
+          "results/patrol/task_43/snap_011_153200.jpg",
+          "results/patrol/task_43/snap_012_153201.jpg",
+          "results/patrol/task_43/snap_013_153202.jpg",
+          "results/patrol/task_43/snap_014_153203.jpg",
+          "results/patrol/task_43/snap_015_153204.jpg",
+          "results/patrol/task_43/snap_016_153205.jpg",
+          "results/patrol/task_43/snap_017_153206.jpg",
+          "results/patrol/task_43/snap_018_153207.jpg",
+          "results/patrol/task_43/snap_019_153208.jpg",
+          "results/patrol/task_43/snap_020_153209.jpg",
+          "results/patrol/task_43/snap_021_153210.jpg",
+          "results/patrol/task_43/snap_022_153211.jpg"
+        ],
+        "auto_shots": [
+          {
+            "idx": 1,
+            "path": "results/patrol/task_43/snap_001_153150.jpg",
+            "ts": "2026-12-05T15:31:50",
+            "size": 25069
+          },
+          {
+            "idx": 2,
+            "path": "results/patrol/task_43/snap_002_153151.jpg",
+            "ts": "2026-12-05T15:31:51",
+            "size": 21547
+          },
+          {
+            "idx": 3,
+            "path": "results/patrol/task_43/snap_003_153152.jpg",
+            "ts": "2026-12-05T15:31:52",
+            "size": 22466
+          },
+          {
+            "idx": 4,
+            "path": "results/patrol/task_43/snap_004_153153.jpg",
+            "ts": "2026-12-05T15:31:53",
+            "size": 22680
+          },
+          {
+            "idx": 5,
+            "path": "results/patrol/task_43/snap_005_153154.jpg",
+            "ts": "2026-12-05T15:31:54",
+            "size": 24253
+          },
+          {
+            "idx": 6,
+            "path": "results/patrol/task_43/snap_006_153155.jpg",
+            "ts": "2026-12-05T15:31:55",
+            "size": 18544
+          },
+          {
+            "idx": 7,
+            "path": "results/patrol/task_43/snap_007_153156.jpg",
+            "ts": "2026-12-05T15:31:56",
+            "size": 20146
+          },
+          {
+            "idx": 8,
+            "path": "results/patrol/task_43/snap_008_153157.jpg",
+            "ts": "2026-12-05T15:31:57",
+            "size": 20380
+          },
+          {
+            "idx": 9,
+            "path": "results/patrol/task_43/snap_009_153158.jpg",
+            "ts": "2026-12-05T15:31:58",
+            "size": 20418
+          },
+          {
+            "idx": 10,
+            "path": "results/patrol/task_43/snap_010_153159.jpg",
+            "ts": "2026-12-05T15:31:59",
+            "size": 19571
+          },
+          {
+            "idx": 11,
+            "path": "results/patrol/task_43/snap_011_153200.jpg",
+            "ts": "2026-12-05T15:32:00",
+            "size": 19784
+          },
+          {
+            "idx": 12,
+            "path": "results/patrol/task_43/snap_012_153201.jpg",
+            "ts": "2026-12-05T15:32:01",
+            "size": 19321
+          },
+          {
+            "idx": 13,
+            "path": "results/patrol/task_43/snap_013_153202.jpg",
+            "ts": "2026-12-05T15:32:02",
+            "size": 19722
+          },
+          {
+            "idx": 14,
+            "path": "results/patrol/task_43/snap_014_153203.jpg",
+            "ts": "2026-12-05T15:32:03",
+            "size": 19190
+          },
+          {
+            "idx": 15,
+            "path": "results/patrol/task_43/snap_015_153204.jpg",
+            "ts": "2026-12-05T15:32:04",
+            "size": 20095
+          },
+          {
+            "idx": 16,
+            "path": "results/patrol/task_43/snap_016_153205.jpg",
+            "ts": "2026-12-05T15:32:05",
+            "size": 20379
+          },
+          {
+            "idx": 17,
+            "path": "results/patrol/task_43/snap_017_153206.jpg",
+            "ts": "2026-12-05T15:32:06",
+            "size": 19942
+          },
+          {
+            "idx": 18,
+            "path": "results/patrol/task_43/snap_018_153207.jpg",
+            "ts": "2026-12-05T15:32:07",
+            "size": 18456
+          },
+          {
+            "idx": 19,
+            "path": "results/patrol/task_43/snap_019_153208.jpg",
+            "ts": "2026-12-05T15:32:08",
+            "size": 23828
+          },
+          {
+            "idx": 20,
+            "path": "results/patrol/task_43/snap_020_153209.jpg",
+            "ts": "2026-12-05T15:32:09",
+            "size": 22637
+          },
+          {
+            "idx": 21,
+            "path": "results/patrol/task_43/snap_021_153210.jpg",
+            "ts": "2026-12-05T15:32:10",
+            "size": 21864
+          },
+          {
+            "idx": 22,
+            "path": "results/patrol/task_43/snap_022_153211.jpg",
+            "ts": "2026-12-05T15:32:11",
+            "size": 21519
+          }
+        ],
+        "auto_capture_count": 22,
+        "auto_capture_interval_s": 1.0,
+        "auto_return": true,
+        "return_mode": "reverse",
+        "pending_return_count": 0,
+        "anchor_diff": {
+          "rel_x_m": -0.3277,
+          "rel_y_m": -0.0887,
+          "dist_m": 0.3395,
+          "yaw_diff_deg": 2.97
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:31:50",
+      "finished": "2026-12-05T15:32:12"
+    },
+    {
+      "id": 44,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "turn_right",
+            "note": "向前巡检",
+            "value": 90.0
+          }
+        ],
+        "forward_speed": 0.35,
+        "turn_speed": 60.0,
+        "auto_return": false,
+        "return_mode": "reverse",
+        "auto_capture_interval_s": 0.0
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          }
+        ],
+        "shots": [],
+        "auto_shots": [],
+        "auto_capture_count": 0,
+        "auto_capture_interval_s": 0.0,
+        "auto_return": false,
+        "return_mode": "reverse",
+        "pending_return_count": 1,
+        "anchor_diff": {
+          "rel_x_m": -0.5477,
+          "rel_y_m": -2.443,
+          "dist_m": 2.5036,
+          "yaw_diff_deg": 83.77
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:38:11",
+      "finished": "2026-12-05T15:38:13"
+    },
+    {
+      "id": 45,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "turn_right",
+            "note": "向前巡检",
+            "value": 90.0
+          }
+        ],
+        "forward_speed": 0.35,
+        "turn_speed": 60.0,
+        "auto_return": false,
+        "return_mode": "reverse",
+        "auto_capture_interval_s": 0.0
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          }
+        ],
+        "shots": [],
+        "auto_shots": [],
+        "auto_capture_count": 0,
+        "auto_capture_interval_s": 0.0,
+        "auto_return": false,
+        "return_mode": "reverse",
+        "pending_return_count": 2,
+        "anchor_diff": {
+          "rel_x_m": -0.5535,
+          "rel_y_m": -2.4457,
+          "dist_m": 2.5076,
+          "yaw_diff_deg": 175.91
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:38:20",
+      "finished": "2026-12-05T15:38:22"
+    },
+    {
+      "id": 46,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "forward",
+            "note": "走廊直行",
+            "value": 2.5
+          },
+          {
+            "action": "turn_right",
+            "note": "右转进客厅",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "到目标点",
+            "value": 4.0
+          },
+          {
+            "action": "turn_left",
+            "note": "巡检拍照",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "",
+            "value": 2.5
+          }
+        ],
+        "forward_speed": 1.0,
+        "turn_speed": 60.0,
+        "auto_return": true,
+        "return_mode": "turn_back",
+        "auto_capture_interval_s": 0.0
+      },
+      "status": "aborted",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 2.5,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 2,
+            "phase": "outbound",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 3,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 4.0,
+            "chunks": 4,
+            "result": "ok"
+          },
+          {
+            "step": 4,
+            "phase": "outbound",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 5,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 2.5,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 6,
+            "phase": "return",
+            "action": "turn_right",
+            "value": 180.0,
+            "chunks": 2,
+            "result": "ok"
+          },
+          {
+            "step": 7,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 8,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 9,
+            "phase": "return",
+            "action": "forward",
+            "result": "aborted: estop"
+          },
+          {
+            "step": 10,
+            "phase": "return",
+            "action": "turn_right",
+            "result": "skipped"
+          },
+          {
+            "step": 11,
+            "phase": "return",
+            "action": "forward",
+            "result": "skipped"
+          },
+          {
+            "step": 12,
+            "phase": "return",
+            "action": "forward",
+            "result": "skipped"
+          },
+          {
+            "step": 13,
+            "phase": "return",
+            "action": "forward",
+            "result": "skipped"
+          },
+          {
+            "step": 14,
+            "phase": "return",
+            "action": "forward",
+            "result": "skipped"
+          },
+          {
+            "step": 15,
+            "phase": "return",
+            "action": "turn_left",
+            "result": "skipped"
+          },
+          {
+            "step": 16,
+            "phase": "return",
+            "action": "forward",
+            "result": "skipped"
+          },
+          {
+            "step": 17,
+            "phase": "return",
+            "action": "forward",
+            "result": "skipped"
+          },
+          {
+            "step": 18,
+            "phase": "return",
+            "action": "forward",
+            "result": "skipped"
+          },
+          {
+            "step": 19,
+            "phase": "return",
+            "action": "turn_left",
+            "result": "skipped"
+          }
+        ],
+        "shots": [],
+        "auto_shots": [],
+        "auto_capture_count": 0,
+        "auto_capture_interval_s": 0.0,
+        "auto_return": true,
+        "return_mode": "turn_back",
+        "pending_return_count": 16,
+        "anchor_diff": {
+          "rel_x_m": 3.4327,
+          "rel_y_m": -4.8564,
+          "dist_m": 5.9471,
+          "yaw_diff_deg": -176.5
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:40:23",
+      "finished": "2026-12-05T15:40:46"
+    },
+    {
+      "id": 47,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "forward",
+            "note": "走廊直行",
+            "value": 2.5
+          },
+          {
+            "action": "turn_right",
+            "note": "右转进客厅",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "到目标点",
+            "value": 4.5
+          },
+          {
+            "action": "turn_left",
+            "note": "巡检拍照",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "",
+            "value": 2.5
+          }
+        ],
+        "forward_speed": 1.0,
+        "turn_speed": 60.0,
+        "auto_return": true,
+        "return_mode": "turn_back",
+        "auto_capture_interval_s": 0.0
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 2.5,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 2,
+            "phase": "outbound",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 3,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 4.5,
+            "chunks": 5,
+            "result": "ok"
+          },
+          {
+            "step": 4,
+            "phase": "outbound",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 5,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 2.5,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 6,
+            "phase": "return",
+            "action": "turn_right",
+            "value": 180.0,
+            "chunks": 2,
+            "result": "ok"
+          },
+          {
+            "step": 7,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 8,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 9,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 10,
+            "phase": "return",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 11,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 12,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 13,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 14,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 15,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 16,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 17,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 18,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 19,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 20,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 180.0,
+            "chunks": 2,
+            "result": "ok"
+          }
+        ],
+        "shots": [],
+        "auto_shots": [],
+        "auto_capture_count": 0,
+        "auto_capture_interval_s": 0.0,
+        "auto_return": true,
+        "return_mode": "turn_back",
+        "pending_return_count": 0,
+        "anchor_diff": {
+          "rel_x_m": -0.5163,
+          "rel_y_m": -0.2309,
+          "dist_m": 0.5656,
+          "yaw_diff_deg": 3.45
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:41:33",
+      "finished": "2026-12-05T15:42:16"
+    },
+    {
+      "id": 48,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "forward",
+            "note": "走廊直行",
+            "value": 2.5
+          },
+          {
+            "action": "turn_right",
+            "note": "右转进客厅",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "到目标点",
+            "value": 4.5
+          },
+          {
+            "action": "turn_left",
+            "note": "巡检拍照",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "",
+            "value": 2.5
+          }
+        ],
+        "forward_speed": 1.0,
+        "turn_speed": 60.0,
+        "auto_return": true,
+        "return_mode": "turn_back",
+        "auto_capture_interval_s": 0.0
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 2.5,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 2,
+            "phase": "outbound",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 3,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 4.5,
+            "chunks": 5,
+            "result": "ok"
+          },
+          {
+            "step": 4,
+            "phase": "outbound",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 5,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 2.5,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 6,
+            "phase": "return",
+            "action": "turn_right",
+            "value": 180.0,
+            "chunks": 2,
+            "result": "ok"
+          },
+          {
+            "step": 7,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 8,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 9,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 10,
+            "phase": "return",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 11,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 12,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 13,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 14,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 15,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 16,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 17,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 18,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 19,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 20,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 180.0,
+            "chunks": 2,
+            "result": "ok"
+          }
+        ],
+        "shots": [],
+        "auto_shots": [],
+        "auto_capture_count": 0,
+        "auto_capture_interval_s": 0.0,
+        "auto_return": true,
+        "return_mode": "turn_back",
+        "pending_return_count": 0,
+        "anchor_diff": {
+          "rel_x_m": -0.141,
+          "rel_y_m": 0.0926,
+          "dist_m": 0.1687,
+          "yaw_diff_deg": -2.56
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:42:55",
+      "finished": "2026-12-05T15:43:38"
+    },
+    {
+      "id": 49,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "forward",
+            "note": "走廊直行",
+            "value": 2.5
+          },
+          {
+            "action": "turn_right",
+            "note": "右转进客厅",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "到目标点",
+            "value": 4.5
+          },
+          {
+            "action": "turn_left",
+            "note": "巡检拍照",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "",
+            "value": 2.5
+          }
+        ],
+        "forward_speed": 1.0,
+        "turn_speed": 60.0,
+        "auto_return": true,
+        "return_mode": "turn_back",
+        "auto_capture_interval_s": 0.0
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 2.5,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 2,
+            "phase": "outbound",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 3,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 4.5,
+            "chunks": 5,
+            "result": "ok"
+          },
+          {
+            "step": 4,
+            "phase": "outbound",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 5,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 2.5,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 6,
+            "phase": "return",
+            "action": "turn_right",
+            "value": 180.0,
+            "chunks": 2,
+            "result": "ok"
+          },
+          {
+            "step": 7,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 8,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 9,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 10,
+            "phase": "return",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 11,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 12,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 13,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 14,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 15,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 16,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 17,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 18,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 19,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 20,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 180.0,
+            "chunks": 2,
+            "result": "ok"
+          }
+        ],
+        "shots": [],
+        "auto_shots": [],
+        "auto_capture_count": 0,
+        "auto_capture_interval_s": 0.0,
+        "auto_return": true,
+        "return_mode": "turn_back",
+        "pending_return_count": 0,
+        "anchor_diff": {
+          "rel_x_m": -0.0052,
+          "rel_y_m": 0.0682,
+          "dist_m": 0.0684,
+          "yaw_diff_deg": -4.11
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:44:22",
+      "finished": "2026-12-05T15:45:05"
+    },
+    {
+      "id": 50,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "forward",
+            "note": "走廊直行",
+            "value": 2.5
+          },
+          {
+            "action": "turn_right",
+            "note": "右转进客厅",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "到目标点",
+            "value": 4.5
+          },
+          {
+            "action": "turn_left",
+            "note": "巡检拍照",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "",
+            "value": 2.5
+          }
+        ],
+        "forward_speed": 0.35,
+        "turn_speed": 60.0,
+        "auto_return": true,
+        "return_mode": "reverse",
+        "auto_capture_interval_s": 0.0
+      },
+      "status": "aborted",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 2.5,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 2,
+            "phase": "outbound",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 3,
+            "phase": "outbound",
+            "action": "forward",
+            "result": "failed: 急停中，块间中止"
+          },
+          {
+            "step": 4,
+            "phase": "outbound",
+            "action": "turn_left",
+            "result": "skipped"
+          },
+          {
+            "step": 5,
+            "phase": "outbound",
+            "action": "forward",
+            "result": "skipped"
+          }
+        ],
+        "shots": [],
+        "auto_shots": [],
+        "auto_capture_count": 0,
+        "auto_capture_interval_s": 0.0,
+        "auto_return": true,
+        "return_mode": "reverse",
+        "pending_return_count": 7,
+        "anchor_diff": {
+          "rel_x_m": 2.6031,
+          "rel_y_m": -2.6753,
+          "dist_m": 3.7327,
+          "yaw_diff_deg": 90.14
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:53:38",
+      "finished": "2026-12-05T15:53:56"
+    },
+    {
+      "id": 51,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "turn_left",
+            "note": "",
+            "value": 90.0
+          }
+        ],
+        "forward_speed": 0.35,
+        "turn_speed": 60.0,
+        "auto_return": false,
+        "return_mode": "reverse",
+        "auto_capture_interval_s": 0.0
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          }
+        ],
+        "shots": [],
+        "auto_shots": [],
+        "auto_capture_count": 0,
+        "auto_capture_interval_s": 0.0,
+        "auto_return": false,
+        "return_mode": "reverse",
+        "pending_return_count": 8,
+        "anchor_diff": {
+          "rel_x_m": 0.0032,
+          "rel_y_m": -0.0378,
+          "dist_m": 0.0379,
+          "yaw_diff_deg": -92.93
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:55:17",
+      "finished": "2026-12-05T15:55:19"
+    },
+    {
+      "id": 52,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "turn_right",
+            "note": "",
+            "value": 90.0
+          }
+        ],
+        "forward_speed": 0.35,
+        "turn_speed": 60.0,
+        "auto_return": false,
+        "return_mode": "reverse",
+        "auto_capture_interval_s": 0.0
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          }
+        ],
+        "shots": [],
+        "auto_shots": [],
+        "auto_capture_count": 0,
+        "auto_capture_interval_s": 0.0,
+        "auto_return": false,
+        "return_mode": "reverse",
+        "pending_return_count": 9,
+        "anchor_diff": {
+          "rel_x_m": 0.0035,
+          "rel_y_m": -0.0393,
+          "dist_m": 0.0395,
+          "yaw_diff_deg": -2.6
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:55:36",
+      "finished": "2026-12-05T15:55:38"
+    },
+    {
+      "id": 53,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "turn_left",
+            "note": "",
+            "value": 90.0
+          }
+        ],
+        "forward_speed": 0.35,
+        "turn_speed": 60.0,
+        "auto_return": false,
+        "return_mode": "reverse",
+        "auto_capture_interval_s": 0.0
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          }
+        ],
+        "shots": [],
+        "auto_shots": [],
+        "auto_capture_count": 0,
+        "auto_capture_interval_s": 0.0,
+        "auto_return": false,
+        "return_mode": "reverse",
+        "pending_return_count": 10,
+        "anchor_diff": {
+          "rel_x_m": -0.0114,
+          "rel_y_m": -0.0402,
+          "dist_m": 0.0418,
+          "yaw_diff_deg": -93.14
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:55:56",
+      "finished": "2026-12-05T15:55:58"
+    },
+    {
+      "id": 54,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "turn_left",
+            "note": "",
+            "value": 90.0
+          }
+        ],
+        "forward_speed": 0.35,
+        "turn_speed": 60.0,
+        "auto_return": false,
+        "return_mode": "reverse",
+        "auto_capture_interval_s": 0.0
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          }
+        ],
+        "shots": [],
+        "auto_shots": [],
+        "auto_capture_count": 0,
+        "auto_capture_interval_s": 0.0,
+        "auto_return": false,
+        "return_mode": "reverse",
+        "pending_return_count": 11,
+        "anchor_diff": {
+          "rel_x_m": -0.0051,
+          "rel_y_m": -0.044,
+          "dist_m": 0.0443,
+          "yaw_diff_deg": 175.53
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:56:01",
+      "finished": "2026-12-05T15:56:03"
+    },
+    {
+      "id": 55,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "turn_left",
+            "note": "",
+            "value": 90.0
+          }
+        ],
+        "forward_speed": 0.35,
+        "turn_speed": 60.0,
+        "auto_return": false,
+        "return_mode": "reverse",
+        "auto_capture_interval_s": 0.0
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          }
+        ],
+        "shots": [],
+        "auto_shots": [],
+        "auto_capture_count": 0,
+        "auto_capture_interval_s": 0.0,
+        "auto_return": false,
+        "return_mode": "reverse",
+        "pending_return_count": 12,
+        "anchor_diff": {
+          "rel_x_m": -0.0172,
+          "rel_y_m": -0.046,
+          "dist_m": 0.0491,
+          "yaw_diff_deg": 81.85
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:56:31",
+      "finished": "2026-12-05T15:56:33"
+    },
+    {
+      "id": 56,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "turn_left",
+            "note": "",
+            "value": 90.0
+          }
+        ],
+        "forward_speed": 0.35,
+        "turn_speed": 60.0,
+        "auto_return": false,
+        "return_mode": "reverse",
+        "auto_capture_interval_s": 0.0
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          }
+        ],
+        "shots": [],
+        "auto_shots": [],
+        "auto_capture_count": 0,
+        "auto_capture_interval_s": 0.0,
+        "auto_return": false,
+        "return_mode": "reverse",
+        "pending_return_count": 12,
+        "anchor_diff": {
+          "rel_x_m": -0.0248,
+          "rel_y_m": -0.0453,
+          "dist_m": 0.0516,
+          "yaw_diff_deg": -10.72
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:56:33",
+      "finished": "2026-12-05T15:56:35"
+    },
+    {
+      "id": 57,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "turn_left",
+            "note": "",
+            "value": 90.0
+          }
+        ],
+        "forward_speed": 0.35,
+        "turn_speed": 60.0,
+        "auto_return": false,
+        "return_mode": "reverse",
+        "auto_capture_interval_s": 0.0
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          }
+        ],
+        "shots": [],
+        "auto_shots": [],
+        "auto_capture_count": 0,
+        "auto_capture_interval_s": 0.0,
+        "auto_return": false,
+        "return_mode": "reverse",
+        "pending_return_count": 13,
+        "anchor_diff": {
+          "rel_x_m": -0.0239,
+          "rel_y_m": -0.042,
+          "dist_m": 0.0483,
+          "yaw_diff_deg": -103.78
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:56:33",
+      "finished": "2026-12-05T15:56:37"
+    },
+    {
+      "id": 58,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "turn_right",
+            "note": "",
+            "value": 90.0
+          }
+        ],
+        "forward_speed": 0.35,
+        "turn_speed": 60.0,
+        "auto_return": false,
+        "return_mode": "reverse",
+        "auto_capture_interval_s": 0.0
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          }
+        ],
+        "shots": [],
+        "auto_shots": [],
+        "auto_capture_count": 0,
+        "auto_capture_interval_s": 0.0,
+        "auto_return": false,
+        "return_mode": "reverse",
+        "pending_return_count": 14,
+        "anchor_diff": {
+          "rel_x_m": -0.0254,
+          "rel_y_m": -0.0415,
+          "dist_m": 0.0487,
+          "yaw_diff_deg": -11.71
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:56:38",
+      "finished": "2026-12-05T15:56:40"
+    },
+    {
+      "id": 59,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "forward",
+            "note": "走廊直行",
+            "value": 2.5
+          },
+          {
+            "action": "turn_right",
+            "note": "右转进客厅",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "到目标点",
+            "value": 4.5
+          },
+          {
+            "action": "turn_left",
+            "note": "巡检拍照",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "",
+            "value": 2.5
+          }
+        ],
+        "forward_speed": 0.75,
+        "turn_speed": 60.0,
+        "auto_return": true,
+        "return_mode": "reverse",
+        "auto_capture_interval_s": 0.0
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 2.5,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 2,
+            "phase": "outbound",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 3,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 4.5,
+            "chunks": 5,
+            "result": "ok"
+          },
+          {
+            "step": 4,
+            "phase": "outbound",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 5,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 2.5,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 6,
+            "phase": "return",
+            "action": "backward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 7,
+            "phase": "return",
+            "action": "backward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 8,
+            "phase": "return",
+            "action": "backward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 9,
+            "phase": "return",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 10,
+            "phase": "return",
+            "action": "backward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 11,
+            "phase": "return",
+            "action": "backward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 12,
+            "phase": "return",
+            "action": "backward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 13,
+            "phase": "return",
+            "action": "backward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 14,
+            "phase": "return",
+            "action": "backward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 15,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 16,
+            "phase": "return",
+            "action": "backward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 17,
+            "phase": "return",
+            "action": "backward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 18,
+            "phase": "return",
+            "action": "backward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 19,
+            "phase": "return",
+            "action": "homing_trim",
+            "value": 0.101,
+            "result": "ok"
+          }
+        ],
+        "shots": [],
+        "auto_shots": [],
+        "auto_capture_count": 0,
+        "auto_capture_interval_s": 0.0,
+        "auto_return": true,
+        "return_mode": "reverse",
+        "pending_return_count": 0,
+        "anchor_diff": {
+          "rel_x_m": 0.0072,
+          "rel_y_m": 0.0023,
+          "dist_m": 0.0076,
+          "yaw_diff_deg": 0.18
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:56:55",
+      "finished": "2026-12-05T15:57:33"
+    },
+    {
+      "id": 60,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "forward",
+            "note": "走廊直行",
+            "value": 2.5
+          },
+          {
+            "action": "turn_right",
+            "note": "右转进客厅",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "到目标点",
+            "value": 4.5
+          },
+          {
+            "action": "turn_left",
+            "note": "巡检拍照",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "",
+            "value": 2.5
+          }
+        ],
+        "forward_speed": 0.75,
+        "turn_speed": 60.0,
+        "auto_return": true,
+        "return_mode": "turn_back",
+        "auto_capture_interval_s": 0.0
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 2.5,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 2,
+            "phase": "outbound",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 3,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 4.5,
+            "chunks": 5,
+            "result": "ok"
+          },
+          {
+            "step": 4,
+            "phase": "outbound",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 5,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 2.5,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 6,
+            "phase": "return",
+            "action": "turn_right",
+            "value": 180.0,
+            "chunks": 2,
+            "result": "ok"
+          },
+          {
+            "step": 7,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 8,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 9,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 10,
+            "phase": "return",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 11,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 12,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 13,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 14,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 15,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 16,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 17,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 18,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 19,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 20,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 180.0,
+            "chunks": 2,
+            "result": "ok"
+          },
+          {
+            "step": 21,
+            "phase": "return",
+            "action": "homing_trim",
+            "value": 0.204,
+            "result": "ok"
+          }
+        ],
+        "shots": [],
+        "auto_shots": [],
+        "auto_capture_count": 0,
+        "auto_capture_interval_s": 0.0,
+        "auto_return": true,
+        "return_mode": "turn_back",
+        "pending_return_count": 0,
+        "anchor_diff": {
+          "rel_x_m": 0.0084,
+          "rel_y_m": 0.0058,
+          "dist_m": 0.0102,
+          "yaw_diff_deg": 1.12
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T15:58:21",
+      "finished": "2026-12-05T15:59:08"
+    },
+    {
+      "id": 61,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "forward",
+            "note": "走廊直行",
+            "value": 2.5
+          },
+          {
+            "action": "turn_right",
+            "note": "右转进客厅",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "到目标点",
+            "value": 4.5
+          },
+          {
+            "action": "turn_left",
+            "note": "巡检拍照",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "",
+            "value": 2.5
+          }
+        ],
+        "forward_speed": 0.75,
+        "turn_speed": 60.0,
+        "auto_return": true,
+        "return_mode": "turn_back",
+        "auto_capture_interval_s": 0.0
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 2.5,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 2,
+            "phase": "outbound",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 3,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 4.5,
+            "chunks": 5,
+            "result": "ok"
+          },
+          {
+            "step": 4,
+            "phase": "outbound",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 5,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 2.5,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 6,
+            "phase": "return",
+            "action": "turn_right",
+            "value": 180.0,
+            "chunks": 2,
+            "result": "ok"
+          },
+          {
+            "step": 7,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 8,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 9,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 10,
+            "phase": "return",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 11,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 12,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 13,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 14,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 15,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.9,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 16,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 17,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 18,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 19,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 20,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 180.0,
+            "chunks": 2,
+            "result": "ok"
+          },
+          {
+            "step": 21,
+            "phase": "return",
+            "action": "homing_trim",
+            "value": 0.034,
+            "result": "ok"
+          }
+        ],
+        "shots": [],
+        "auto_shots": [],
+        "auto_capture_count": 0,
+        "auto_capture_interval_s": 0.0,
+        "auto_return": true,
+        "return_mode": "turn_back",
+        "pending_return_count": 0,
+        "anchor_diff": {
+          "rel_x_m": 0.0031,
+          "rel_y_m": -0.0163,
+          "dist_m": 0.0166,
+          "yaw_diff_deg": 3.41
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T16:06:55",
+      "finished": "2026-12-05T16:07:42"
+    },
+    {
+      "id": 62,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "forward",
+            "note": "走廊直行",
+            "value": 2.5
+          },
+          {
+            "action": "turn_right",
+            "note": "右转进客厅",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "到目标点",
+            "value": 4.5
+          },
+          {
+            "action": "turn_left",
+            "note": "巡检拍照",
+            "value": 90.0
+          },
+          {
+            "action": "forward",
+            "note": "",
+            "value": 2.5
+          }
+        ],
+        "forward_speed": 0.4,
+        "turn_speed": 60.0,
+        "auto_return": true,
+        "return_mode": "turn_back",
+        "auto_capture_interval_s": 0.0
+      },
+      "status": "aborted",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 2.5,
+            "chunks": 3,
+            "result": "ok"
+          },
+          {
+            "step": 2,
+            "phase": "outbound",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 3,
+            "phase": "outbound",
+            "action": "forward",
+            "result": "aborted: estop"
+          },
+          {
+            "step": 4,
+            "phase": "outbound",
+            "action": "turn_left",
+            "result": "skipped"
+          },
+          {
+            "step": 5,
+            "phase": "outbound",
+            "action": "forward",
+            "result": "skipped"
+          }
+        ],
+        "shots": [],
+        "auto_shots": [],
+        "auto_capture_count": 0,
+        "auto_capture_interval_s": 0.0,
+        "auto_return": true,
+        "return_mode": "turn_back",
+        "pending_return_count": 4,
+        "anchor_diff": {
+          "rel_x_m": -0.1898,
+          "rel_y_m": -2.5332,
+          "dist_m": 2.5403,
+          "yaw_diff_deg": 38.12
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T16:10:24",
+      "finished": "2026-12-05T16:10:32"
+    },
+    {
+      "id": 63,
+      "kind": "return_home",
+      "payload": {
+        "return_mode": "turn_back",
+        "n_steps": 6,
+        "forward_speed": 0.4,
+        "turn_speed": 60.0,
+        "auto_capture_interval_s": 0.0
+      },
+      "status": "aborted",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "return",
+            "action": "turn_right",
+            "value": 180.0,
+            "chunks": 2,
+            "result": "ok"
+          },
+          {
+            "step": 2,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 3,
+            "phase": "return",
+            "action": "forward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 4,
+            "phase": "return",
+            "action": "forward",
+            "result": "aborted: estop"
+          },
+          {
+            "step": 5,
+            "phase": "return",
+            "action": "forward",
+            "result": "skipped"
+          },
+          {
+            "step": 6,
+            "phase": "return",
+            "action": "turn_left",
+            "result": "skipped"
+          }
+        ],
+        "shots": [],
+        "auto_shots": [],
+        "auto_capture_count": 0,
+        "return_mode": "turn_back",
+        "pending_return_count": 8,
+        "anchor_diff": {
+          "rel_x_m": 0.4273,
+          "rel_y_m": -2.0077,
+          "dist_m": 2.0527,
+          "yaw_diff_deg": 135.39
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T16:10:40",
+      "finished": "2026-12-05T16:10:48"
+    },
+    {
+      "id": 64,
+      "kind": "return_home",
+      "payload": {
+        "return_mode": "reverse",
+        "n_steps": 8,
+        "forward_speed": 0.4,
+        "turn_speed": 60.0,
+        "auto_capture_interval_s": 0.0
+      },
+      "status": "aborted",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "return",
+            "action": "backward",
+            "result": "aborted: estop"
+          },
+          {
+            "step": 2,
+            "phase": "return",
+            "action": "turn_right",
+            "result": "skipped"
+          },
+          {
+            "step": 3,
+            "phase": "return",
+            "action": "turn_left",
+            "result": "skipped"
+          },
+          {
+            "step": 4,
+            "phase": "return",
+            "action": "turn_left",
+            "result": "skipped"
+          },
+          {
+            "step": 5,
+            "phase": "return",
+            "action": "turn_left",
+            "result": "skipped"
+          },
+          {
+            "step": 6,
+            "phase": "return",
+            "action": "backward",
+            "result": "skipped"
+          },
+          {
+            "step": 7,
+            "phase": "return",
+            "action": "backward",
+            "result": "skipped"
+          },
+          {
+            "step": 8,
+            "phase": "return",
+            "action": "backward",
+            "result": "skipped"
+          }
+        ],
+        "shots": [],
+        "auto_shots": [],
+        "auto_capture_count": 0,
+        "return_mode": "reverse",
+        "pending_return_count": 8,
+        "anchor_diff": {
+          "rel_x_m": 0.4596,
+          "rel_y_m": -1.9742,
+          "dist_m": 2.027,
+          "yaw_diff_deg": 135.24
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T16:10:52",
+      "finished": "2026-12-05T16:10:52"
+    },
+    {
+      "id": 65,
+      "kind": "return_home",
+      "payload": {
+        "return_mode": "reverse",
+        "n_steps": 8,
+        "forward_speed": 0.4,
+        "turn_speed": 60.0,
+        "auto_capture_interval_s": 0.0
+      },
+      "status": "aborted",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "return",
+            "action": "backward",
+            "result": "aborted: estop"
+          },
+          {
+            "step": 2,
+            "phase": "return",
+            "action": "turn_right",
+            "result": "skipped"
+          },
+          {
+            "step": 3,
+            "phase": "return",
+            "action": "turn_left",
+            "result": "skipped"
+          },
+          {
+            "step": 4,
+            "phase": "return",
+            "action": "turn_left",
+            "result": "skipped"
+          },
+          {
+            "step": 5,
+            "phase": "return",
+            "action": "turn_left",
+            "result": "skipped"
+          },
+          {
+            "step": 6,
+            "phase": "return",
+            "action": "backward",
+            "result": "skipped"
+          },
+          {
+            "step": 7,
+            "phase": "return",
+            "action": "backward",
+            "result": "skipped"
+          },
+          {
+            "step": 8,
+            "phase": "return",
+            "action": "backward",
+            "result": "skipped"
+          }
+        ],
+        "shots": [],
+        "auto_shots": [],
+        "auto_capture_count": 0,
+        "return_mode": "reverse",
+        "pending_return_count": 8,
+        "anchor_diff": {
+          "rel_x_m": 0.4594,
+          "rel_y_m": -1.9742,
+          "dist_m": 2.0269,
+          "yaw_diff_deg": 135.24
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T16:10:56",
+      "finished": "2026-12-05T16:10:56"
+    },
+    {
+      "id": 66,
+      "kind": "return_home",
+      "payload": {
+        "return_mode": "reverse",
+        "n_steps": 8,
+        "forward_speed": 0.4,
+        "turn_speed": 60.0,
+        "auto_capture_interval_s": 0.0
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "return",
+            "action": "backward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 2,
+            "phase": "return",
+            "action": "turn_right",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 3,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 4,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 5,
+            "phase": "return",
+            "action": "turn_left",
+            "value": 90.0,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 6,
+            "phase": "return",
+            "action": "backward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 7,
+            "phase": "return",
+            "action": "backward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          },
+          {
+            "step": 8,
+            "phase": "return",
+            "action": "backward",
+            "value": 0.8333,
+            "chunks": 1,
+            "result": "ok"
+          }
+        ],
+        "shots": [],
+        "auto_shots": [],
+        "auto_capture_count": 0,
+        "return_mode": "reverse",
+        "pending_return_count": 0,
+        "anchor_diff": {
+          "rel_x_m": 1.1839,
+          "rel_y_m": -1.3557,
+          "dist_m": 1.7999,
+          "yaw_diff_deg": -44.12
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T16:11:00",
+      "finished": "2026-12-05T16:11:15"
+    },
+    {
+      "id": 67,
+      "kind": "route",
+      "payload": {
+        "name": "",
+        "steps": [
+          {
+            "action": "forward",
+            "note": "",
+            "value": 2.0
+          }
+        ],
+        "forward_speed": 0.4,
+        "turn_speed": 60.0,
+        "auto_return": false,
+        "return_mode": "turn_back",
+        "auto_capture_interval_s": 0.0
+      },
+      "status": "finished",
+      "result": {
+        "steps": [
+          {
+            "step": 1,
+            "phase": "outbound",
+            "action": "forward",
+            "value": 2.0,
+            "chunks": 2,
+            "result": "ok"
+          }
+        ],
+        "shots": [],
+        "auto_shots": [],
+        "auto_capture_count": 0,
+        "auto_capture_interval_s": 0.0,
+        "auto_return": false,
+        "return_mode": "turn_back",
+        "pending_return_count": 2,
+        "anchor_diff": {
+          "rel_x_m": 0.0547,
+          "rel_y_m": -1.9292,
+          "dist_m": 1.93,
+          "yaw_diff_deg": -9.08
+        }
+      },
+      "created_by": "admin",
+      "created": "2026-12-05T16:15:51",
+      "finished": "2026-12-05T16:15:57"
+    }
+  ]
+}
