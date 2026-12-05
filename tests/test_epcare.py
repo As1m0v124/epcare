@@ -425,6 +425,8 @@ def test_control_service_replay_move_and_estop_guard():
     assert client.post("/arm_hold", json={"dx_mm": 14, "dy_mm": 0}).status_code == 200
     assert client.post("/arm_hold", json={"dx_mm": 80, "dy_mm": 0}).status_code == 400
     assert client.post("/stop_arm").status_code == 200
+    for act in ("open", "close", "pause"):
+        assert client.post("/grab", json={"action": act}).status_code == 200
     assert client.post("/disconnect").status_code == 200
 
 
