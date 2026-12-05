@@ -419,8 +419,12 @@ def test_control_service_replay_move_and_estop_guard():
     # 急停拦截 -> 423；解除后恢复 200
     assert client.post("/estop").status_code == 200
     assert client.post("/move", json={"x": 0.3, "y": 0, "z": 0}).status_code == 423
+    assert client.post("/arm_hold", json={"dx_mm": 14, "dy_mm": 0}).status_code == 423
     assert client.post("/clear-estop").status_code == 200
     assert client.post("/move", json={"x": 0.3, "y": 0, "z": 0}).status_code == 200
+    assert client.post("/arm_hold", json={"dx_mm": 14, "dy_mm": 0}).status_code == 200
+    assert client.post("/arm_hold", json={"dx_mm": 80, "dy_mm": 0}).status_code == 400
+    assert client.post("/stop_arm").status_code == 200
     assert client.post("/disconnect").status_code == 200
 
 

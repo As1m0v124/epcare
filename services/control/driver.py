@@ -137,6 +137,14 @@ class ReplayDriver(BaseDriver):
         audit("arm", mode="replay", x=x_mm, y=y_mm, wait=wait)
         return True
 
+    def arm_hold(self, dx_mm, dy_mm):
+        self.last_cmd = {"arm_hold": [dx_mm, dy_mm], "ts": time.time()}
+        audit("arm_hold", mode="replay", dx=dx_mm, dy=dy_mm)
+
+    def stop_arm(self):
+        self.last_cmd = {"stop_arm": True, "ts": time.time()}
+        audit("stop_arm", mode="replay")
+
 
 class RealEPDriver(BaseDriver):
     """真机驱动：SDK 控制 + TCP 40921 视频流解码。"""
@@ -162,6 +170,11 @@ class RealEPDriver(BaseDriver):
         self._drive_running = False
         self._drive_thread = None
         self._drive_deadline = 0.0
+        self._arm_dir = (0, 0)
+        self._arm_running = False
+        self._arm_thread = None
+        self._arm_deadline = 0.0
+        self._arm_direct_ok = True
         self._last_frame_ts = 0.0
         self._last_telemetry_ts = 0.0
         self._last_cmd_ts = 0.0
@@ -256,7 +269,7 @@ class RealEPDriver(BaseDriver):
             self._last_telemetry_ts = time.time()
 
         try:
-            self.ep.robotic_arm.sub_position(freq=5, callback=_on_arm)
+            self.ep.robotic_arm.sub_position(freq=20, callback=_on_arm)
         except Exception:
             pass
 
@@ -310,8 +323,8 @@ class RealEPDriver(BaseDriver):
             time.sleep(self._keepalive_interval)
             if not self._running or not self.connected or self.ep is None:
                 continue
-            if self._drive_running:
-                continue  # 遥控行驶中不发同步探测，避免抢占 SDK 通道
+            if self._drive_running or self._arm_running:
+                continue  # 遥控行驶或机械臂连动中不发同步探测，避免抢占 SDK 通道
             last_ok = max(self._last_telemetry_ts, self._last_cmd_ts, self._last_frame_ts)
             if time.time() - last_ok < self._keepalive_stale:
                 self._keepalive_failures = 0
@@ -563,9 +576,11 @@ class RealEPDriver(BaseDriver):
         self._reconnecting = False
 
     def _hard_stop(self):
-        """急停：立刻打断线性移动闭环并停车，不无限等锁。"""
+        """急停：立刻打断线性移动闭环、机械臂连动并停车，不无限等锁。"""
         self._cancel_move.set()
         self._drive_running = False
+        self._arm_running = False
+        self._arm_dir = (0, 0)
         self._drive = (0.0, 0.0, 0.0)
         t = self._drive_thread
         if t and t.is_alive() and t is not threading.current_thread():
@@ -598,6 +613,69 @@ class RealEPDriver(BaseDriver):
                 self.ep.gripper.close(power=50)
         time.sleep(1.0)
         return True
+
+    def arm_hold(self, dx_mm, dy_mm):
+        """机械臂流式按住连动：后台 10Hz 直发 ProtoRoboticArmMove（自动回退快步进），1.0s 无心跳自动停。"""
+        self._arm_dir = (int(dx_mm), int(dy_mm))
+        self._arm_deadline = time.time() + 1.0
+        self._last_cmd_ts = time.time()
+        if self._arm_thread is None or not self._arm_thread.is_alive():
+            self._arm_running = True
+            self._arm_thread = threading.Thread(target=self._arm_loop, daemon=True)
+            self._arm_thread.start()
+        audit("arm_hold", mode="real", dx=int(dx_mm), dy=int(dy_mm))
+
+    def stop_arm(self):
+        self._arm_running = False
+        self._arm_dir = (0, 0)
+        audit("stop_arm", mode="real")
+
+    def _send_arm_direct(self, dx_mm, dy_mm):
+        """直发底层 ProtoRoboticArmMove（cmdset 0x33, cmdid 0x13），绕过重型 Action 队列。"""
+        from robomaster import protocol
+        proto = protocol.ProtoRoboticArmMove()
+        proto._type = 0  # 相对位移
+        proto._mask = 0x03
+        proto._x = int(dx_mm)
+        proto._y = int(dy_mm)
+        proto._z = 0
+        return self.ep.robotic_arm._send_sync_proto(proto)
+
+    def _arm_loop(self):
+        while self._arm_running:
+            if time.time() > self._arm_deadline:
+                self._arm_running = False
+                self._arm_dir = (0, 0)
+                audit("arm_ttl_stop", mode="real")
+                return
+            dx, dy = self._arm_dir
+            if dx == 0 and dy == 0:
+                time.sleep(0.05)
+                continue
+            used_direct = False
+            with self._lock:
+                if self._arm_direct_ok:
+                    try:
+                        ok = self._send_arm_direct(dx, dy)
+                        if ok:
+                            used_direct = True
+                            self._last_cmd_ts = time.time()
+                        else:
+                            self._arm_direct_ok = False
+                            audit("arm_direct_fallback", reason="retcode_false")
+                    except Exception as e:
+                        self._arm_direct_ok = False
+                        audit("arm_direct_fallback", reason=repr(e))
+                if not used_direct:
+                    try:
+                        sx = int(math.copysign(min(30, max(15, abs(dx) * 2)), dx)) if dx else 0
+                        sy = int(math.copysign(min(30, max(15, abs(dy) * 2)), dy)) if dy else 0
+                        act = self.ep.robotic_arm.move(x=sx, y=sy)
+                        act.wait_for_completed(timeout=2.5)
+                        self._last_cmd_ts = time.time()
+                    except Exception:
+                        pass
+            time.sleep(0.09 if used_direct else 0.02)
 
     def arm_move(self, x_mm, y_mm, wait=True):
         audit("arm", mode="real", x=x_mm, y=y_mm, wait=wait)

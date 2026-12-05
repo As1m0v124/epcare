@@ -295,6 +295,18 @@ def control_arm(request: Request, payload: dict = Body(...)):
     return ctrl_json("/arm", "POST", payload)
 
 
+@app.post("/api/control/arm_hold")
+def control_arm_hold(request: Request, payload: dict = Body(...)):
+    require(request, "caregiver")
+    return ctrl_json("/arm_hold", "POST", payload)
+
+
+@app.post("/api/control/stop_arm")
+def control_stop_arm(request: Request):
+    require(request, "caregiver")
+    return ctrl_json("/stop_arm", "POST")
+
+
 @app.post("/api/control/connect")
 def control_connect(request: Request, payload: dict = Body(...)):
     u = require(request, "admin")
