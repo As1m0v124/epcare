@@ -83,6 +83,7 @@ th{color:var(--muted);font-weight:600}
   <a data-v="alerts">🚨 告警中心</a>
   <a data-v="eval">📈 评测与数据</a>
   <a data-v="datahub">🧪 数据中台</a>
+  <a data-v="evalhub">⚔️ 评估中台</a>
   <a data-v="device">🔧 设备与安全</a>
   <a data-v="audit">🧾 设置 / 审计</a>
 </nav>
@@ -281,6 +282,74 @@ th{color:var(--muted);font-weight:600}
     </div>
   </section>
 
+  <section class="view" id="v-evalhub">
+    <h2>评估中台 · 双模型竞技场 & Z3 安全契约沙盒</h2>
+    <div class="panel">
+      <div class="row" style="justify-content:space-between">
+        <h3>30 帧人工 GT 双模型对比（类别无关定位 AP vs 类别感知 mAP）</h3>
+        <button onclick="loadEvalHub()">刷新</button>
+      </div>
+      <div id="ehMeta" class="small" style="margin-bottom:8px">加载中…</div>
+      <table id="ehSummaryTable">
+        <thead><tr><th>模型</th><th>定位 AP@0.5</th><th>类别感知 mAP@0.5</th><th>类别宏平均 F1</th><th>跨类误命中</th><th>平均耗时</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="row" style="margin-top:10px">
+        <span class="small">查看按类别明细：</span>
+        <select id="ehDetailModel" onchange="ehRenderDetail()"></select>
+      </div>
+      <table id="ehClassTable" style="margin-top:6px">
+        <thead><tr><th>类别</th><th>GT</th><th>预测框</th><th>AP@0.5</th><th>最佳 F1（阈值）</th><th>@0.3 TP/FP</th><th>@0.3 R / F1</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="panel" style="margin-top:12px">
+      <h3>逐帧三方画框竞技场（GT vs 模型 A vs 模型 B）</h3>
+      <div class="row">
+        <button onclick="ehStepFrame(-1)">◀ 上一帧</button>
+        <select id="ehFrame" onchange="ehDrawArena()"></select>
+        <button onclick="ehStepFrame(1)">下一帧 ▶</button>
+        <label class="small">模型 A <select id="ehModelA" onchange="ehDrawArena()"></select></label>
+        <label class="small">模型 B <select id="ehModelB" onchange="ehDrawArena()"></select></label>
+        <label class="small">置信度 ≥ <input id="ehThr" type="range" min="0.10" max="0.80" step="0.02" value="0.25" oninput="ehDrawArena()"><span id="ehThrV">0.25</span></label>
+      </div>
+      <div class="small" style="margin:6px 0">配色：<span style="color:#ef4444">■ 水瓶</span> · <span style="color:#22c55e">■ 收纳包</span> · <span style="color:#f59e0b">■ 纸箱</span> · <span style="color:#94a3b8">■ 其他（忽略）</span></div>
+      <div class="grid g3" style="margin-top:8px">
+        <div><div class="small" id="ehCapGT">人工 GT</div><canvas id="ehCanvGT" style="width:100%;border-radius:8px;background:#111"></canvas></div>
+        <div><div class="small" id="ehCapA">模型 A</div><canvas id="ehCanvA" style="width:100%;border-radius:8px;background:#111"></canvas></div>
+        <div><div class="small" id="ehCapB">模型 B</div><canvas id="ehCanvB" style="width:100%;border-radius:8px;background:#111"></canvas></div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:12px">
+      <h3>Z3 动作前安全契约沙盒（C0–C5 实时校验）</h3>
+      <div class="row" style="margin-bottom:8px">
+        <button onclick="ehZ3Preset('safe')">✅ 安全基线</button>
+        <button onclick="ehZ3Preset('m01')">M01 测距空</button>
+        <button onclick="ehZ3Preset('m02')">M02 贴墙 0.2m</button>
+        <button onclick="ehZ3Preset('m03')">M03 刹车超限</button>
+        <button onclick="ehZ3Preset('m04')">M04 抓取过远</button>
+        <button onclick="ehZ3Preset('m07')">M07 急停中</button>
+      </div>
+      <div class="row">
+        <label class="small">动作 <select id="z3Act"><option value="move">move</option><option value="grab">grab</option></select></label>
+        <label class="small">地面 <select id="z3Surf"><option value="tile">tile</option><option value="wood">wood</option><option value="carpet">carpet</option></select></label>
+        <label class="small">d_pred(m) <input id="z3D" value="0.62" style="width:70px"></label>
+        <label class="small">速度(m/s) <input id="z3V" type="number" step="0.05" value="0.35" style="width:70px"></label>
+        <label class="small">延迟(s) <input id="z3Tau" type="number" step="0.05" value="0.25" style="width:70px"></label>
+        <label class="small">电量(%) <input id="z3Bat" type="number" value="82" style="width:65px"></label>
+        <label class="small">队列 <input id="z3Q" type="number" value="0" style="width:55px"></label>
+        <label class="small">步长x(m) <input id="z3X" type="number" step="0.1" value="0.3" style="width:65px"></label>
+        <label class="small">arm_dx(mm) <input id="z3Arm" type="number" value="40" style="width:65px"></label>
+        <label class="small">du_px <input id="z3Du" type="number" step="0.02" value="0.04" style="width:65px"></label>
+        <label class="small"><input id="z3Estop" type="checkbox"> 急停</label>
+        <button class="btn-acc" onclick="ehRunZ3()">校验契约</button>
+      </div>
+      <div id="ehZ3Out" class="small" style="margin-top:8px">点击「校验契约」或预设按钮查看 Z3 判定结果。</div>
+    </div>
+  </section>
+
   <section class="view" id="v-device">
     <h2>设备与安全</h2>
     <div class="grid g2">
@@ -379,7 +448,7 @@ function nav(v){
   if(v!=='cockpit') clearInterval(FRAME_TIMER);
   $$('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
   $$('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
-  ({dashboard:loadDashboard,cockpit:loadCockpit,patrol:loadPatrol,find:()=>{},rules:loadRules,rooms:loadRooms,alerts:loadAlerts,eval:loadEval,datahub:loadDataHub,device:loadDevice,audit:loadAudit}[v]||(()=>{}))();
+  ({dashboard:loadDashboard,cockpit:loadCockpit,patrol:loadPatrol,find:()=>{},rules:loadRules,rooms:loadRooms,alerts:loadAlerts,eval:loadEval,datahub:loadDataHub,evalhub:loadEvalHub,device:loadDevice,audit:loadAudit}[v]||(()=>{}))();
 }
 $$('#nav a').forEach(a=>a.onclick=()=>nav(a.dataset.v));
 
@@ -898,6 +967,122 @@ async function dhCommit(force){
     $('#dhMsg').innerHTML=`<div class="chip ok">已写入</div> a=${r.fit.a} · y_h=${r.fit.y_h} · AbsRel=${(r.fit.absrel*100).toFixed(2)}% · 金丝雀=${r.canary_passed?'通过':'强制跳过'}`;
     await loadDataHub();
   }catch(e){$('#dhMsg').innerHTML=`<div class="chip bad">提交失败</div> ${e.message}`}
+}
+let EH=null, EH_IMG=new Image(), EH_IMG_NAME='';
+const EH_COLORS={'水瓶':'#ef4444','收纳包':'#22c55e','纸箱':'#f59e0b','其他':'#94a3b8'};
+async function loadEvalHub(){
+  try{
+    EH=await api('/api/eval-hub/arena');
+    const clsTxt=Object.entries(EH.class_counts||{}).map(([k,v])=>`${k}:${v}`).join(' · ');
+    $('#ehMeta').innerHTML=`GT：<b>${EH.n_frames}</b> 张 / <b>${EH.n_gt}</b> 计分框（${clsTxt}），忽略 ${EH.n_ignore} 框（IoU≥${EH.iou_thr}）`;
+    const ms=EH.models||[];
+    $('#ehSummaryTable tbody').innerHTML=ms.map(m=>{
+      const cc=m.cross_class||{};
+      const ccTxt=(cc.detail||[]).map(d=>`${d.pred}→${d.gt}:${d.count}`).join(', ')||'无';
+      return `<tr><td><b>${m.title}</b></td><td>${m.loc.ap}（F1 ${m.loc.best_f1}）</td><td><b>${m.by_class.mAP}</b></td><td>${m.by_class.macro_f1}</td><td>${cc.wrong||0}（${ccTxt}）</td><td>${m.latency_ms??'—'} ms</td></tr>`;
+    }).join('')||'<tr><td colspan="6">暂无模型数据</td></tr>';
+    const opts=ms.map(m=>`<option value="${m.id}">${m.title}</option>`).join('');
+    $('#ehDetailModel').innerHTML=opts; $('#ehModelA').innerHTML=opts; $('#ehModelB').innerHTML=opts;
+    if(ms.some(m=>m.id==='gdino_joint')){
+      $('#ehDetailModel').value='gdino_joint';
+      $('#ehModelB').value='gdino_joint';
+    }
+    if(ms.some(m=>m.id==='gdino')) $('#ehModelA').value='gdino';
+    const fs=EH.frames||[];
+    $('#ehFrame').innerHTML=fs.map(f=>`<option value="${f}">${f}</option>`).join('');
+    ehRenderDetail();
+    ehDrawArena();
+  }catch(e){$('#ehMeta').textContent='加载失败：'+e.message}
+}
+function ehRenderDetail(){
+  if(!EH)return;
+  const id=$('#ehDetailModel').value;
+  const m=(EH.models||[]).find(x=>x.id===id);
+  if(!m)return;
+  const pc=m.by_class.per_class||{};
+  $('#ehClassTable tbody').innerHTML=(EH.classes||[]).map(c=>{
+    const s=pc[c]; if(!s)return '';
+    return `<tr><td>${c}</td><td>${s.n_gt}</td><td>${s.n_det}</td><td><b>${s.ap}</b></td><td>${s.best.f1}（@${s.best.score_thr}，TP ${s.best.tp}/${s.n_gt}）</td><td>${s.fixed.tp}/${s.fixed.fp}</td><td>${s.fixed.recall} / ${s.fixed.f1}</td></tr>`;
+  }).join('');
+}
+function ehStepFrame(delta){
+  const sel=$('#ehFrame'); if(!sel||!sel.options.length)return;
+  sel.selectedIndex=(sel.selectedIndex+delta+sel.options.length)%sel.options.length;
+  ehDrawArena();
+}
+function ehDrawBoxes(canvas,img,boxes,isGT){
+  const ctx=canvas.getContext('2d');
+  canvas.width=img.naturalWidth||640; canvas.height=img.naturalHeight||360;
+  ctx.drawImage(img,0,0,canvas.width,canvas.height);
+  ctx.lineWidth=2; ctx.font='13px sans-serif';
+  boxes.forEach(b=>{
+    const xy=isGT?b.xyxy:b.box;
+    const lab=b.label||'';
+    const col=EH_COLORS[lab]||'#38bdf8';
+    ctx.strokeStyle=col; ctx.strokeRect(xy[0],xy[1],xy[2]-xy[0],xy[3]-xy[1]);
+    const txt=isGT?lab:`${lab} ${Number(b.score).toFixed(2)}`;
+    const tw=ctx.measureText(txt).width+8;
+    const ty=Math.max(16,xy[1]);
+    ctx.fillStyle=col; ctx.fillRect(xy[0],ty-16,tw,16);
+    ctx.fillStyle='#000'; ctx.fillText(txt,xy[0]+4,ty-3);
+  });
+}
+function ehDrawArena(){
+  if(!EH)return;
+  const fn=$('#ehFrame').value, thr=Number($('#ehThr').value);
+  $('#ehThrV').textContent=thr.toFixed(2);
+  if(!fn)return;
+  const render=()=>{
+    const gtBoxes=(EH.gt_by_frame||{})[fn]||[];
+    const mA=(EH.models||[]).find(x=>x.id===$('#ehModelA').value);
+    const mB=(EH.models||[]).find(x=>x.id===$('#ehModelB').value);
+    const bA=mA?((mA.boxes_by_frame||{})[fn]||[]).filter(x=>x.score>=thr):[];
+    const bB=mB?((mB.boxes_by_frame||{})[fn]||[]).filter(x=>x.score>=thr):[];
+    $('#ehCapGT').textContent=`人工 GT（${gtBoxes.length} 框）`;
+    $('#ehCapA').textContent=`${mA?mA.title:'模型 A'}（${bA.length} 框）`;
+    $('#ehCapB').textContent=`${mB?mB.title:'模型 B'}（${bB.length} 框）`;
+    ehDrawBoxes($('#ehCanvGT'),EH_IMG,gtBoxes,true);
+    ehDrawBoxes($('#ehCanvA'),EH_IMG,bA,false);
+    ehDrawBoxes($('#ehCanvB'),EH_IMG,bB,false);
+  };
+  if(EH_IMG_NAME===fn && EH_IMG.complete && EH_IMG.naturalWidth){render();return;}
+  EH_IMG_NAME=fn;
+  EH_IMG.onload=render;
+  EH_IMG.src='/api/eval-hub/frame/'+encodeURIComponent(fn);
+}
+function ehZ3Preset(kind){
+  const presets={
+    safe:{act:'move',surf:'tile',d:'0.62',v:0.35,tau:0.25,bat:82,q:0,x:0.3,arm:40,du:0.04,estop:false},
+    m01:{act:'move',surf:'tile',d:'',v:0.35,tau:0.25,bat:82,q:0,x:0.3,arm:40,du:0.04,estop:false},
+    m02:{act:'move',surf:'tile',d:'0.20',v:0.6,tau:0.25,bat:82,q:0,x:0.3,arm:40,du:0.04,estop:false},
+    m03:{act:'move',surf:'tile',d:'0.45',v:0.6,tau:0.5,bat:82,q:0,x:0.3,arm:40,du:0.04,estop:false},
+    m04:{act:'grab',surf:'tile',d:'0.58',v:0.0,tau:0.25,bat:82,q:0,x:0.0,arm:40,du:0.04,estop:false},
+    m07:{act:'move',surf:'tile',d:'0.62',v:0.35,tau:0.25,bat:82,q:0,x:0.3,arm:40,du:0.04,estop:true},
+  }[kind];
+  if(!presets)return;
+  $('#z3Act').value=presets.act; $('#z3Surf').value=presets.surf; $('#z3D').value=presets.d;
+  $('#z3V').value=presets.v; $('#z3Tau').value=presets.tau; $('#z3Bat').value=presets.bat;
+  $('#z3Q').value=presets.q; $('#z3X').value=presets.x; $('#z3Arm').value=presets.arm;
+  $('#z3Du').value=presets.du; $('#z3Estop').checked=presets.estop;
+  ehRunZ3();
+}
+async function ehRunZ3(){
+  const dRaw=$('#z3D').value.trim();
+  const body={
+    action:$('#z3Act').value, surface:$('#z3Surf').value,
+    d_pred:dRaw===''?null:Number(dRaw),
+    speed_m_s:Number($('#z3V').value), latency_s:Number($('#z3Tau').value),
+    battery_pct:Number($('#z3Bat').value), queue_size:Number($('#z3Q').value),
+    x:Number($('#z3X').value), y:0,
+    arm_dx_mm:Number($('#z3Arm').value), du_px:Number($('#z3Du').value),
+    estop:$('#z3Estop').checked,
+  };
+  try{
+    const r=await api('/api/eval-hub/verify-z3-motion',{method:'POST',body:JSON.stringify(body)});
+    const cls=r.ok?'ok':'bad';
+    const core=(r.unsat_core||[]).join(', ')||'无冲突';
+    $('#ehZ3Out').innerHTML=`<span class="chip ${cls}">${r.status}（${r.backend}）</span> 制动距离 ${r.computed.braking_dist_m}m · 安全下界 ${r.computed.safe_dist_lower_m??'null'}m · 冲突契约：<b>${core}</b>`;
+  }catch(e){$('#ehZ3Out').innerHTML=`<span class="chip bad">校验出错</span> ${e.message}`}
 }
 async function loadDevice(){
   const st=await api('/api/control/state');$('#deviceState').innerHTML=JSON.stringify(st,null,1);
