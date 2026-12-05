@@ -416,11 +416,21 @@ def detect(request: Request, payload: dict = Body(...)):
     query = (payload.get("query") or "").strip()
     if not query:
         raise HTTPException(400, "query 不能为空")
+    filter_bg = bool(payload.get("filter_bg", True))
+    max_dist_m = max(0.5, min(6.0, float(payload.get("max_dist_m", 2.2))))
     text = _query_to_prompt(query)
     jpg = latest_frame()
-    items = ml.detect(jpg, text, nms_iou=0.5)
-    db.audit(u["username"], "detect", f"{query} -> {text}")
-    return {"query": query, "prompt": text, "items": items, "count": len(items)}
+    items, filtered = ml.detect(
+        jpg, text, nms_iou=0.5, filter_bg=filter_bg, max_dist_m=max_dist_m, return_filtered=True
+    )
+    db.audit(u["username"], "detect", f"{query} -> {text} kept={len(items)} bg_filtered={len(filtered)}")
+    return {
+        "query": query, "prompt": text,
+        "items": items, "count": len(items),
+        "filtered_out": filtered, "filtered_count": len(filtered),
+        "raw_count": len(items) + len(filtered),
+        "filter_bg": filter_bg, "max_dist_m": max_dist_m,
+    }
 
 
 # ---------------- 房间 / 地标 ----------------
@@ -474,14 +484,19 @@ def task_find(request: Request, payload: dict = Body(...)):
     query = payload.get("query", "").strip()
     if not query:
         raise HTTPException(400, "query 不能为空")
+    filter_bg = bool(payload.get("filter_bg", True))
+    max_dist_m = max(0.5, min(6.0, float(payload.get("max_dist_m", 2.2))))
     text = _query_to_prompt(query)
     jpg = latest_frame()
-    items = ml.detect(jpg, text, nms_iou=0.5)
-    # 存一张标注截图
+    items, filtered = ml.detect(
+        jpg, text, nms_iou=0.5, filter_bg=filter_bg, max_dist_m=max_dist_m, return_filtered=True
+    )
+    # 存一张标注截图（绿=可抓/地面，橙=大件告警）
     img = cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_COLOR)
-    for it in items[:5]:
+    for it in items[:8]:
         x1, y1, x2, y2 = [int(v) for v in it["box"]]
-        cv2.rectangle(img, (x1, y1), (x2, y2), (0, 255, 0), 2)
+        col = (0, 165, 255) if it.get("zone") == "alert_large" else (0, 255, 0)
+        cv2.rectangle(img, (x1, y1), (x2, y2), col, 2)
     shot_dir = os.path.join(ROOT, "results", "find")
     os.makedirs(shot_dir, exist_ok=True)
     shot = os.path.join(shot_dir, f"find_{int(time.time())}.jpg")
@@ -491,12 +506,14 @@ def task_find(request: Request, payload: dict = Body(...)):
         cur = c.execute(
             "INSERT INTO tasks(kind, payload, status, result, created_by, created, finished) "
             "VALUES(?,?,?,?,?,?,?)",
-            ("find", json.dumps({"query": query, "prompt": text}, ensure_ascii=False),
-             status, json.dumps({"items": items[:20], "shot": os.path.relpath(shot, ROOT)},
+            ("find", json.dumps({"query": query, "prompt": text, "filter_bg": filter_bg,
+                                 "max_dist_m": max_dist_m}, ensure_ascii=False),
+             status, json.dumps({"items": items[:20], "filtered_count": len(filtered),
+                                 "shot": os.path.relpath(shot, ROOT)},
                                 ensure_ascii=False), u["username"], db.now(), db.now()))
-    db.audit(u["username"], "find", f"{query} -> {len(items)} 个")
+    db.audit(u["username"], "find", f"{query} -> {len(items)} 前景 / 滤除 {len(filtered)} 背景")
     return {"task_id": cur.lastrowid, "query": query, "items": items,
-            "count": len(items), "status": status}
+            "count": len(items), "filtered_count": len(filtered), "status": status}
 
 
 @app.post("/api/tasks/{task_id}/run")

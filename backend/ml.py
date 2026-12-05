@@ -118,8 +118,79 @@ def cross_class_nms(items, iou_thr=0.5):
     return kept
 
 
-def detect(jpeg_bytes, text, box_threshold=0.3, text_threshold=0.25, with_depth=True, nms_iou=0.5):
-    """开放词汇检测：text 为英文短语（多个用 ' . ' 连接）。返回框/分数/粗估距离。"""
+ZONE_PRIORITY = {"grasp_ready": 0, "ground_target": 1, "alert_large": 2, "background": 3}
+NON_GRASP_HINTS = ("chair", "table", "desk", "sofa", "shelf", "cable", "wire", "trash", "bin", "wall")
+
+
+def classify_and_filter_detections(items, img_w=640, img_h=360, lock=None,
+                                   max_dist_m=2.2, grasp_max_m=0.75,
+                                   horizon_margin_px=15.0, max_grasp_width_cm=16.0,
+                                   filter_bg=True):
+    """结合地平线 y_h、F1 融合深度 dist_m 与物理宽度，将检测框分为前景可抓/地面目标/大件告警/背景。
+
+    返回 (kept, filtered_bg)，并按「可抓优先 → 距离最近 → 居中度 → 置信度」排序。
+    """
+    lk = lock or rcal.load_lock()
+    y_h = float((lk.get("method_b") or {}).get("y_h", 76.0))
+    f_px = 212.0 * (float(img_w) / 640.0)
+    kept, filtered = [], []
+
+    for raw in items:
+        it = dict(raw)
+        x1, y1, x2, y2 = [float(v) for v in it["box"]]
+        bw = max(1.0, x2 - x1)
+        bh = max(1.0, y2 - y1)
+        cx = (x1 + x2) / 2.0
+        by = y2
+        dist = it.get("dist_m")
+        center_offset = round(abs(cx - img_w / 2.0) / max(float(img_w), 1.0), 3)
+        area_ratio = (bw * bh) / max(float(img_w * img_h), 1.0)
+        est_w_cm = round((bw * float(dist) / max(f_px, 1.0)) * 100.0, 1) if dist is not None else None
+        low_label = str(it.get("label", "")).lower()
+
+        # 0) 车身/机械爪自遮挡区（画面底边居中窄带，防把自身黑爪误识为 shoe/object）
+        if y1 >= float(img_h) * 0.78 and by >= float(img_h) * 0.95 and center_offset <= 0.30:
+            zone, graspable, reason = "background", False, "车身/机械爪自遮挡区"
+        # 1) 地平线 / 距离 / 超大背景门控
+        elif by <= y_h + float(horizon_margin_px):
+            zone, graspable, reason = "background", False, "地平线以上/非地面"
+        elif dist is not None and float(dist) > float(max_dist_m):
+            zone, graspable, reason = "background", False, f"超出巡检距离(>{max_dist_m}m)"
+        elif area_ratio > 0.45:
+            zone, graspable, reason = "background", False, "超大背景框"
+        # 2) 前景大件/不可抓（仅拍照告警，不伸爪）
+        elif (est_w_cm is not None and est_w_cm > float(max_grasp_width_cm)) or any(k in low_label for k in NON_GRASP_HINTS):
+            zone, graspable, reason = "alert_large", False, "大件/不可抓(仅告警)"
+        # 3) 机械爪直接可抓区（近距 + 居中）
+        elif dist is not None and 0.15 <= float(dist) <= float(grasp_max_m) and center_offset <= 0.28:
+            zone, graspable, reason = "grasp_ready", True, "可夹取区"
+        # 4) 前方地面待靠近目标
+        else:
+            zone, graspable, reason = "ground_target", True, "前方地面目标"
+
+        it["zone"] = zone
+        it["graspable"] = graspable
+        it["center_offset"] = center_offset
+        it["est_width_cm"] = est_w_cm
+        it["filter_reason"] = reason
+
+        if zone == "background" and filter_bg:
+            filtered.append(it)
+        else:
+            kept.append(it)
+
+    def _sort_key(x):
+        d = float(x["dist_m"]) if x.get("dist_m") is not None else 99.0
+        return (ZONE_PRIORITY.get(x["zone"], 9), d, x.get("center_offset", 1.0), -float(x.get("score", 0.0)))
+
+    kept.sort(key=_sort_key)
+    filtered.sort(key=lambda x: -float(x.get("score", 0.0)))
+    return kept, filtered
+
+
+def detect(jpeg_bytes, text, box_threshold=0.3, text_threshold=0.25, with_depth=True,
+           nms_iou=0.5, filter_bg=False, max_dist_m=2.2, return_filtered=False):
+    """开放词汇检测：text 为英文短语（多个用 ' . ' 连接）。返回框/分数/粗估距离及可选前景过滤结果。"""
     proc, model = _gdino_model()
     img = _pil(jpeg_bytes)
     w, h = img.size
@@ -146,7 +217,13 @@ def detect(jpeg_bytes, text, box_threshold=0.3, text_threshold=0.25, with_depth=
             "rel_depth": rel,
         })
     items.sort(key=lambda x: -x["score"])
-    return cross_class_nms(items, nms_iou)
+    items = cross_class_nms(items, nms_iou)
+    if with_depth:
+        kept, filtered = classify_and_filter_detections(
+            items, img_w=w, img_h=h, max_dist_m=max_dist_m, filter_bg=filter_bg
+        )
+        return (kept, filtered) if return_filtered else kept
+    return (items, []) if return_filtered else items
 
 
 # ---------- F3 规则归纳（可选本地 LLM，懒加载） ----------

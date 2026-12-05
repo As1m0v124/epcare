@@ -1,0 +1,77 @@
+{
+  "total_raw": 34,
+  "total_kept": 11,
+  "total_graspable": 4,
+  "total_alert_large": 7,
+  "total_bg_filtered": 23,
+  "bg_reduction_pct": 67.6,
+  "non_grasp_reduction_pct": 88.2,
+  "samples": [
+    {
+      "file": "ep_20261205_164338.jpg",
+      "scene": "瓷砖 水瓶 0.6m",
+      "raw_boxes": 5,
+      "kept_boxes": 3,
+      "graspable_boxes": 1,
+      "alert_large_boxes": 2,
+      "bg_filtered": 2,
+      "top1_raw": "cardboard box box (1.58m)",
+      "top1_after": "[grasp_ready] water bottle plastic bottle (0.66m)"
+    },
+    {
+      "file": "ep_20261205_164657.jpg",
+      "scene": "瓷砖 纸盒 0.6m",
+      "raw_boxes": 6,
+      "kept_boxes": 4,
+      "graspable_boxes": 1,
+      "alert_large_boxes": 3,
+      "bg_filtered": 2,
+      "top1_raw": "cardboard box box (1.55m)",
+      "top1_after": "[grasp_ready] zipper case (0.66m)"
+    },
+    {
+      "file": "ep_20261205_164725.jpg",
+      "scene": "瓷砖 纸盒 1.2m",
+      "raw_boxes": 7,
+      "kept_boxes": 3,
+      "graspable_boxes": 1,
+      "alert_large_boxes": 2,
+      "bg_filtered": 4,
+      "top1_raw": "cardboard box box (1.52m)",
+      "top1_after": "[ground_target] zipper case (1.2m)"
+    },
+    {
+      "file": "ep_20261205_165901.jpg",
+      "scene": "木地板 水瓶 0.6m",
+      "raw_boxes": 7,
+      "kept_boxes": 1,
+      "graspable_boxes": 1,
+      "alert_large_boxes": 0,
+      "bg_filtered": 6,
+      "top1_raw": "water bottle plastic bottle (0.62m)",
+      "top1_after": "[grasp_ready] water bottle plastic bottle (0.62m)"
+    },
+    {
+      "file": "ep_20261205_170140.jpg",
+      "scene": "木地板 纸盒 1.0m",
+      "raw_boxes": 5,
+      "kept_boxes": 0,
+      "graspable_boxes": 0,
+      "alert_large_boxes": 0,
+      "bg_filtered": 5,
+      "top1_raw": "water bottle plastic bottle (6.0m)",
+      "top1_after": "none"
+    },
+    {
+      "file": "ep_20261205_170124.jpg",
+      "scene": "木地板 纸盒 1.2m",
+      "raw_boxes": 4,
+      "kept_boxes": 0,
+      "graspable_boxes": 0,
+      "alert_large_boxes": 0,
+      "bg_filtered": 4,
+      "top1_raw": "water bottle plastic bottle (5.57m)",
+      "top1_after": "none"
+    }
+  ]
+}
