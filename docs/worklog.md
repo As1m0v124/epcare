@@ -511,3 +511,32 @@ NYU `.mat` 的图像与深度是转置存储（旋转+镜像），还原后 AbsR
 - 双模型竞技场 UI（5070 端 LocateAnything 独立服务 + 网页模型下拉）；
 - TidyBot 拖拽纠偏进化；
 - 200 张测距/300 张标注（需真机）。
+
+---
+
+## 2026-12-05（第 7 周冲刺：按导师 4 项反馈逐项闭环）
+
+### ✅ 1. `--by-class` 类别感知评测 + 多类别同句竞争 Prompt / 跨类 NMS
+- `scripts/eval_det_gt.py` 实现 `--by-class`：并列输出「类别无关定位 AP vs 类别感知 mAP」、每类 AP/P/R/F1 明细与跨类误命中诊断；复现基线 GDINO 定位 `0.5416` vs 类别感知 `0.1998`（18 个 `纸箱→水瓶` 误命中、收纳包 `0/33`）。
+- `scripts/det_run.py` 与在线 `/api/detect`、`/api/tasks/find` 升级为多类别同句竞争（`water bottle . beverage carton . pouch . zipper case . backpack . cardboard box .`）+ 跨类 NMS（IoU=0.5）。
+- 30 帧重测（`results/det_gdino_joint_gt30.jsonl`、`results/gt_eval.md`、`results/gt30_joint_compare.jpg`）：
+  - 定位 AP@0.5 `0.5416 → 0.8074`；类别感知 mAP@0.5 `0.1998 → 0.5155`（2.58×）；
+  - 水瓶 AP `0.5573 → 1.0000`（50/50）；收纳包 `0/33 → 23/33`（AP `0.4377`）；纸箱 `4/4`（AP `0.1087`）；`纸箱→水瓶` 误命中 `18 → 0`；单帧耗时 `1958.9ms → 630.2ms`。
+
+### ✅ 2. 会话归档与跨主机交接清单
+- `scripts/export_zcode_session.py` 增加 `gho_` 脱敏与只读数据库 `immutable=1` 回退，补导 Mac 侧 `2026-11-16`（171 条）与 `2026-11-29`（270 条）并更新 `agent-sessions/INDEX.md`；
+- 新增 `docs/handoff_week7_2026-12-05.md` 供 Windows 5070（补导 11/30 会话）与实验室真机（测距 ≥30 张 + 路线双视角录屏）按清单核验。
+
+### ✅ 3. 自定义路线 `#29/#30` 超时与 SDK 保活修复
+- `services/control/driver.py`：新增 `calc_move_timeout()` 动态超时、`wait_for_completed()` 返回值与 `is_completed` 校验（超时主动 `chassis.stop()` 并重连）、后台 `_keepalive_loop` 心跳检测；
+- `services/control/server.py`：队列超时 `drv_timeout + 4s` 避免早于驱动释放锁；
+- `backend/app.py`：默认分块调至 `0.5m` + `0.15s` 块间停顿 + 动态 HTTP 超时。
+
+### ✅ 4. 双中台补齐与 20 项 `pytest` 单测
+- 新增「⚔️ 评估中台」（`/api/eval-hub/arena` + 逐帧 Canvas 三方画框对比 + Z3 安全契约实时沙盒）；
+- 实现 TidyBot 纠偏进化闭环（`rule_corrections` Seen≥3 硬规则 + `/api/rules/evolve` 影子金丝雀 + `/api/rules/rollback` 一键回滚）；
+- 「🧪 数据中台」新增 `/api/data-hub/upload` 网页传图与方法 A/B/C 残差并列对比；
+- 新建 `tests/test_epcare.py`（**20/20 passed，1.95s**），测试中顺手修复 `recalibrate-commit` `absrel == 0.0` 被 `or 1.0` 误覆盖的金丝雀 Bug。
+
+### 📌 待现场/5070 确认
+- 见 `docs/handoff_week7_2026-12-05.md`（5070 侧 11/30 会话导出、测距集 `9 → ≥30` 张多材质实拍、真机复测 1.0m 路线与双视角急停录屏）。
