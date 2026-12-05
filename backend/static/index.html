@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Cache-Control" content="no-store">
 <title>EPCare · 居家地面巡检整理机器人</title>
-<link rel="stylesheet" href="/static/app.css?v=20261205b">
+<link rel="stylesheet" href="/static/app.css?v=20261205c">
 </head>
 <body>
 
@@ -217,6 +217,13 @@
               <input id="rtTurn" type="number" value="60" step="5" min="10" max="120" style="width:64px" onchange="rtDrawPreview()">
               <span class="small">°/s</span>
             </div>
+            <div class="row row-tight">
+              <label class="small"><input type="checkbox" id="rtAutoSnap" checked> <b>📸 巡检中自动定时抓拍</b></label>
+              <span class="small">每</span>
+              <input id="rtSnapInterval" type="number" value="2.0" step="0.5" min="0.5" max="30" style="width:64px">
+              <span class="small">秒一张（存至 results/patrol/）</span>
+              <label class="small"><input type="checkbox" id="rtSnapToRanging"> 同步入测距图库</label>
+            </div>
             <div class="row" style="margin-bottom:0">
               <button class="btn-acc" onclick="rtRun()">▶ 运行真机路线</button>
               <button onclick="rtPreview()">🧪 校验并推演返航步骤</button>
@@ -257,6 +264,15 @@
         </div>
         <div id="patrolResult" class="small">还没有计划</div>
       </div>
+    </div>
+
+    <div class="panel" style="margin-top:12px">
+      <div class="row between row-tight">
+        <h3>📸 巡检自动抓拍相册（点击查看大图）</h3>
+        <button class="btn-sm" onclick="loadPatrolShots()">🔄 刷新相册</button>
+      </div>
+      <div id="patrolShotMeta" class="small" style="margin-bottom:8px">加载中…</div>
+      <div id="patrolShotGallery" class="shot-grid"></div>
     </div>
 
     <div class="panel" style="margin-top:12px">
@@ -555,6 +571,6 @@
 </div>
 
 <div id="toast"></div>
-<script src="/static/app.js?v=20261205b"></script>
+<script src="/static/app.js?v=20261205c"></script>
 </body>
 </html>

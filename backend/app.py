@@ -9,6 +9,7 @@ import io
 import json
 import math
 import os
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -586,43 +587,53 @@ def patrol_loop(request: Request, payload: dict = Body(...)):
     turn = max(10.0, min(120.0, turn))
     shot_dir = os.path.join(ROOT, "results", "patrol")
     os.makedirs(shot_dir, exist_ok=True)
+    cap_interval = _parse_capture_interval(payload.get("auto_capture_interval_s"))
+    cap_ranging = bool(payload.get("auto_capture_to_ranging", False))
     steps, shots = [], []
     with db.conn() as c:
         cur = c.execute(
             "INSERT INTO tasks(kind, payload, status, result, created_by, created) "
             "VALUES(?,?,?,?,?,?)",
             ("patrol", json.dumps({"side_m": side, "square": True,
-                                   "forward_speed": fwd, "turn_speed": turn}, ensure_ascii=False),
+                                   "forward_speed": fwd, "turn_speed": turn,
+                                   "auto_capture_interval_s": cap_interval}, ensure_ascii=False),
              "running", "{}", u["username"], db.now()))
         task_id = cur.lastrowid
-    try:
-        for corner in range(4):
-            if ctrl_json("/state").get("estop"):
-                steps.append({"corner": corner + 1, "result": "aborted: estop"})
-                break
-            mv_fwd = {"x": side, "y": 0, "z": 0, "speed": fwd}
-            ctrl_json("/move", "POST", mv_fwd, timeout=_move_http_timeout(mv_fwd))
-            steps.append({"corner": corner + 1, "action": f"forward {side}m", "result": "ok"})
-            mv_turn = {"x": 0, "y": 0, "z": -90, "speed": fwd, "z_speed": turn}
-            ctrl_json("/move", "POST", mv_turn, timeout=_move_http_timeout(mv_turn))
-            steps.append({"corner": corner + 1, "action": "turn 90°", "result": "ok"})
-            try:
-                jpg = ctrl("/frame.jpg")[0]
-                p = os.path.join(shot_dir, f"loop_{task_id}_{corner+1}.jpg")
-                open(p, "wb").write(jpg)
-                shots.append(os.path.relpath(p, ROOT))
-            except Exception:
-                pass
-        status = "finished" if len(steps) == 8 else "aborted"
-    except HTTPException as e:
-        status = "failed"
-        steps.append({"error": str(e.detail)})
+    auto_items = []
+    with _AutoCaptureSession(task_id, cap_interval, shot_dir, also_save_ranging=cap_ranging) as cap:
+        try:
+            for corner in range(4):
+                if ctrl_json("/state").get("estop"):
+                    steps.append({"corner": corner + 1, "result": "aborted: estop"})
+                    break
+                mv_fwd = {"x": side, "y": 0, "z": 0, "speed": fwd}
+                ctrl_json("/move", "POST", mv_fwd, timeout=_move_http_timeout(mv_fwd))
+                steps.append({"corner": corner + 1, "action": f"forward {side}m", "result": "ok"})
+                mv_turn = {"x": 0, "y": 0, "z": -90, "speed": fwd, "z_speed": turn}
+                ctrl_json("/move", "POST", mv_turn, timeout=_move_http_timeout(mv_turn))
+                steps.append({"corner": corner + 1, "action": "turn 90°", "result": "ok"})
+                try:
+                    jpg = ctrl("/frame.jpg")[0]
+                    p = os.path.join(shot_dir, f"loop_{task_id}_{corner+1}.jpg")
+                    open(p, "wb").write(jpg)
+                    shots.append(os.path.relpath(p, ROOT))
+                except Exception:
+                    pass
+            status = "finished" if len(steps) == 8 else "aborted"
+        except HTTPException as e:
+            status = "failed"
+            steps.append({"error": str(e.detail)})
+    auto_items = cap.items
+    shots.extend(cap.paths)
     with db.conn() as c:
         c.execute("UPDATE tasks SET status=?, result=?, finished=? WHERE id=?",
-                  (status, json.dumps({"steps": steps, "shots": shots}, ensure_ascii=False),
+                  (status, json.dumps({"steps": steps, "shots": shots,
+                                       "auto_shots": auto_items,
+                                       "auto_capture_count": len(auto_items)}, ensure_ascii=False),
                    db.now(), task_id))
-    db.audit(u["username"], "patrol_loop", f"task {task_id} side={side}")
-    return {"task_id": task_id, "status": status, "steps": steps, "shots": shots}
+    db.audit(u["username"], "patrol_loop", f"task {task_id} side={side} auto_shots={len(auto_items)}")
+    return {"task_id": task_id, "status": status, "steps": steps, "shots": shots,
+            "auto_shots": auto_items, "auto_capture_count": len(auto_items)}
 
 
 # ---------------- 自定义巡检路线（步骤自由编辑） ----------------
@@ -736,6 +747,86 @@ def _step_to_move(step, plan_fwd, plan_turn):
 
 ANCHOR_FILE = os.path.join(ROUTES_DIR, "_anchor.json")
 MOTION_ACTIONS = {"forward", "backward", "left", "right", "turn_left", "turn_right"}
+
+
+def _parse_capture_interval(raw) -> float:
+    """解析巡检自动定时抓拍间隔（秒）：0 或空表示关闭，开启时限制在 0.05–30 秒。"""
+    if raw is None or raw == "" or raw is False:
+        return 0.0
+    try:
+        v = float(raw)
+    except (TypeError, ValueError):
+        return 0.0
+    if v <= 0:
+        return 0.0
+    return round(max(0.05, min(30.0, v)), 2)
+
+
+class _AutoCaptureSession:
+    """巡检期间后台定时抓拍：直接读控制服务缓存 JPEG（~2ms），绝不阻塞底盘行驶。"""
+
+    def __init__(self, task_id: int, interval_s: float, base_dir: str,
+                 also_save_ranging: bool = False, max_shots: int = 120):
+        self.task_id = task_id
+        self.interval_s = float(interval_s or 0.0)
+        self.task_dir = os.path.join(base_dir, f"task_{task_id}")
+        self.also_save_ranging = bool(also_save_ranging)
+        self.max_shots = int(max_shots)
+        self._stop = threading.Event()
+        self._thread = None
+        self.items = []
+        self.paths = []
+
+    def __enter__(self):
+        if self.interval_s > 0:
+            os.makedirs(self.task_dir, exist_ok=True)
+            if self.also_save_ranging:
+                os.makedirs(os.path.join(ROOT, "data", "ep_ranging", "images"), exist_ok=True)
+            self._thread = threading.Thread(target=self._loop, daemon=True)
+            self._thread.start()
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=2.0)
+
+    def _capture_once(self, idx: int):
+        raw, _, _ = ctrl("/frame.jpg", timeout=4)
+        if not raw:
+            return
+        ts_tag = time.strftime("%H%M%S")
+        fname = f"snap_{idx:03d}_{ts_tag}.jpg"
+        out_path = os.path.join(self.task_dir, fname)
+        with open(out_path, "wb") as f:
+            f.write(raw)
+        rel = os.path.relpath(out_path, ROOT)
+        if self.also_save_ranging:
+            r_name = f"patrol_t{self.task_id}_{idx:03d}_{ts_tag}.jpg"
+            r_path = os.path.join(ROOT, "data", "ep_ranging", "images", r_name)
+            try:
+                with open(r_path, "wb") as f:
+                    f.write(raw)
+            except Exception:
+                pass
+        self.paths.append(rel)
+        self.items.append({
+            "idx": idx,
+            "path": rel,
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "size": len(raw),
+        })
+
+    def _loop(self):
+        idx = 0
+        while not self._stop.is_set() and idx < self.max_shots:
+            idx += 1
+            try:
+                self._capture_once(idx)
+            except Exception:
+                pass
+            if self._stop.wait(self.interval_s):
+                break
 
 
 def _wrap_deg(d: float) -> float:
@@ -977,6 +1068,42 @@ def clear_patrol_anchor(request: Request):
     return {"ok": True}
 
 
+@app.get("/api/patrol/shots")
+def list_patrol_shots(request: Request, task_id: int | None = None, limit: int = 60):
+    """查询巡检自动抓拍与路线拍照留存的相册列表（按时间倒序）。"""
+    require(request)
+    base = os.path.join(ROOT, "results", "patrol")
+    if not os.path.exists(base):
+        return {"shots": [], "total": 0}
+    target_dir = os.path.join(base, f"task_{task_id}") if task_id else base
+    if not os.path.exists(target_dir):
+        return {"shots": [], "total": 0}
+    rows = []
+    for dirpath, _, filenames in os.walk(target_dir):
+        for fn in filenames:
+            if not fn.lower().endswith((".jpg", ".jpeg", ".png")):
+                continue
+            full = os.path.join(dirpath, fn)
+            try:
+                st = os.stat(full)
+            except OSError:
+                continue
+            rel = os.path.relpath(full, ROOT)
+            parent = os.path.basename(dirpath)
+            rows.append({
+                "file": fn,
+                "rel": rel,
+                "url": "/files/" + rel.replace("\\", "/"),
+                "group": parent if parent.startswith("task_") else "patrol",
+                "size": st.st_size,
+                "mtime": st.st_mtime,
+                "time": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(st.st_mtime)),
+            })
+    rows.sort(key=lambda x: x["mtime"], reverse=True)
+    lim = max(1, min(200, int(limit)))
+    return {"shots": rows[:lim], "total": len(rows)}
+
+
 @app.get("/api/routes")
 def list_routes(request: Request):
     require(request)
@@ -1086,6 +1213,8 @@ def run_route(request: Request, payload: dict = Body(...)):
 
     shot_dir = os.path.join(ROOT, "results", "patrol")
     os.makedirs(shot_dir, exist_ok=True)
+    cap_interval = _parse_capture_interval(payload.get("auto_capture_interval_s"))
+    cap_ranging = bool(payload.get("auto_capture_to_ranging", False))
     with db.conn() as c:
         cur = c.execute(
             "INSERT INTO tasks(kind, payload, status, result, created_by, created) "
@@ -1093,31 +1222,34 @@ def run_route(request: Request, payload: dict = Body(...)):
             ("route", json.dumps({
                 "name": route_name, "steps": steps, "forward_speed": plan_fwd,
                 "turn_speed": plan_turn, "auto_return": auto_return, "return_mode": return_mode,
+                "auto_capture_interval_s": cap_interval,
             }, ensure_ascii=False), "running", "{}", u["username"], db.now()))
         task_id = cur.lastrowid
 
-    done, shots, exec_out, aborted = _execute_route_steps(
-        steps, plan_fwd, plan_turn, task_id, shot_dir, phase="outbound", start_idx=1
-    )
-
-    ret_done = []
-    ret_aborted = False
-    if auto_return and not aborted and exec_out:
-        actual_ret = build_return_steps(exec_out, return_mode)
-        ret_done, ret_shots, exec_ret, ret_aborted = _execute_route_steps(
-            actual_ret, plan_fwd, plan_turn, task_id, shot_dir, phase="return", start_idx=len(done) + 1
+    with _AutoCaptureSession(task_id, cap_interval, shot_dir, also_save_ranging=cap_ranging) as cap:
+        done, shots, exec_out, aborted = _execute_route_steps(
+            steps, plan_fwd, plan_turn, task_id, shot_dir, phase="outbound", start_idx=1
         )
-        done.extend(ret_done)
-        shots.extend(ret_shots)
-        if not ret_aborted:
-            anc["pending_return_steps"] = []
-        else:
-            # 若返航半路中断，保留原去程叠加已完成返航的净待返步（供再次返航）
-            anc["pending_return_steps"] = (anc.get("pending_return_steps") or []) + exec_out + exec_ret
-    else:
-        # 单程执行或去程半路中止：把实际已走完的去程步追加进待返航栈
-        anc["pending_return_steps"] = (anc.get("pending_return_steps") or []) + exec_out
 
+        ret_done = []
+        ret_aborted = False
+        if auto_return and not aborted and exec_out:
+            actual_ret = build_return_steps(exec_out, return_mode)
+            ret_done, ret_shots, exec_ret, ret_aborted = _execute_route_steps(
+                actual_ret, plan_fwd, plan_turn, task_id, shot_dir, phase="return", start_idx=len(done) + 1
+            )
+            done.extend(ret_done)
+            shots.extend(ret_shots)
+            if not ret_aborted:
+                anc["pending_return_steps"] = []
+            else:
+                # 若返航半路中断，保留原去程叠加已完成返航的净待返步（供再次返航）
+                anc["pending_return_steps"] = (anc.get("pending_return_steps") or []) + exec_out + exec_ret
+        else:
+            # 单程执行或去程半路中止：把实际已走完的去程步追加进待返航栈
+            anc["pending_return_steps"] = (anc.get("pending_return_steps") or []) + exec_out
+
+    shots.extend(cap.paths)
     anc["last_route_name"] = route_name or anc.get("last_route_name", "")
     anc["last_task_id"] = task_id
     _save_anchor(anc)
@@ -1133,7 +1265,9 @@ def run_route(request: Request, payload: dict = Body(...)):
     any_aborted = aborted or ret_aborted
     status = "finished" if (not any_aborted and ok_n == total_expected) else ("aborted" if any_aborted else "failed")
     res_obj = {
-        "steps": done, "shots": shots, "auto_return": auto_return, "return_mode": return_mode,
+        "steps": done, "shots": shots, "auto_shots": cap.items,
+        "auto_capture_count": len(cap.items), "auto_capture_interval_s": cap_interval,
+        "auto_return": auto_return, "return_mode": return_mode,
         "pending_return_count": len(anc.get("pending_return_steps") or []),
         "anchor_diff": odom_after,
     }
@@ -1141,7 +1275,7 @@ def run_route(request: Request, payload: dict = Body(...)):
         c.execute("UPDATE tasks SET status=?, result=?, finished=? WHERE id=?",
                   (status, json.dumps(res_obj, ensure_ascii=False), db.now(), task_id))
     db.audit(u["username"], "run_route",
-             f"task {task_id} {ok_n}/{len(done)} 步 auto_return={auto_return}({return_mode}) status={status}")
+             f"task {task_id} {ok_n}/{len(done)} 步 auto_return={auto_return}({return_mode}) auto_shots={len(cap.items)} status={status}")
     return {"task_id": task_id, "status": status, **res_obj}
 
 
@@ -1176,6 +1310,8 @@ def return_home(request: Request, payload: dict | None = Body(default=None)):
 
     shot_dir = os.path.join(ROOT, "results", "patrol")
     os.makedirs(shot_dir, exist_ok=True)
+    cap_interval = _parse_capture_interval(body.get("auto_capture_interval_s"))
+    cap_ranging = bool(body.get("auto_capture_to_ranging", False))
     with db.conn() as c:
         cur = c.execute(
             "INSERT INTO tasks(kind, payload, status, result, created_by, created) "
@@ -1183,12 +1319,15 @@ def return_home(request: Request, payload: dict | None = Body(default=None)):
             ("return_home", json.dumps({
                 "return_mode": return_mode, "n_steps": len(ret_steps),
                 "forward_speed": plan_fwd, "turn_speed": plan_turn,
+                "auto_capture_interval_s": cap_interval,
             }, ensure_ascii=False), "running", "{}", u["username"], db.now()))
         task_id = cur.lastrowid
 
-    done, shots, exec_ret, aborted = _execute_route_steps(
-        ret_steps, plan_fwd, plan_turn, task_id, shot_dir, phase="return", start_idx=1
-    )
+    with _AutoCaptureSession(task_id, cap_interval, shot_dir, also_save_ranging=cap_ranging) as cap:
+        done, shots, exec_ret, aborted = _execute_route_steps(
+            ret_steps, plan_fwd, plan_turn, task_id, shot_dir, phase="return", start_idx=1
+        )
+    shots.extend(cap.paths)
     if not aborted:
         anc["pending_return_steps"] = []
     else:
@@ -1205,7 +1344,8 @@ def return_home(request: Request, payload: dict | None = Body(default=None)):
     ok_n = sum(1 for d in done if d["result"] == "ok")
     status = "finished" if (not aborted and ok_n == len(ret_steps)) else "aborted"
     res_obj = {
-        "steps": done, "shots": shots, "return_mode": return_mode,
+        "steps": done, "shots": shots, "auto_shots": cap.items,
+        "auto_capture_count": len(cap.items), "return_mode": return_mode,
         "pending_return_count": len(anc.get("pending_return_steps") or []),
         "anchor_diff": odom_after,
     }
