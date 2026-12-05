@@ -27,6 +27,11 @@ def audit(event, **kw):
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
 
+def unwrap_angle_deg(curr, prev):
+    """计算两个角度（度）之间的最短有符号差值（范围 [-180, 180)）。"""
+    return ((float(curr) - float(prev) + 180.0) % 360.0) - 180.0
+
+
 def calc_move_timeout(x, y, z, speed=0.5, z_speed=90.0):
     """按移动距离/转角与速度动态计算底盘动作 SDK 超时（秒），避免慢速长步误超时。"""
     sp = max(0.1, min(1.5, float(speed)))
@@ -147,7 +152,12 @@ class RealEPDriver(BaseDriver):
         self._running = False
         self._battery = None
         self._arm_pos = None
+        self._chassis_pos = None
+        self._chassis_yaw = None
+        self._pos_ts = 0.0
+        self._att_ts = 0.0
         self._lock = threading.Lock()
+        self._cancel_move = threading.Event()
         self._drive = (0.0, 0.0, 0.0)
         self._drive_running = False
         self._drive_thread = None
@@ -184,6 +194,7 @@ class RealEPDriver(BaseDriver):
         self._start_video()
         self._sub_battery()
         self._sub_arm()
+        self._sub_chassis()
         self._start_keepalive()
         return True
 
@@ -259,6 +270,35 @@ class RealEPDriver(BaseDriver):
         except Exception:
             pass
 
+    def _sub_chassis(self):
+        """订阅底盘里程计与航向角（20Hz），供线性速度闭环移动使用。"""
+        def _on_pos(pos):
+            try:
+                self._chassis_pos = (float(pos[0]), float(pos[1]), float(pos[2]))
+                now = time.time()
+                self._pos_ts = now
+                self._last_telemetry_ts = now
+            except Exception:
+                pass
+
+        def _on_att(att):
+            try:
+                self._chassis_yaw = float(att[0])
+                now = time.time()
+                self._att_ts = now
+                self._last_telemetry_ts = now
+            except Exception:
+                pass
+
+        try:
+            self.ep.chassis.sub_position(cs=1, freq=20, callback=_on_pos)
+        except Exception:
+            pass
+        try:
+            self.ep.chassis.sub_attitude(freq=20, callback=_on_att)
+        except Exception:
+            pass
+
     def _start_keepalive(self):
         if self._keepalive_thread is None or not self._keepalive_thread.is_alive():
             self._keepalive_thread = threading.Thread(target=self._keepalive_loop, daemon=True)
@@ -316,7 +356,8 @@ class RealEPDriver(BaseDriver):
     def state(self):
         age = round(time.time() - self._last_telemetry_ts, 1) if self._last_telemetry_ts else None
         return {"mode": "real", "connected": self.connected, "battery": self.battery(),
-                "arm_pos": self._arm_pos, "last_error": self.last_error,
+                "arm_pos": self._arm_pos, "chassis_pos": self._chassis_pos,
+                "chassis_yaw": self._chassis_yaw, "last_error": self.last_error,
                 "telemetry_age_s": age, "keepalive_failures": self._keepalive_failures}
 
     def frame_jpeg(self):
@@ -326,23 +367,129 @@ class RealEPDriver(BaseDriver):
         return buf.tobytes() if ok else None
 
     # ---------- 动作 ----------
+    def _linear_translate(self, x, y, speed, t_out):
+        """使用 drive_speed + 20Hz 里程计闭环进行平滑线性平移（与按住 W 同一速度环）。"""
+        dist = math.hypot(x, y)
+        if dist < 1e-3:
+            return
+        ux, uy = x / dist, y / dist
+        use_odom = (self._chassis_pos is not None) and (time.time() - self._pos_ts < 1.0)
+        use_yaw = (self._chassis_yaw is not None) and (time.time() - self._att_ts < 1.0)
+        x0, y0 = (self._chassis_pos[0], self._chassis_pos[1]) if use_odom else (0.0, 0.0)
+        yaw0 = self._chassis_yaw if use_yaw else 0.0
+        t_start = time.time()
+        est_dur = dist / speed
+        # 防急起急停的末端柔和减速区间（最后 8cm 线性降速至 0.12 m/s）
+        ramp_d = min(0.08, dist * 0.25)
+        try:
+            while True:
+                if self._cancel_move.is_set():
+                    audit("move_cancelled", phase="translate")
+                    return
+                elapsed = time.time() - t_start
+                if elapsed > t_out:
+                    raise TimeoutError(f"linear translate 超过 {t_out:.1f}s 未完成")
+                if use_odom and (time.time() - self._pos_ts < 1.0):
+                    px, py, _ = self._chassis_pos
+                    traveled = math.hypot(px - x0, py - y0)
+                    rem = dist - traveled
+                    if rem <= 0.015:
+                        break
+                    # 若里程计 1.5s 内完全无变化且时间已接近理论时长，退回时间兜底防失控
+                    if traveled < 0.005 and elapsed >= max(1.5, est_dur * 1.1):
+                        use_odom = False
+                        continue
+                    cur_spd = speed if rem > ramp_d else max(0.12, speed * (rem / max(ramp_d, 1e-3)))
+                else:
+                    rem_t = est_dur - elapsed
+                    if rem_t <= 0.0:
+                        break
+                    cur_spd = speed if rem_t > 0.2 else max(0.12, speed * (rem_t / 0.2))
+                # 直线航向微调：抑制麦轮微偏航（drive_speed +z 为顺时针右偏，yaw 右偏增大时给负 z 修正）
+                vz_corr = 0.0
+                if use_yaw and (time.time() - self._att_ts < 1.0):
+                    yaw_err = unwrap_angle_deg(self._chassis_yaw, yaw0)
+                    vz_corr = max(-15.0, min(15.0, -1.2 * yaw_err))
+                self.ep.chassis.drive_speed(x=ux * cur_spd, y=uy * cur_spd, z=vz_corr)
+                time.sleep(0.05)
+        finally:
+            try:
+                self.ep.chassis.drive_speed(x=0.0, y=0.0, z=0.0)
+            except Exception:
+                pass
+
+    def _linear_rotate(self, z_deg, z_speed, t_out):
+        """使用 drive_speed + 20Hz 航向角闭环进行平滑旋转（z>0 左转=-vz，z<0 右转=+vz）。"""
+        target = abs(float(z_deg))
+        if target < 0.5:
+            return
+        # RoboMaster SDK drive_speed: +z 为顺时针右转，-z 为逆时针左转；/move 约定 z>0 左转、z<0 右转
+        direction = -1.0 if z_deg > 0 else 1.0
+        use_yaw = (self._chassis_yaw is not None) and (time.time() - self._att_ts < 1.0)
+        prev_yaw = self._chassis_yaw if use_yaw else 0.0
+        turned = 0.0
+        t_start = time.time()
+        est_dur = target / z_speed
+        ramp_deg = min(15.0, target * 0.25)
+        try:
+            while True:
+                if self._cancel_move.is_set():
+                    audit("move_cancelled", phase="rotate")
+                    return
+                elapsed = time.time() - t_start
+                if elapsed > t_out:
+                    raise TimeoutError(f"linear rotate 超过 {t_out:.1f}s 未完成")
+                if use_yaw and (time.time() - self._att_ts < 1.0):
+                    cur_yaw = self._chassis_yaw
+                    turned += abs(unwrap_angle_deg(cur_yaw, prev_yaw))
+                    prev_yaw = cur_yaw
+                    rem = target - turned
+                    if rem <= 1.5:
+                        break
+                    if turned < 1.0 and elapsed >= max(1.5, est_dur * 1.1):
+                        use_yaw = False
+                        continue
+                    cur_zs = z_speed if rem > ramp_deg else max(15.0, z_speed * (rem / max(ramp_deg, 1e-3)))
+                else:
+                    rem_t = est_dur - elapsed
+                    if rem_t <= 0.0:
+                        break
+                    cur_zs = z_speed if rem_t > 0.2 else max(15.0, z_speed * (rem_t / 0.2))
+                self.ep.chassis.drive_speed(x=0.0, y=0.0, z=direction * cur_zs)
+                time.sleep(0.05)
+        finally:
+            try:
+                self.ep.chassis.drive_speed(x=0.0, y=0.0, z=0.0)
+            except Exception:
+                pass
+
     def move(self, x, y, z, wait=True, speed=0.5, z_speed=90, timeout=None):
         speed = max(0.1, min(1.5, float(speed)))
         z_speed = max(10.0, min(180.0, float(z_speed)))
         t_out = float(timeout) if timeout is not None else calc_move_timeout(x, y, z, speed, z_speed)
-        audit("move", mode="real", x=x, y=y, z=z, wait=wait, speed=speed, z_speed=z_speed, timeout=t_out)
+        move_mode = os.environ.get("EP_MOVE_MODE", "linear").strip().lower()
+        audit("move", mode="real", impl=move_mode, x=x, y=y, z=z, wait=wait,
+              speed=speed, z_speed=z_speed, timeout=t_out)
+        self._cancel_move.clear()
         try:
             with self._lock:
-                action = self.ep.chassis.move(x=x, y=y, z=z, xy_speed=speed, z_speed=z_speed)
-                if wait:
-                    ok = action.wait_for_completed(timeout=t_out)
-                    completed = getattr(action, "is_completed", True)
-                    if ok is False or completed is False:
-                        try:
-                            self.ep.chassis.stop()
-                        except Exception:
-                            pass
-                        raise TimeoutError(f"move 超过 {t_out:.1f}s 未完成（SDK 动作未回报完成）")
+                if move_mode == "sdk":
+                    action = self.ep.chassis.move(x=x, y=y, z=z, xy_speed=speed, z_speed=z_speed)
+                    if wait:
+                        ok = action.wait_for_completed(timeout=t_out)
+                        completed = getattr(action, "is_completed", True)
+                        if ok is False or completed is False:
+                            try:
+                                self.ep.chassis.stop()
+                            except Exception:
+                                pass
+                            raise TimeoutError(f"move 超过 {t_out:.1f}s 未完成（SDK 动作未回报完成）")
+                else:
+                    # 默认：drive_speed 连续线性速度控制 + 里程计/航向角实时闭环（与按住 W 一致）
+                    if math.hypot(float(x), float(y)) >= 1e-3:
+                        self._linear_translate(float(x), float(y), speed, t_out)
+                    if not self._cancel_move.is_set() and abs(float(z)) >= 0.5:
+                        self._linear_rotate(float(z), z_speed, t_out)
             self._last_cmd_ts = time.time()
             self._keepalive_failures = 0
             return True
@@ -405,6 +552,7 @@ class RealEPDriver(BaseDriver):
                 self._start_video()
                 self._sub_battery()
                 self._sub_arm()
+                self._sub_chassis()
                 self._start_keepalive()
                 break
             except Exception as e:
@@ -412,7 +560,8 @@ class RealEPDriver(BaseDriver):
         self._reconnecting = False
 
     def _hard_stop(self):
-        """急停：不能无限等锁——正在执行的动作可能占锁 10 秒以上。"""
+        """急停：立刻打断线性移动闭环并停车，不无限等锁。"""
+        self._cancel_move.set()
         self._drive_running = False
         self._drive = (0.0, 0.0, 0.0)
         t = self._drive_thread

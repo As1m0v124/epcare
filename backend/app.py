@@ -618,10 +618,10 @@ ROUTE_LIMITS = {
     "turn_speed": (10.0, 120.0),
     "max_steps": 60,
 }
-# 每块的最大长度/角度：默认 0.5m（室内更稳、急停响应更快）、SDK 转弯 ≤90°，块间短暂停顿防 SDK 状态竞争
-ROUTE_CHUNK_M = max(0.2, min(1.0, float(os.environ.get("ROUTE_CHUNK_M", "0.5"))))
+# 每块的最大长度/角度：底层已改为 drive_speed 连续线性控制 + 50ms 急停响应，默认 1.0m 一次走完零停顿
+ROUTE_CHUNK_M = max(0.2, min(1.0, float(os.environ.get("ROUTE_CHUNK_M", "1.0"))))
 ROUTE_CHUNK_DEG = max(30.0, min(180.0, float(os.environ.get("ROUTE_CHUNK_DEG", "90"))))
-ROUTE_CHUNK_PAUSE_S = max(0.0, min(1.0, float(os.environ.get("ROUTE_CHUNK_PAUSE_S", "0.15"))))
+ROUTE_CHUNK_PAUSE_S = max(0.0, min(1.0, float(os.environ.get("ROUTE_CHUNK_PAUSE_S", "0.0"))))
 
 
 def _move_http_timeout(mv: dict) -> float:
