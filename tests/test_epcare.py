@@ -799,3 +799,59 @@ def test_patrol_anchor_auto_return_and_static_gui(isolated_env, monkeypatch, tmp
     assert r_both.status_code == 200 and r_both.json()["status"] == "finished"
     assert r_both.json()["pending_return_count"] == 0
     assert [m["x"] for m in moves] == [0.6, -0.6]
+
+
+def test_patrol_auto_capture_saves_photos_and_lists_gallery(isolated_env, monkeypatch, tmp_path):
+    """验证巡检自动定时抓拍：后台周期抓拍不阻塞行驶、按任务目录落盘、并可由 /api/patrol/shots 查询。"""
+    import cv2
+    import numpy as np
+
+    monkeypatch.setattr(backend_app, "ANCHOR_FILE", str(tmp_path / "_anchor.json"))
+    monkeypatch.setattr(backend_app, "ROOT", str(tmp_path))
+
+    ok, buf = cv2.imencode(".jpg", np.zeros((120, 160, 3), dtype=np.uint8))
+    assert ok
+    fake_jpg = buf.tobytes()
+
+    def _fake_ctrl(path, method="GET", body=None, timeout=20):
+        if path == "/frame.jpg":
+            return fake_jpg, "image/jpeg", 200
+        return b'{"ok":true}', "application/json", 200
+
+    def _fake_ctrl_json(path, method="GET", body=None, timeout=20):
+        if path == "/state":
+            return {"connected": True, "mode": "real", "estop": False, "battery": 90,
+                    "chassis_pos": [0.0, 0.0, 0.0], "chassis_yaw": 0.0}
+        if path == "/move":
+            time.sleep(0.18)  # 模拟行驶耗时，供后台定时抓拍至少拍出 2 张
+            return {"ok": True}
+        return {"ok": True}
+
+    monkeypatch.setattr(backend_app, "ctrl", _fake_ctrl)
+    monkeypatch.setattr(backend_app, "ctrl_json", _fake_ctrl_json)
+
+    client = TestClient(backend_app.app)
+    _login(client, "admin", "admin123")
+
+    r = client.post("/api/tasks/run_route", json={
+        "steps": [{"action": "forward", "value": 0.5}],
+        "confirm_real": True,
+        "auto_return": True,
+        "auto_capture_interval_s": 0.08,
+        "auto_capture_to_ranging": True,
+    })
+    assert r.status_code == 200
+    d = r.json()
+    assert d["status"] == "finished"
+    assert d["auto_capture_count"] >= 2
+    assert len(d["auto_shots"]) == d["auto_capture_count"]
+    # 验证磁盘真实落盘 + 同步写入测距图库
+    first_rel = d["auto_shots"][0]["path"]
+    assert (tmp_path / first_rel).exists()
+    assert len(list((tmp_path / "data" / "ep_ranging" / "images").glob("patrol_t*.jpg"))) >= 2
+
+    # 查询巡检相册接口
+    gal = client.get("/api/patrol/shots", params={"task_id": d["task_id"]})
+    assert gal.status_code == 200
+    assert gal.json()["total"] == d["auto_capture_count"]
+    assert client.get(gal.json()["shots"][0]["url"]).status_code == 200

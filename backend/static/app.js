@@ -682,22 +682,47 @@ async function clearAnchor() {
   } catch (e) { toast('清除失败：' + e.message); }
 }
 
+function getPatrolCaptureOpts() {
+  const on = $('#rtAutoSnap') ? $('#rtAutoSnap').checked : false;
+  const interval = on ? Math.max(0.5, Math.min(30, parseFloat($('#rtSnapInterval')?.value || '2.0') || 2.0)) : 0;
+  const toRanging = on && !!($('#rtSnapToRanging')?.checked);
+  return { auto_capture_interval_s: interval, auto_capture_to_ranging: toRanging };
+}
+
+async function loadPatrolShots() {
+  const box = $('#patrolShotGallery'), meta = $('#patrolShotMeta');
+  if (!box) return;
+  try {
+    const r = await api('/api/patrol/shots?limit=36');
+    const list = r.shots || [];
+    setText(meta, `共保存 ${r.total || 0} 张巡检图片（目录：results/patrol/），当前展示最新 ${list.length} 张`);
+    box.innerHTML = list.length
+      ? list.map(s => `<a class="shot-card" href="${s.url}" target="_blank" title="${s.rel}">
+          <img loading="lazy" src="${s.url}" alt="${s.file}">
+          <div class="shot-cap"><b>${s.group}</b> · ${s.file}<br>${s.time}</div>
+        </a>`).join('')
+      : '<div class="small">还没有巡检抓拍图片。勾选「巡检中自动定时抓拍」并运行路线即可自动留存。</div>';
+  } catch (e) { setText(meta, '相册加载失败：' + e.message); }
+}
+
 async function runReturnHome(mode) {
   const fwd = parseFloat($('#rtFwd')?.value || '0.35');
   const turn = parseFloat($('#rtTurn')?.value || '60');
+  const cap = getPatrolCaptureOpts();
   const label = mode === 'turn_back' ? '掉头 180° 正开返航' : '原路倒退返航';
-  if (!confirm(`确认执行「${label}」回到原基准点？\n前进 ${fwd} m/s、转向 ${turn}°/s，请确认原路无障碍、急停可用。`)) return;
+  if (!confirm(`确认执行「${label}」回到原基准点？\n前进 ${fwd} m/s、转向 ${turn}°/s${cap.auto_capture_interval_s ? `\n自动抓拍：每 ${cap.auto_capture_interval_s}s 一张` : ''}\n请确认原路无障碍、急停可用。`)) return;
   const box = $('#returnHomeResult');
   box.innerHTML = `<span class="chip acc">返航执行中（${label}）…</span> 急停随时可按。`;
   try {
     const r = await api('/api/tasks/return_home', {
       method: 'POST',
-      body: JSON.stringify({ confirm_real: true, return_mode: mode, forward_speed: fwd, turn_speed: turn }),
+      body: JSON.stringify({ confirm_real: true, return_mode: mode, forward_speed: fwd, turn_speed: turn, ...cap }),
     });
     const diff = r.anchor_diff
       ? ` · 回原点实测偏差 <b>${r.anchor_diff.dist_m}m</b>（Δyaw ${r.anchor_diff.yaw_diff_deg ?? '—'}°）`
       : '';
-    box.innerHTML = `<span class="chip ${r.status === 'finished' ? 'ok' : 'warn'}">返航任务 #${r.task_id}：${r.status}</span>${diff}`;
+    const snapTxt = r.auto_capture_count ? ` · <span class="chip acc">📸 自动抓拍 ${r.auto_capture_count} 张</span>` : '';
+    box.innerHTML = `<span class="chip ${r.status === 'finished' ? 'ok' : 'warn'}">返航任务 #${r.task_id}：${r.status}</span>${diff}${snapTxt}`;
     toast('返航结束：' + r.status);
     loadPatrol();
   } catch (e) {
@@ -988,26 +1013,36 @@ async function rtRun() {
   const auto_return = $('#rtAutoReturn').checked;
   const return_mode = $('#rtReturnMode').value;
   const save_as_anchor = $('#rtSetAnchor').checked;
+  const cap = getPatrolCaptureOpts();
   const retTxt = auto_return
     ? `开启自动返航（${return_mode === 'turn_back' ? '掉头正开' : '原路倒退'}）`
     : '单程模式（完成后可随时点「一键返航」）';
-  if (!confirm(`开始执行自定义路线：${RT.length} 步\n${retTxt}\n前进 ${fwd} m/s · 转向 ${turn}°/s\n请确认路线无障碍、急停可用。`)) return;
+  const snapTip = cap.auto_capture_interval_s > 0
+    ? `\n自动定时抓拍：每 ${cap.auto_capture_interval_s} 秒一张${cap.auto_capture_to_ranging ? '（同步入测距图库）' : ''}`
+    : '';
+  if (!confirm(`开始执行自定义路线：${RT.length} 步\n${retTxt}${snapTip}\n前进 ${fwd} m/s · 转向 ${turn}°/s\n请确认路线无障碍、急停可用。`)) return;
   const box = $('#rtResult');
-  box.innerHTML = '<span class="chip acc">执行中…</span> 机器人正在按线性速度闭环行驶，急停随时可按。';
+  box.innerHTML = `<span class="chip acc">执行中…</span> 机器人正在按线性速度闭环行驶${cap.auto_capture_interval_s > 0 ? `（后台每 ${cap.auto_capture_interval_s}s 自动抓拍）` : ''}，急停随时可按。`;
   try {
     const r = await api('/api/tasks/run_route', {
       method: 'POST',
       body: JSON.stringify({
         steps: RT, confirm_real: true, forward_speed: fwd, turn_speed: turn,
-        auto_return, return_mode, save_as_anchor,
+        auto_return, return_mode, save_as_anchor, ...cap,
       }),
     });
     const diff = r.anchor_diff
       ? ` · 结束距基准点 <b>${r.anchor_diff.dist_m}m</b>（Δyaw ${r.anchor_diff.yaw_diff_deg ?? '—'}°）`
       : '';
-    box.innerHTML = `<div>任务 <b>#${r.task_id}</b> <span class="chip ${r.status === 'finished' ? 'ok' : 'warn'}">${r.status}</span>${diff}</div>` +
-      r.steps.map(x => `<div class="small" style="margin-top:3px"><span class="chip ${x.phase === 'return' ? 'ok' : 'acc'}">${x.phase === 'return' ? '返航' : '去程'} #${x.step}</span> ${rtActLabel(x.action)}${x.value !== undefined ? ' ' + x.value + rtUnit(x.action) : ''}：${x.result}${x.photo ? ` · <img src="/files/${x.photo}" style="width:110px;border-radius:4px;vertical-align:middle">` : ''}</div>`).join('');
-    toast('路线结束：' + r.status);
+    const snapBadge = r.auto_capture_count ? ` · <span class="chip acc">📸 自动抓拍 ${r.auto_capture_count} 张</span>` : '';
+    const autoStrip = (r.auto_shots || []).length
+      ? '<div class="row" style="margin-top:8px">' + r.auto_shots.slice(0, 12).map(s =>
+        `<a href="/files/${s.path}" target="_blank"><img src="/files/${s.path}" style="width:110px;border-radius:6px;border:1px solid #233658"></a>`).join('') + '</div>'
+      : '';
+    box.innerHTML = `<div>任务 <b>#${r.task_id}</b> <span class="chip ${r.status === 'finished' ? 'ok' : 'warn'}">${r.status}</span>${diff}${snapBadge}</div>` +
+      r.steps.map(x => `<div class="small" style="margin-top:3px"><span class="chip ${x.phase === 'return' ? 'ok' : 'acc'}">${x.phase === 'return' ? '返航' : '去程'} #${x.step}</span> ${rtActLabel(x.action)}${x.value !== undefined ? ' ' + x.value + rtUnit(x.action) : ''}：${x.result}${x.photo ? ` · <img src="/files/${x.photo}" style="width:110px;border-radius:4px;vertical-align:middle">` : ''}</div>`).join('') +
+      autoStrip;
+    toast(`路线结束：${r.status}${r.auto_capture_count ? `（抓拍 ${r.auto_capture_count} 张）` : ''}`);
     loadPatrol();
   } catch (e) {
     box.innerHTML = `<span class="chip bad">执行失败</span> ${e.message}`;
@@ -1027,21 +1062,23 @@ async function loadPatrol() {
   rtRender();
   $('#taskTable tbody').innerHTML = tasks.slice(0, 30).map(t =>
     `<tr><td>#${t.id}</td><td>${t.kind}</td><td><span class="chip ${t.status === 'finished' ? 'ok' : (t.status === 'aborted' ? 'warn' : '')}">${t.status}</span></td><td>${t.created_by}</td><td>${t.created}</td><td>${t.kind === 'patrol' && t.status !== 'running' ? `<button class="btn-sm" onclick="runTask(${t.id})">演练</button>` : ''}</td></tr>`).join('');
-  await loadAnchor();
+  await Promise.all([loadAnchor(), loadPatrolShots()]);
 }
 
 async function runPatrolLoop() {
   const side = parseFloat($('#loopSide').value || '0.3');
   const fwd = parseFloat($('#loopFwd').value || '0.35');
   const turn = parseFloat($('#loopTurn').value || '60');
-  if (!confirm(`开始真机巡检：每边 ${side}m、右转 90°×4\n前进 ${fwd} m/s、转向 ${turn}°/s\n请确认周围 1.5m 无障碍、电量>25%。`)) return;
+  const cap = getPatrolCaptureOpts();
+  if (!confirm(`开始真机巡检：每边 ${side}m、右转 90°×4\n前进 ${fwd} m/s、转向 ${turn}°/s${cap.auto_capture_interval_s ? `\n自动定时抓拍：每 ${cap.auto_capture_interval_s}s 一张` : ''}\n请确认周围 1.5m 无障碍、电量>25%。`)) return;
   const box = $('#loopResult');
   box.textContent = '运行中：机器人正在走方形巡检…急停随时可用。';
   try {
-    const r = await api('/api/tasks/patrol_loop', { method: 'POST', body: JSON.stringify({ side_m: side, confirm_real: true, forward_speed: fwd, turn_speed: turn }) });
-    box.innerHTML = `<div>任务 #${r.task_id} <span class="chip ${r.status === 'finished' ? 'ok' : 'warn'}">${r.status}</span></div>` +
+    const r = await api('/api/tasks/patrol_loop', { method: 'POST', body: JSON.stringify({ side_m: side, confirm_real: true, forward_speed: fwd, turn_speed: turn, ...cap }) });
+    const snapBadge = r.auto_capture_count ? ` · <span class="chip acc">📸 自动抓拍 ${r.auto_capture_count} 张</span>` : '';
+    box.innerHTML = `<div>任务 #${r.task_id} <span class="chip ${r.status === 'finished' ? 'ok' : 'warn'}">${r.status}</span>${snapBadge}</div>` +
       r.steps.map(s => `<div class="small">第 ${s.corner || '-'} 角：${s.action || s.error || ''} ${s.result || ''}</div>`).join('') +
-      (r.shots || []).map(p => `<img src="/files/${p}" style="width:150px;border-radius:6px;margin:4px">`).join('');
+      (r.shots || []).slice(0, 12).map(p => `<a href="/files/${p}" target="_blank"><img src="/files/${p}" style="width:130px;border-radius:6px;margin:4px"></a>`).join('');
     toast('巡检结束：' + r.status);
     loadPatrol();
   } catch (e) { box.textContent = '失败：' + e.message; toast('巡检失败：' + e.message); }
