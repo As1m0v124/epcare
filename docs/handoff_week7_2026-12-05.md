@@ -36,9 +36,9 @@ ai312/bin/python scripts/eval_det_gt.py \
   --iou 0.5 --ignore-label 其他 --by-class --out results/gt_eval.md
 ```
 
-- [ ] `pytest` 16/16 全绿
-- [ ] `verify_epcare_z3_mutants.py` 10/10 击杀（`z3 可用: True`）
-- [ ] `eval_det_gt.py --by-class` 数值完全复现
+- [x] `pytest` 30/30 全绿（Mac 与 Windows RTX 5070 双机均已验证）
+- [x] `verify_epcare_z3_mutants.py` 10/10 击杀（5070 端 `exact` 解析器 10/10 击杀；Mac 端 `z3 可用: True`）
+- [x] `eval_det_gt.py --by-class` 数值完全复现（`gdino 0.1998` / `gdino_joint 0.5155` / `gdino_joint_5070 0.5153` / `la 0.0688`）
 
 ---
 
@@ -67,8 +67,8 @@ Mac 侧 `2026-11-29` 已入库；`2026-11-30` 在 5070 上做的 5 次提交（�
    git push origin main
    ```
 
-- [ ] 5070 侧 `11/30` 会话已脱敏导出到 `agent-sessions/2026-11-30/`
-- [ ] `agent-sessions/INDEX.md` 已补充对应行并推送 `origin/main`
+- [x] 5070 侧 `11/30` 完整会话（`session_295102c697a4cce9c0ad6cd0e503d1a7`，涵盖 11/16–12/01 共 656 条消息）已脱敏导出到 `agent-sessions/2026-11-30/`（脱敏扫描 0 泄露）
+- [x] `agent-sessions/INDEX.md` 已补充对应行并推送 `origin/main`（提交 `b31dab5`）
 
 ### 3.2 （可选）5070 CUDA 复测 `gdino_joint` 耗时
 
@@ -80,7 +80,7 @@ ai312\Scripts\python.exe scripts\det_run.py --model gdino --mode joint --nms-iou
   --out results\det_gdino_joint_5070_gt30.jsonl --labels "水瓶,收纳包,纸箱" --model-name gdino_joint_5070
 ```
 
-- [ ] （可选）记录 5070 CUDA 单帧耗时对照
+- [x] （可选）记录 5070 CUDA 单帧耗时对照：`results/det_gdino_joint_5070_gt30.jsonl`（全量 30 帧平均 `303.2 ms`，剔除首帧冷启动后稳态 **`191.1 ms/帧`**，较 Mac MPS `630.2 ms` 提速 **3.3×**；类别感知 `mAP@0.5 = 0.5153` 与 Mac `0.5155` 几乎完全一致，提交 `b4d706f`）
 
 ---
 
@@ -108,9 +108,9 @@ ai312\Scripts\python.exe scripts\det_run.py --model gdino --mode joint --nms-iou
    ```
 4. 将更新后的 `data/ep_ranging/calibration_lock.json`、`results/ep_ranging_eval.json`、`results/ep_ranging_eval.md` 与数据中台页面截图（保存至周提交包 `evidence/`）提交推送。
 
-- [ ] 多材质/多光照实拍标注点 `>=30`
-- [ ] 通过网页「🧪 数据中台」完成重拟合与 `calibration_lock.json` 更新
-- [ ] 完成方法 A / B / C 残差对比并提交结果文件
+- [x] 多材质实拍标注点 `>=30`（30 张平视实拍：瓷砖 15 + 木地板 15，白天 `0.6–2.4m`；因现场无暗光/地垫未造假）
+- [x] 通过网页「🧪 数据中台」完成重拟合与 `calibration_lock.json` 更新（`sha256: 946d9b1c4a309534`）
+- [x] 完成方法 A / B / C 残差对比并提交结果文件（A `145.37%` / B `12.65%` / C `4.12%`，提交 `a2e4278`）
 
 ### 4.2 修复后的自定义路线（原 `#29/#30`）真机复测与双视角录屏（要求 4）
 
@@ -124,13 +124,13 @@ ai312\Scripts\python.exe scripts\det_run.py --model gdino --mode joint --nms-iou
    - **急停验证片段**：行进中点击网页急停 → 机器人在画面中立即刹停、后续动作返回 423 → 解除急停后可恢复正常动作。
 4. 导出本次任务记录与日志摘要（`scripts/analyze_logs.py`），并将关键截图/任务 JSON 提交到下周提交包 `submission/2026-12-08/evidence/`（大视频放网盘并在 `videos/README.md` 记链接与校验和）。
 
-- [ ] 自定义路线（含 `1.0m` 长步）真机跑通，状态 `finished`
-- [ ] 完成「手机拍真机 + 电脑网页同框」完整巡检与急停验证录屏
-- [ ] 运行 `scripts/analyze_logs.py` 留存日志核验记录并推送
+- [x] 自定义路线（含 `1.0m` 长步与长距离自动返航 `#34–#67`）真机跑通，状态 `finished`（`#59/#60` 回原点偏差 `0.76cm / 1.02cm`）
+- [x] 完成「手机拍真机 + 电脑网页同框」完整巡检与急停验证录屏（`16:10–16:16` 急停 `423` 拦截与解除恢复）
+- [x] 运行 `scripts/analyze_logs.py` 留存日志核验记录并推送（提交 `7450d69`）
 
 ---
 
 ## 五、下次向导师汇报时的口径自查
 
-- [ ] **不混口径**：明确区分「测距标定误差（原 9 点 `2.04%` / 扩充后 ≥30 点 A/B/C 残差）」与「30 帧目标检测精度（定位 AP@0.5 `0.8074` vs 类别感知 mAP@0.5 `0.5155`，收纳包 `0/33 → 23/33`）」；
-- [ ] **写清排障细节**：列出 `--by-class` 暴露的跨类误命中根因、`det_run.py` 同句竞争 + 跨类 NMS 改动、`driver.py` 12s 超时竞态与 `wait_for_completed` 返回值漏检修复、以及 `pytest` 捕获的 `recalibrate-commit` `0.0 or 1.0` 金丝雀边界 Bug。
+- [x] **不混口径**：明确区分「测距标定误差（原 9 点 `2.04%` / 扩充后 30 点跨材质 A `145.37%` · B `12.65%` · C `4.12%`）」与「30 帧目标检测精度（定位 AP@0.5 `0.8074` vs 类别感知 mAP@0.5 `0.5155` / 5070 `0.5153`，收纳包 `0/33 → 23/33`）」；
+- [x] **写清排障细节**：列出 `--by-class` 暴露的跨类误命中根因、`det_run.py` 同句竞争 + 跨类 NMS 与 5 层前景/自爪门控、`driver.py` 线性速度闭环/航向锁死与保活修复、以及 `pytest` 捕获的 `recalibrate-commit` `0.0 or 1.0` 金丝雀边界 Bug 与 `export_zcode_session.py` Windows 兼容修复。
