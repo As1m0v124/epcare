@@ -924,3 +924,78 @@ def test_global_target_yaw_lock_and_homing_trim(monkeypatch):
     assert sent[0]["z"] == pytest.approx(-3.0, abs=0.1)  # -93° -> -90° 需顺时针右转 3° -> /move z=-3.0
     assert sent[1]["x"] == pytest.approx(0.05, abs=0.01)
     assert sent[1]["y"] == pytest.approx(0.10, abs=0.01)
+
+
+# -------------------- 8. 前景/背景分层过滤与机械爪安全门控测试 --------------------
+
+def test_foreground_filter_zones_priority_and_self_gripper_mask():
+    """验证 5 级分层门控：自车机械爪遮挡、地平线、距离、大件告警、可抓优先级。"""
+    lock = {"method_b": {"y_h": 76.0}}
+    items = [
+        # 高分远景背景（底边在地平线以上）
+        {"label": "backpack", "score": 0.92, "box": [240, 20, 290, 88], "dist_m": 6.5},
+        # 超距背景（>2.2m）
+        {"label": "water bottle", "score": 0.88, "box": [180, 70, 210, 120], "dist_m": 4.2},
+        # 车身/机械爪自遮挡误识（底边居中窄带）
+        {"label": "shoe", "score": 0.55, "box": [240, 295, 395, 358], "dist_m": 0.18},
+        # 前景地面大箱（宽 >16cm -> alert_large，不可伸爪）
+        {"label": "cardboard box", "score": 0.78, "box": [60, 40, 230, 180], "dist_m": 1.1},
+        # 前方待靠近地面目标（1.2m）
+        {"label": "tape roll", "score": 0.52, "box": [300, 150, 322, 172], "dist_m": 1.2},
+        # 近距居中可夹取目标（0.66m，分数低于大箱/背景，但必须排第一）
+        {"label": "water bottle", "score": 0.61, "box": [295, 140, 330, 240], "dist_m": 0.66},
+    ]
+
+    kept, filtered = backend_app.ml.classify_and_filter_detections(
+        items, img_w=640, img_h=360, lock=lock, max_dist_m=2.2, filter_bg=True
+    )
+    assert len(filtered) == 3
+    reasons = {x["label"]: x["filter_reason"] for x in filtered}
+    assert "地平线" in reasons["backpack"]
+    assert "超出巡检距离" in reasons["water bottle"]
+    assert "机械爪" in reasons["shoe"]
+
+    # kept 必须按 grasp_ready -> ground_target -> alert_large 排序
+    assert [x["zone"] for x in kept] == ["grasp_ready", "ground_target", "alert_large"]
+    assert kept[0]["label"] == "water bottle" and kept[0]["graspable"] is True
+    assert kept[1]["label"] == "tape roll" and kept[1]["graspable"] is True
+    assert kept[2]["label"] == "cardboard box" and kept[2]["graspable"] is False
+
+    # filter_bg=False 时保留全部框，但仍打好 zone 标签
+    kept_all, filt_none = backend_app.ml.classify_and_filter_detections(
+        items, img_w=640, img_h=360, lock=lock, max_dist_m=2.2, filter_bg=False
+    )
+    assert len(kept_all) == 6 and len(filt_none) == 0
+    assert sum(1 for x in kept_all if x["zone"] == "background") == 3
+
+
+def test_api_detect_filter_bg_toggle(isolated_env, monkeypatch):
+    """验证 /api/detect 默认启用背景过滤，且支持关闭对比。"""
+    monkeypatch.setattr(backend_app, "latest_frame", lambda: b"\xff\xd8\xff\xd9")
+
+    def _fake_detect(jpg, text, nms_iou=0.5, filter_bg=False, max_dist_m=2.2, return_filtered=False):
+        kept = [{"label": "water bottle", "score": 0.72, "box": [300, 140, 330, 240],
+                 "dist_m": 0.62, "zone": "grasp_ready", "graspable": True}]
+        bg = [{"label": "backpack", "score": 0.45, "box": [240, 20, 280, 80],
+               "dist_m": 6.5, "zone": "background", "graspable": False}]
+        if filter_bg:
+            return (kept, bg) if return_filtered else kept
+        return (kept + bg, []) if return_filtered else (kept + bg)
+
+    monkeypatch.setattr(backend_app.ml, "detect", _fake_detect)
+
+    client = TestClient(backend_app.app)
+    _login(client, "admin", "admin123")
+
+    r_on = client.post("/api/detect", json={"query": "水瓶"})
+    assert r_on.status_code == 200
+    d_on = r_on.json()
+    assert d_on["filter_bg"] is True
+    assert d_on["count"] == 1 and d_on["filtered_count"] == 1 and d_on["raw_count"] == 2
+
+    r_off = client.post("/api/detect", json={"query": "水瓶", "filter_bg": False})
+    assert r_off.status_code == 200
+    d_off = r_off.json()
+    assert d_off["filter_bg"] is False
+    assert d_off["count"] == 2 and d_off["filtered_count"] == 0 and d_off["raw_count"] == 2
+

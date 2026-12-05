@@ -316,16 +316,28 @@ async function toggleDepth() {
   }
 }
 
+const ZONE_META = {
+  grasp_ready: { label: '可夹取', cls: 'ok', color: '#10b981' },
+  ground_target: { label: '地面目标', cls: 'acc', color: '#3b82f6' },
+  alert_large: { label: '大件告警', cls: 'warn', color: '#f59e0b' },
+  background: { label: '背景', cls: '', color: '#94a3b8' },
+};
+
 async function runDetect() {
-  const q = $('#cq').value.trim() || '水瓶';
+  const q = $('#cq').value.trim() || '水瓶 纸箱 收纳包';
+  const filter_bg = $('#cqFilterBg') ? $('#cqFilterBg').checked : true;
   try {
-    const r = await api('/api/detect', { method: 'POST', body: JSON.stringify({ query: q }) });
-    $('#detBox').innerHTML = r.items.length
-      ? `<div class="small">提示词：${r.prompt}</div>` + r.items.map(i =>
-        `<div><b>${i.label}</b> · 分数 ${i.score}${i.dist_m ? ` · <b>≈${i.dist_m}m</b>` : ''}</div>`).join('')
-      : '<div class="small">没有检测到目标，可换词重试。</div>';
+    const r = await api('/api/detect', { method: 'POST', body: JSON.stringify({ query: q, filter_bg, max_dist_m: 2.2 }) });
+    const bgInfo = r.filtered_count ? ` · <span class="chip">已过滤背景 ${r.filtered_count} 个</span>` : '';
+    $('#detBox').innerHTML = `<div class="small">提示词：${r.prompt}${bgInfo}</div>` +
+      (r.items.length
+        ? r.items.map(i => {
+          const zm = ZONE_META[i.zone] || ZONE_META.ground_target;
+          return `<div style="margin-top:3px"><span class="chip ${zm.cls}">${zm.label}</span> <b>${i.label}</b> · 分数 ${i.score}${i.dist_m ? ` · <b>≈${i.dist_m}m</b>` : ''}${i.est_width_cm ? ` · 宽≈${i.est_width_cm}cm` : ''}</div>`;
+        }).join('')
+        : '<div class="small" style="margin-top:4px">前景地面无匹配目标（远墙背景已自动滤除）。</div>');
     requestAnimationFrame(() => drawBoxes(r.items));
-    toast('检测到 ' + r.count + ' 个');
+    toast(`前景 ${r.count} 个${r.filtered_count ? `（已滤背景 ${r.filtered_count} 个）` : ''}`);
     document.activeElement && document.activeElement.blur();
   } catch (e) { toast('检测失败：' + e.message); }
 }
@@ -341,17 +353,20 @@ function drawBoxes(items) {
   // object-fit: contain 偏移换算
   const scale = Math.min(cv.width / nw, cv.height / nh);
   const ox = (cv.width - nw * scale) / 2, oy = (cv.height - nh * scale) / 2;
-  ctx.strokeStyle = '#34d399';
   ctx.lineWidth = 2;
   ctx.font = '12px sans-serif';
   items.forEach(i => {
     const [x1, y1, x2, y2] = i.box.map(Number);
     const rx = ox + x1 * scale, ry = oy + y1 * scale;
     const rw = (x2 - x1) * scale, rh = (y2 - y1) * scale;
+    const zm = ZONE_META[i.zone] || ZONE_META.ground_target;
+    ctx.setLineDash(i.zone === 'background' ? [5, 4] : []);
+    ctx.strokeStyle = zm.color;
     ctx.strokeRect(rx, ry, rw, rh);
-    const label = `${i.label} ${i.score}${i.dist_m ? ' ' + i.dist_m + 'm' : ''}`;
+    ctx.setLineDash([]);
+    const label = `[${zm.label}] ${i.label} ${i.score}${i.dist_m ? ' ' + i.dist_m + 'm' : ''}`;
     const tw = ctx.measureText(label).width + 8;
-    ctx.fillStyle = 'rgba(16,185,129,0.88)';
+    ctx.fillStyle = zm.color;
     ctx.fillRect(rx, Math.max(0, ry - 18), tw, 18);
     ctx.fillStyle = '#03120c';
     ctx.fillText(label, rx + 4, Math.max(13, ry - 5));
@@ -1160,15 +1175,20 @@ async function fetchItem() {
 
 async function taskFind() {
   const q = $('#findQ').value.trim(); if (!q) return toast('请输入要找的东西');
+  const filter_bg = $('#findFilterBg') ? $('#findFilterBg').checked : true;
   try {
-    const r = await api('/api/tasks/find', { method: 'POST', body: JSON.stringify({ query: q }) });
-    $('#findResult').innerHTML = `<div>查询：${r.query}（任务 #${r.task_id}）</div>` +
-      (r.items.length ? r.items.map(i => `<div><b>${i.label}</b> · ${i.score} · ${i.dist_m ? i.dist_m + 'm' : '距离—'}</div>`).join('') : '<div>没有找到</div>');
+    const r = await api('/api/tasks/find', { method: 'POST', body: JSON.stringify({ query: q, filter_bg, max_dist_m: 2.2 }) });
+    const bgInfo = r.filtered_count ? ` · <span class="chip">已过滤背景 ${r.filtered_count} 个</span>` : '';
+    $('#findResult').innerHTML = `<div>查询：${r.query}（任务 #${r.task_id}）${bgInfo}</div>` +
+      (r.items.length ? r.items.map(i => {
+        const zm = ZONE_META[i.zone] || ZONE_META.ground_target;
+        return `<div style="margin-top:3px"><span class="chip ${zm.cls}">${zm.label}</span> <b>${i.label}</b> · ${i.score} · ${i.dist_m ? i.dist_m + 'm' : '距离—'}</div>`;
+      }).join('') : '<div>前景地面没有找到目标</div>');
     const task = await api('/api/tasks/' + r.task_id);
     const shot = JSON.parse(task.result).shot;
     if (shot) { $('#findShot').src = '/files/' + shot; $('#findShot').style.display = 'block'; }
     if (r.count) { $('#findResult').innerHTML += '<div class="row"><button class="btn-ok btn-sm" onclick="fetchItem()">取回（replay 演示）</button></div>'; }
-    toast(r.count ? `找到 ${r.count} 个` : '没有找到');
+    toast(r.count ? `前景找到 ${r.count} 个` : '前景没有找到');
   } catch (e) { toast('找东西失败：' + e.message); }
 }
 
