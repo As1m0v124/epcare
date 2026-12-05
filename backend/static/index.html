@@ -559,7 +559,8 @@ function driveBody(){
   return {
     x:(pressed.has('w')?0.3:0)-(pressed.has('s')?0.3:0),
     y:(pressed.has('d')?0.3:0)-(pressed.has('a')?0.3:0),
-    z:(pressed.has('q')?30:0)-(pressed.has('e')?30:0),
+    // RoboMaster SDK drive_speed: +z 为顺时针右转(E)，-z 为逆时针左转(Q)
+    z:(pressed.has('e')?30:0)-(pressed.has('q')?30:0),
   };
 }
 async function sendDrive(){
