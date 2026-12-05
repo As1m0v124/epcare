@@ -7,10 +7,13 @@
 | 内容 | 位置 |
 |---|---|
 | 项目介绍 / 运行方式 | [README.md](README.md)、[REPRO.md](REPRO.md) |
-| 本周提交（11/10 检查点） | [submission/2026-11-10/](submission/2026-11-10/) |
+| **第 7 周跨主机同步与现场确认清单（12/05）** | [docs/handoff_week7_2026-12-05.md](docs/handoff_week7_2026-12-05.md) |
+| 最新周提交（12/01 检查点） | [submission/2026-12-01/](submission/2026-12-01/) |
+| 历史周提交（11/10 检查点） | [submission/2026-11-10/](submission/2026-11-10/) |
 | 最终进度报告快照（用户修改版，含舵机说明） | [archive/2026-11-08/01_进度报告_用户修改版.md](archive/2026-11-08/01_进度报告_用户修改版.md) |
 | 11/08 归档（数据/证据/巡检照片/校验和） | [archive/2026-11-08/README.md](archive/2026-11-08/README.md) |
-| ZCode 对话记录（仅本项目） | [agent-sessions/2026-11-09/zcode-epcare-2026-11-09.md](agent-sessions/2026-11-09/zcode-epcare-2026-11-09.md) |
+| ZCode 对话记录（仅本项目，含 11/29） | [agent-sessions/INDEX.md](agent-sessions/INDEX.md) |
+| 单元测试套件（`pytest` 16 项） | [tests/test_epcare.py](tests/test_epcare.py) |
 | 对话导出脚本 | [scripts/export_zcode_session.py](scripts/export_zcode_session.py) |
 | LocateAnything-3B / RTX 5070 冒烟 | [docs/locateanything_5070.md](docs/locateanything_5070.md)、[scripts/locateanything_smoke.py](scripts/locateanything_smoke.py) |
 | 问题台账（30 条） | [docs/known_issues.md](docs/known_issues.md) |
