@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from requests.adapters import HTTPAdapter
 
 from logutil import JsonlLogger
-from . import auto_grasp, db, ml
+from . import auto_grasp, db, ml, obstacle_avoid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -1192,12 +1192,39 @@ def simulate_route_pose(steps: list, plan_fwd: float = 0.35, plan_turn: float = 
     }
 
 
+def _obstacle_scan_frame(jpg_bytes: bytes, avoid_cfg: dict) -> dict:
+    prompt = (avoid_cfg.get("prompt") or "").strip()
+    en_prompt = _query_to_prompt(prompt) if prompt else obstacle_avoid.DEFAULT_OBSTACLE_PROMPT
+    analysis, _items = obstacle_avoid.detect_route_obstacles(
+        jpg_bytes,
+        obstacle_prompt=en_prompt,
+        stop_dist_m=float(avoid_cfg.get("stop_dist_m", obstacle_avoid.DEFAULT_STOP_DIST_M)),
+        max_detect_m=float(avoid_cfg.get("max_detect_m", 2.5)),
+        use_depth_guard=bool(avoid_cfg.get("use_depth_guard", True)),
+    )
+    return analysis
+
+
+def _record_obstacle_alert(kind: str, description: str, photo: str = ""):
+    try:
+        with db.conn() as c:
+            c.execute(
+                "INSERT INTO alerts(room_id, kind, description, photo, status, created) "
+                "VALUES(?,?,?,?,?,?)",
+                (None, kind, description, photo or "", "open", db.now()),
+            )
+    except Exception:
+        pass
+
+
 def _execute_route_steps(steps, plan_fwd, plan_turn, task_id, shot_dir,
-                         phase="outbound", start_idx=1, ref_yaw=None):
-    """按块执行路线步骤，全程锁死全局目标航向(ref_yaw)消除累计偏航，并精确记录已完成块。"""
+                         phase="outbound", start_idx=1, ref_yaw=None,
+                         avoid_cfg=None):
+    """按块执行路线步骤，全程锁死全局目标航向(ref_yaw)消除累计偏航，并可选开启前向大型障碍自主绕行。"""
     done, shots, executed_motion = [], [], []
     aborted = False
     cur_yaw = float(ref_yaw) if ref_yaw is not None else None
+    avoid_on = bool(avoid_cfg and avoid_cfg.get("enabled"))
     for offset, step in enumerate(steps):
         i = start_idx + offset
         if aborted:
@@ -1223,6 +1250,52 @@ def _execute_route_steps(steps, plan_fwd, plan_turn, task_id, shot_dir,
                 rel = os.path.relpath(p, ROOT)
                 shots.append(rel)
                 done.append({"step": i, "phase": phase, "action": act, "result": "ok", "photo": rel})
+            elif act == "forward" and avoid_on:
+                leg_spd = float(step.get("speed", plan_fwd))
+                leg = obstacle_avoid.execute_avoid_forward_leg(
+                    total_dist_m=float(step["value"]),
+                    speed=leg_spd,
+                    cur_yaw=cur_yaw,
+                    ctrl_fn=ctrl_json,
+                    frame_fn=latest_frame,
+                    scan_fn=lambda jpg: _obstacle_scan_frame(jpg, avoid_cfg),
+                    shot_dir=shot_dir,
+                    root_dir=ROOT,
+                    tag=f"route_{task_id}_{phase}_s{i}",
+                    surface=str(avoid_cfg.get("surface", "tile")),
+                    stop_dist_m=float(avoid_cfg.get("stop_dist_m", obstacle_avoid.DEFAULT_STOP_DIST_M)),
+                    max_lateral_m=float(avoid_cfg.get("max_lateral_m", obstacle_avoid.DEFAULT_MAX_LATERAL_M)),
+                    rejoin_centerline=bool(avoid_cfg.get("rejoin_centerline", True)),
+                    move_timeout_fn=_move_http_timeout,
+                )
+                shots.extend(leg.get("shots") or [])
+                executed_motion.extend(leg.get("executed_motion") or [])
+                if leg.get("bypasses", 0) > 0:
+                    last_bp = next((e for e in reversed(leg.get("events") or []) if e.get("type") == "bypass_ok"), None)
+                    if last_bp:
+                        _record_obstacle_alert(
+                            "obstacle_avoided",
+                            f"路线 #{task_id} 第 {i} 步自主绕过大型障碍：{last_bp.get('reason', '')}",
+                            last_bp.get("shot") or "",
+                        )
+                if leg.get("ok"):
+                    done.append({
+                        "step": i, "phase": phase, "action": act, "value": step.get("value"),
+                        "bypasses": leg.get("bypasses", 0), "avoid_events": leg.get("events") or [],
+                        "photo": (leg.get("shots") or [None])[-1],
+                        "result": "ok" if not leg.get("bypasses") else f"ok（自动绕障 {leg['bypasses']} 次）",
+                    })
+                else:
+                    if leg.get("blocking_alert"):
+                        ba = leg["blocking_alert"]
+                        _record_obstacle_alert("route_blocked", ba.get("description", ""), ba.get("photo", ""))
+                    done.append({
+                        "step": i, "phase": phase, "action": act, "value": step.get("value"),
+                        "bypasses": leg.get("bypasses", 0), "avoid_events": leg.get("events") or [],
+                        "photo": (leg.get("shots") or [None])[-1],
+                        "result": f"{leg.get('status', 'aborted')}: {leg.get('reason', '')}",
+                    })
+                    aborted = True
             elif act in ("forward", "backward", "left", "right"):
                 parts = _split_chunks(step["value"], ROUTE_CHUNK_M)
                 for k, part in enumerate(parts, 1):
@@ -1557,6 +1630,19 @@ def run_route(request: Request, payload: dict = Body(...)):
 
     cap_interval = _parse_capture_interval(payload.get("auto_capture_interval_s"))
     cap_ranging = bool(payload.get("auto_capture_to_ranging", False))
+    avoid_obstacles = bool(payload.get("avoid_obstacles", False))
+    avoid_surface = str(payload.get("obstacle_surface") or "tile").strip().lower()
+    if avoid_surface not in ("tile", "wood", "carpet"):
+        avoid_surface = "tile"
+    avoid_cfg = {
+        "enabled": avoid_obstacles,
+        "stop_dist_m": max(0.45, min(2.0, float(payload.get("obstacle_stop_dist_m", obstacle_avoid.DEFAULT_STOP_DIST_M)))),
+        "max_lateral_m": max(0.30, min(0.85, float(payload.get("obstacle_max_lateral_m", obstacle_avoid.DEFAULT_MAX_LATERAL_M)))),
+        "surface": avoid_surface,
+        "prompt": str(payload.get("obstacle_prompt") or "").strip(),
+        "rejoin_centerline": bool(payload.get("rejoin_centerline", True)),
+        "use_depth_guard": bool(payload.get("use_depth_guard", True)),
+    } if avoid_obstacles else None
     with db.conn() as c:
         cur = c.execute(
             "INSERT INTO tasks(kind, payload, status, result, created_by, created) "
@@ -1564,7 +1650,7 @@ def run_route(request: Request, payload: dict = Body(...)):
             ("route", json.dumps({
                 "name": route_name, "steps": steps, "forward_speed": plan_fwd,
                 "turn_speed": plan_turn, "auto_return": auto_return, "return_mode": return_mode,
-                "auto_capture_interval_s": cap_interval,
+                "auto_capture_interval_s": cap_interval, "avoid_obstacles": avoid_obstacles,
             }, ensure_ascii=False), "running", "{}", u["username"], db.now()))
         task_id = cur.lastrowid
 
@@ -1573,16 +1659,17 @@ def run_route(request: Request, payload: dict = Body(...)):
     with _AutoCaptureSession(task_id, cap_interval, shot_dir, also_save_ranging=cap_ranging) as cap:
         done, shots, exec_out, aborted, yaw_after_out = _execute_route_steps(
             steps, plan_fwd, plan_turn, task_id, shot_dir,
-            phase="outbound", start_idx=1, ref_yaw=init_yaw,
+            phase="outbound", start_idx=1, ref_yaw=init_yaw, avoid_cfg=avoid_cfg,
         )
 
         ret_done = []
         ret_aborted = False
         if auto_return and not aborted and exec_out:
             actual_ret = build_return_steps(exec_out, return_mode)
+            ret_avoid = avoid_cfg if (avoid_cfg and return_mode == "turn_back") else None
             ret_done, ret_shots, exec_ret, ret_aborted, _ = _execute_route_steps(
                 actual_ret, plan_fwd, plan_turn, task_id, shot_dir,
-                phase="return", start_idx=len(done) + 1, ref_yaw=yaw_after_out,
+                phase="return", start_idx=len(done) + 1, ref_yaw=yaw_after_out, avoid_cfg=ret_avoid,
             )
             done.extend(ret_done)
             shots.extend(ret_shots)
@@ -1611,13 +1698,15 @@ def run_route(request: Request, payload: dict = Body(...)):
         pass
 
     total_expected = len(steps) + (len(ret_done) if auto_return and not aborted else 0)
-    ok_n = sum(1 for d in done if d["result"] == "ok")
+    ok_n = sum(1 for d in done if str(d["result"]).startswith("ok"))
+    total_bypasses = sum(int(d.get("bypasses", 0)) for d in done)
     any_aborted = aborted or ret_aborted
     status = "finished" if (not any_aborted and ok_n == total_expected) else ("aborted" if any_aborted else "failed")
     res_obj = {
         "steps": done, "shots": shots, "shot_folder": task_folder, "auto_shots": cap.items,
         "auto_capture_count": len(cap.items), "auto_capture_interval_s": cap_interval,
         "auto_return": auto_return, "return_mode": return_mode,
+        "avoid_obstacles": avoid_obstacles, "total_bypasses": total_bypasses,
         "pending_return_count": len(anc.get("pending_return_steps") or []),
         "anchor_diff": odom_after,
     }
@@ -1709,6 +1798,146 @@ def return_home(request: Request, payload: dict | None = Body(default=None)):
                   (status, json.dumps(res_obj, ensure_ascii=False), db.now(), task_id))
     db.audit(u["username"], "return_home", f"task {task_id} {ok_n}/{len(ret_steps)} 步 status={status}")
     return {"task_id": task_id, "status": status, **res_obj}
+
+
+# ---------------- 大型障碍物感知与自主避障前行 ----------------
+@app.post("/api/obstacle/scan")
+def obstacle_scan(request: Request, payload: dict | None = Body(default=None)):
+    """单帧扫描前方大型障碍物、F1 三扇区深度净空并推演绕障方案（不移动底盘）。"""
+    u = require(request)
+    payload = payload or {}
+    stop_dist_m = max(0.45, min(2.0, float(payload.get("stop_dist_m", obstacle_avoid.DEFAULT_STOP_DIST_M))))
+    max_lateral_m = max(0.30, min(0.85, float(payload.get("max_lateral_m", obstacle_avoid.DEFAULT_MAX_LATERAL_M))))
+    rem_forward_m = max(0.30, min(5.0, float(payload.get("rem_forward_m", 1.5))))
+    surface = str(payload.get("surface") or "tile").strip().lower()
+    if surface not in ("tile", "wood", "carpet"):
+        surface = "tile"
+    avoid_cfg = {
+        "stop_dist_m": stop_dist_m,
+        "max_detect_m": max(2.0, stop_dist_m + 1.0),
+        "prompt": str(payload.get("obstacle_prompt") or "").strip(),
+        "use_depth_guard": bool(payload.get("use_depth_guard", True)),
+    }
+    jpg = latest_frame()
+    analysis = _obstacle_scan_frame(jpg, avoid_cfg)
+    plan = obstacle_avoid.plan_obstacle_bypass(
+        analysis, rem_forward_m=rem_forward_m, max_lateral_m=max_lateral_m,
+    )
+    ann = obstacle_avoid.annotate_obstacle_frame(
+        jpg, analysis, plan,
+        f"SCAN [{plan['action']}] blocked={analysis['blocked']} d={analysis.get('nearest_m')}m",
+    )
+    shot_dir = os.path.join(ROOT, "results", "obstacle_avoid")
+    os.makedirs(shot_dir, exist_ok=True)
+    shot_path = os.path.join(shot_dir, f"scan_{int(time.time())}.jpg")
+    with open(shot_path, "wb") as f:
+        f.write(ann or jpg)
+    rel_shot = os.path.relpath(shot_path, ROOT).replace("\\", "/")
+
+    from . import z3_ep_safety_verifier as z3v
+    d_probe = analysis.get("nearest_m")
+    z3_move = z3v.verify({
+        "d_pred": d_probe, "speed_m_s": 0.30, "latency_s": 0.25,
+        "battery_pct": 100, "estop": False, "queue_size": 0, "x": 0.4, "y": 0.0,
+    }, surface=surface, action="move") if d_probe is not None else None
+
+    db.audit(u["username"], "obstacle_scan",
+             f"blocked={analysis['blocked']} action={plan['action']} blocking={len(analysis['blocking'])}")
+    return {
+        "ok": True,
+        "blocked": analysis["blocked"],
+        "analysis": analysis,
+        "plan": plan,
+        "z3_move": z3_move,
+        "shot": rel_shot,
+    }
+
+
+@app.post("/api/tasks/avoid_forward")
+def task_avoid_forward(request: Request, payload: dict = Body(...)):
+    """独立向前自主避障前行任务：沿直线前行 distance_m，遇大型障碍自动麦轮侧移绕障并回归中轴线。"""
+    u = require(request, "caregiver")
+    distance_m = float(payload.get("distance_m", 1.5))
+    if not (0.2 <= distance_m <= 6.0):
+        raise HTTPException(400, "distance_m 需在 0.2–6.0 米之间")
+    speed = max(0.15, min(0.60, float(payload.get("speed", 0.30))))
+    surface = str(payload.get("surface") or "tile").strip().lower()
+    if surface not in ("tile", "wood", "carpet"):
+        surface = "tile"
+    stop_dist_m = max(0.45, min(2.0, float(payload.get("stop_dist_m", obstacle_avoid.DEFAULT_STOP_DIST_M))))
+    max_lateral_m = max(0.30, min(0.85, float(payload.get("max_lateral_m", obstacle_avoid.DEFAULT_MAX_LATERAL_M))))
+    rejoin_centerline = bool(payload.get("rejoin_centerline", True))
+    dry_run = bool(payload.get("dry_run", False))
+    confirm_real = bool(payload.get("confirm_real", False))
+
+    st = ctrl_json("/state")
+    if not st.get("connected"):
+        raise HTTPException(409, "机器人未连接（先连接真机或 replay）")
+    if st.get("estop"):
+        raise HTTPException(423, "当前处于急停状态，请先解除急停")
+    mode = st.get("mode") or "replay"
+    if mode == "real" and not dry_run and not confirm_real:
+        raise HTTPException(409, "真机自主避障需现场确认：请传 confirm_real=true")
+    if mode == "real" and st.get("battery") is not None and st["battery"] < 25:
+        raise HTTPException(409, f"电量过低（{st['battery']}% < 25%），拒绝启动")
+
+    avoid_cfg = {
+        "stop_dist_m": stop_dist_m,
+        "max_detect_m": max(2.2, stop_dist_m + 1.0),
+        "prompt": str(payload.get("obstacle_prompt") or "").strip(),
+        "use_depth_guard": bool(payload.get("use_depth_guard", True)),
+    }
+    with db.conn() as c:
+        cur = c.execute(
+            "INSERT INTO tasks(kind, payload, status, result, created_by, created) "
+            "VALUES(?,?,?,?,?,?)",
+            ("avoid_forward", json.dumps({
+                "distance_m": distance_m, "speed": speed, "surface": surface,
+                "stop_dist_m": stop_dist_m, "max_lateral_m": max_lateral_m,
+                "rejoin_centerline": rejoin_centerline, "dry_run": dry_run, "mode": mode,
+            }, ensure_ascii=False), "running", "{}", u["username"], db.now()),
+        )
+        task_id = cur.lastrowid
+
+    shot_dir = os.path.join(ROOT, "results", "obstacle_avoid", f"task_{task_id}")
+    init_yaw = float(st["chassis_yaw"]) if st.get("chassis_yaw") is not None else None
+    leg = obstacle_avoid.execute_avoid_forward_leg(
+        total_dist_m=distance_m,
+        speed=speed,
+        cur_yaw=init_yaw,
+        ctrl_fn=ctrl_json,
+        frame_fn=latest_frame,
+        scan_fn=lambda jpg: _obstacle_scan_frame(jpg, avoid_cfg),
+        shot_dir=shot_dir,
+        root_dir=ROOT,
+        tag=f"avoid_{task_id}",
+        surface=surface,
+        stop_dist_m=stop_dist_m,
+        max_lateral_m=max_lateral_m,
+        rejoin_centerline=rejoin_centerline,
+        dry_run=dry_run,
+        move_timeout_fn=_move_http_timeout,
+    )
+    if leg.get("bypasses", 0) > 0:
+        last_bp = next((e for e in reversed(leg.get("events") or []) if e.get("type") == "bypass_ok"), None)
+        if last_bp:
+            _record_obstacle_alert(
+                "obstacle_avoided",
+                f"自主避障任务 #{task_id} 绕过大型障碍：{last_bp.get('reason', '')}",
+                last_bp.get("shot") or "",
+            )
+    if leg.get("blocking_alert"):
+        ba = leg["blocking_alert"]
+        _record_obstacle_alert("route_blocked", ba.get("description", ""), ba.get("photo", ""))
+
+    with db.conn() as c:
+        c.execute(
+            "UPDATE tasks SET status=?, result=?, finished=? WHERE id=?",
+            (leg.get("status", "finished"), json.dumps(leg, ensure_ascii=False), db.now(), task_id),
+        )
+    db.audit(u["username"], "avoid_forward",
+             f"task {task_id} dist={distance_m}m bypasses={leg.get('bypasses')} status={leg.get('status')}")
+    return {"task_id": task_id, "mode": mode, "dry_run": dry_run, **leg}
 
 
 # ---------------- 数据中台 / 安全校验（Tier-1 MVP） ----------------

@@ -566,3 +566,17 @@ NYU `.mat` 的图像与深度是转置存储（旋转+镜像），还原后 AbsR
   - `tests/test_epcare.py` 新增 5 项单测与 API 集成测试，全套 **`35/35` `pytest` 全绿**；
   - `node --check backend/static/app.js` 与 `py_compile` 通过；RTX 5070 CUDA 真模型（Grounding DINO + Depth Anything V2）在实拍帧 `gt_02_1.jpg` 上完成 `dry_run` 端到端冒烟验证。
 - **待实验室真机验证**：回实验室连接 RoboMaster EP（电量 `>80%`）进行实机全链路抓取-抬升-放下联调与录屏，根据现场桌面/地面高度微调 `ARM_GRASP_POS` 参数。
+
+### ✅ 大型障碍物感知与自主麦轮避障系统（`feat/autonomous-obstacle-avoidance`）
+- **新增避障模块 `backend/obstacle_avoid.py`**：
+  - **F2 + F1 双路感知**：结合 Grounding DINO 大件开放词汇检测（椅子/桌子/纸箱/行李箱/垃圾桶/储物箱/柜子等，走廊投影半宽 `±0.24m`、宽度 `≥16cm`）与 Depth Anything V2 标定深度三扇区净空（左/中/右 85 分位逆深度，避开地平线与底边自爪遮挡），并提供无标签近距深度兜底（`<0.45m`）。
+  - **自主麦轮绕障规划与二次复核**：在全局 `target_yaw` 航向锁死下，综合侧移代价与左右深度净空择优选择左/右绕行，执行「侧移 → 新通道二次视觉复核（若仍阻塞则尝试追加侧移或安全退回中轴线停车告警）→ 缓速前越障碍 → 回归原中轴线」；全程真实移动写入 `executed_motion`，`auto_return` 返航时自动沿绕障路径安全返回；双侧皆堵或 Z3 `move` 校验 `UNSAT` 时果断停车并写入 `alerts` 告警。
+- **后端集成与接口（`backend/app.py`）**：
+  - 自定义路线 `POST /api/tasks/run_route` 新增 `avoid_obstacles` 开关与参数（去程与 `turn_back` 返程前向段自动启用）；
+  - 新增 `POST /api/obstacle/scan`（不移动底盘，实时返回三扇区净空、阻塞大件、绕障建议、Z3 校验与带绕行箭头的标注帧）；
+  - 新增 `POST /api/tasks/avoid_forward`（独立向前自主避障前行任务，支持 `dry_run` / `replay` / 真机 `confirm_real`）。
+- **Web GUI 集成（`backend/static/{index.html,app.js}`）**：
+  - 「巡检任务」页自定义路线新增 `🛡️ 开启前向自主避障` 开关及参数，并新增「🛡️ 大型障碍物感知与自主麦轮避障」独立扫描与行驶测试面板。
+- **验证**：
+  - `tests/test_epcare.py` 新增 5 项单测与联调测试，全套 **`40/40` `pytest` 全绿**；
+  - RTX 5070 CUDA 真模型实拍冒烟通过：`gt_02_1.jpg` 准确识别左前大型桌体阻塞（`left_m=0.38m`）并规划右移 `0.30m` 绕行；`snap_001_153150.jpg` 走廊两侧 8 个大件正确归类为 `side_objects`、通道畅通零误刹。

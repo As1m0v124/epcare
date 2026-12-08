@@ -226,6 +226,19 @@
               <label class="small"><input type="checkbox" id="rtSnapToRanging"> 同步入测距图库</label>
             </div>
             <div class="row row-tight">
+              <label class="small"><input type="checkbox" id="rtAvoidObs"> <b>🛡️ 开启前向自主避障</b></label>
+              <span class="small">触发距离</span>
+              <input id="rtAvoidDist" type="number" value="0.95" step="0.05" min="0.45" max="2.0" style="width:64px">
+              <span class="small">m · 最大侧移</span>
+              <input id="rtAvoidLat" type="number" value="0.75" step="0.05" min="0.30" max="0.85" style="width:64px">
+              <span class="small">m</span>
+              <select id="rtAvoidSurface" style="padding:3px 6px;font-size:12px">
+                <option value="tile" selected>瓷砖</option>
+                <option value="wood">木地板</option>
+                <option value="carpet">地毯</option>
+              </select>
+            </div>
+            <div class="row row-tight">
               <span class="small">转向补偿系数</span>
               <input id="rtYawScale" type="number" value="1.00" step="0.01" min="0.80" max="1.35" style="width:74px" title="实测转角偏小就调大（如实测85°填90/85=1.06）">
               <button class="btn-sm" onclick="saveYawScaleFromPatrol()">应用补偿</button>
@@ -250,6 +263,45 @@
       </div>
 
       <div id="rtResult" class="subpanel small" style="margin-top:10px">还没有执行记录。可先点上方「模板：L 形单程」查看自动倒推返航效果。</div>
+    </div>
+
+    <!-- 大型障碍物感知与自主避障独立调试面板 -->
+    <div class="panel" style="margin-top:12px">
+      <div class="panel-head">
+        <h3>🛡️ 大型障碍物感知与自主麦轮避障（F2 大件检测 + F1 三扇区净空 + Z3 门控）</h3>
+        <span class="chip" id="oaBadge">待扫描</span>
+      </div>
+      <div class="row row-tight">
+        <label class="small">前行距离(m) <input id="oaDist" type="number" value="1.5" step="0.1" min="0.2" max="6.0" style="width:66px"></label>
+        <label class="small">速度(m/s) <input id="oaSpeed" type="number" value="0.30" step="0.05" min="0.15" max="0.60" style="width:64px"></label>
+        <label class="small">触发距离(m) <input id="oaStopDist" type="number" value="0.95" step="0.05" min="0.45" max="2.0" style="width:66px"></label>
+        <label class="small">最大侧移(m) <input id="oaMaxLat" type="number" value="0.75" step="0.05" min="0.30" max="0.85" style="width:66px"></label>
+        <label class="small">地面
+          <select id="oaSurface">
+            <option value="tile" selected>瓷砖</option>
+            <option value="wood">木地板</option>
+            <option value="carpet">地毯</option>
+          </select>
+        </label>
+        <label class="small"><input type="checkbox" id="oaRejoin" checked> 绕后回中轴线</label>
+        <label class="small"><input type="checkbox" id="oaDryRun"> 演练 (dry-run)</label>
+        <label class="small"><input type="checkbox" id="oaConfirmReal"> 真机确认</label>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <button class="btn-acc" onclick="scanObstacleNow()">👁️ 扫描当前前方障碍与绕行方案</button>
+        <button class="btn-ok" onclick="runAvoidForward()">🛡️ 启动向前自主避障行驶</button>
+        <span id="oaMsg" class="small">可先点「扫描当前前方障碍」在不移动底盘的情况下查看左/中/右扇区净空与绕障方向。</span>
+      </div>
+      <div class="grid g2" style="margin-top:10px">
+        <div class="subpanel">
+          <h3>三扇区净空、绕障决策与执行轨迹</h3>
+          <div id="oaResult" class="small">尚未扫描</div>
+        </div>
+        <div class="subpanel">
+          <h3>避障视觉标注帧（红框阻塞 · 绿色箭头绕行）</h3>
+          <img id="oaShot" style="width:100%;border-radius:8px;display:none">
+        </div>
+      </div>
     </div>
 
     <!-- 方形快速巡检 + 房间计划 -->
