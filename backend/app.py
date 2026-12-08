@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from requests.adapters import HTTPAdapter
 
 from logutil import JsonlLogger
-from . import db, ml
+from . import auto_grasp, db, ml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -251,6 +251,10 @@ def control_frame(request: Request):
 @app.post("/api/control/estop")
 def control_estop(request: Request):
     require(request)  # 所有角色都可以急停
+    with _AUTO_GRASP_LOCK:
+        ctl = _AUTO_GRASP_ACTIVE.get("controller")
+    if ctl is not None:
+        ctl.cancel_event.set()
     db.audit(read_session(request)["username"], "estop")
     return ctrl_json("/estop", "POST")
 
@@ -581,6 +585,243 @@ def task_fetch(request: Request, payload: dict = Body(...)):
                         ensure_ascii=False), u["username"], db.now(), db.now()))
     db.audit(u["username"], "fetch", query)
     return {"ok": True, "task_id": cur.lastrowid, "query": query, "steps": steps}
+
+
+# ---------------- 自主识别 → 视觉伺服对准 → 安全夹取 ----------------
+_AUTO_GRASP_LOCK = threading.Lock()
+_AUTO_GRASP_ACTIVE: dict = {"task_id": None, "controller": None, "state": None}
+_AUTO_GRASP_HISTORY: dict[int, dict] = {}
+
+
+def _auto_grasp_detect(jpg_bytes: bytes, prompt: str, max_dist_m: float):
+    return ml.detect(
+        jpg_bytes, prompt, nms_iou=0.5, filter_bg=True,
+        max_dist_m=max_dist_m, return_filtered=True,
+    )
+
+
+def _auto_grasp_finalize(task_id: int, username: str, res: dict):
+    with db.conn() as c:
+        c.execute(
+            "UPDATE tasks SET status=?, result=?, finished=? WHERE id=?",
+            (res.get("status", "finished"),
+             json.dumps(res, ensure_ascii=False),
+             res.get("finished_at") or db.now(),
+             task_id),
+        )
+        if res.get("status") == "non_graspable":
+            t = res.get("target") or {}
+            desc = (f"自主夹取拦截不可抓目标：{t.get('label', res.get('query', ''))}"
+                    f"（距离 {t.get('dist_m')}m，估算宽 {t.get('est_width_cm')}cm），仅拍照告警")
+            c.execute(
+                "INSERT INTO alerts(room_id, kind, description, photo, status, created) "
+                "VALUES(?,?,?,?,?,?)",
+                (None, "non_graspable", desc, res.get("latest_shot") or "", "open", db.now()),
+            )
+    db.audit(username, "auto_grasp_done",
+             f"task {task_id} query={res.get('query')} status={res.get('status')} "
+             f"iters={res.get('iters_used')} steps={len(res.get('steps') or [])}")
+
+
+@app.post("/api/tasks/auto_grasp")
+def start_auto_grasp(request: Request, payload: dict = Body(...)):
+    """自主视觉识别 → 视觉伺服对准靠近 → Z3 安全门控 → 分段机械臂夹取。"""
+    u = require(request, "caregiver")
+    query = (payload.get("query") or "").strip()
+    if not query:
+        raise HTTPException(400, "query 不能为空")
+    surface = str(payload.get("surface") or "tile").strip().lower()
+    if surface not in ("tile", "wood", "carpet"):
+        surface = "tile"
+    max_dist_m = max(0.5, min(4.0, float(payload.get("max_dist_m", 2.2))))
+    max_iters = max(1, min(15, int(payload.get("max_iters", 8))))
+    power = max(10, min(100, int(payload.get("power", 80))))
+    scan_if_missing = bool(payload.get("scan_if_missing", True))
+    confirm_real = bool(payload.get("confirm_real", False))
+    dry_run = bool(payload.get("dry_run", False))
+    drop_after = bool(payload.get("drop_after", False))
+    sync = bool(payload.get("sync", False))
+
+    st = ctrl_json("/state")
+    if not st.get("connected"):
+        raise HTTPException(409, "机器人未连接（先连接真机或 replay）")
+    if st.get("estop"):
+        raise HTTPException(423, "当前处于急停状态，请先解除急停")
+    mode = st.get("mode") or "replay"
+    if mode == "real" and not dry_run and not confirm_real:
+        raise HTTPException(409, "真机自主抓取需现场确认：请勾选 confirm_real=true（确保周围 1.5m 无障碍）")
+    if mode == "real" and st.get("battery") is not None and st["battery"] < 25:
+        raise HTTPException(409, f"电量过低（{st['battery']}% < 25%），拒绝启动")
+
+    prompt = _query_to_prompt(query)
+
+    with _AUTO_GRASP_LOCK:
+        cur_active = _AUTO_GRASP_ACTIVE.get("state")
+        if cur_active and cur_active.get("status") == "running":
+            raise HTTPException(409, f"已有自主抓取任务 #{_AUTO_GRASP_ACTIVE['task_id']} 正在运行，请等待完成或先取消")
+
+        with db.conn() as c:
+            cur = c.execute(
+                "INSERT INTO tasks(kind, payload, status, result, created_by, created) "
+                "VALUES(?,?,?,?,?,?)",
+                ("auto_grasp",
+                 json.dumps({
+                     "query": query, "prompt": prompt, "surface": surface,
+                     "max_dist_m": max_dist_m, "max_iters": max_iters,
+                     "scan_if_missing": scan_if_missing, "dry_run": dry_run,
+                     "power": power, "drop_after": drop_after, "mode": mode,
+                 }, ensure_ascii=False),
+                 "running", "{}", u["username"], db.now()),
+            )
+            task_id = cur.lastrowid
+
+        shot_dir = os.path.join(ROOT, "results", "auto_grasp", f"task_{task_id}")
+
+        def _on_update(snap: dict):
+            snap["task_id"] = task_id
+            with _AUTO_GRASP_LOCK:
+                _AUTO_GRASP_HISTORY[task_id] = snap
+                if _AUTO_GRASP_ACTIVE.get("task_id") == task_id:
+                    _AUTO_GRASP_ACTIVE["state"] = snap
+
+        ctl = auto_grasp.AutoGraspController(
+            ctrl_fn=ctrl_json,
+            frame_fn=latest_frame,
+            detect_fn=_auto_grasp_detect,
+            shot_dir=shot_dir,
+            root_dir=ROOT,
+            on_update=_on_update,
+        )
+        init_state = {
+            "task_id": task_id, "status": "running", "phase": "PRECHECK",
+            "query": query, "prompt": prompt, "surface": surface,
+            "mode": mode, "dry_run": dry_run, "message": "自主抓取已启动",
+            "steps": [], "shots": [], "latest_shot": None, "z3_checks": [],
+            "iters_used": 0, "started_at": db.now(), "updated_at": db.now(),
+        }
+        _AUTO_GRASP_ACTIVE["task_id"] = task_id
+        _AUTO_GRASP_ACTIVE["controller"] = ctl
+        _AUTO_GRASP_ACTIVE["state"] = init_state
+        _AUTO_GRASP_HISTORY[task_id] = init_state
+
+    db.audit(u["username"], "auto_grasp_start",
+             f"task {task_id} query={query} mode={mode} dry_run={dry_run}")
+
+    def _worker():
+        try:
+            res = ctl.run(
+                query=query, prompt=prompt, surface=surface,
+                max_dist_m=max_dist_m, max_iters=max_iters,
+                scan_if_missing=scan_if_missing, confirm_real=confirm_real,
+                dry_run=dry_run, power=power, drop_after=drop_after,
+            )
+            res["task_id"] = task_id
+            with _AUTO_GRASP_LOCK:
+                _AUTO_GRASP_HISTORY[task_id] = res
+                if _AUTO_GRASP_ACTIVE.get("task_id") == task_id:
+                    _AUTO_GRASP_ACTIVE["state"] = res
+                    _AUTO_GRASP_ACTIVE["controller"] = None
+            _auto_grasp_finalize(task_id, u["username"], res)
+            return res
+        except Exception as e:
+            err_res = {
+                "task_id": task_id, "status": "failed", "phase": "FAILED",
+                "query": query, "message": f"后台异常：{e!r}",
+                "finished_at": db.now(), "steps": [], "shots": [],
+            }
+            with _AUTO_GRASP_LOCK:
+                _AUTO_GRASP_HISTORY[task_id] = err_res
+                if _AUTO_GRASP_ACTIVE.get("task_id") == task_id:
+                    _AUTO_GRASP_ACTIVE["state"] = err_res
+                    _AUTO_GRASP_ACTIVE["controller"] = None
+            _auto_grasp_finalize(task_id, u["username"], err_res)
+            return err_res
+
+    if sync:
+        res = _worker()
+        return {"ok": res.get("status") == "finished", **res}
+
+    threading.Thread(target=_worker, daemon=True, name=f"auto_grasp_{task_id}").start()
+    return {"ok": True, **init_state}
+
+
+@app.get("/api/tasks/auto_grasp/status")
+def auto_grasp_status(request: Request, task_id: int | None = None):
+    """查询当前或指定自主抓取任务的实时状态、步进日志与最新标注帧。"""
+    require(request)
+    with _AUTO_GRASP_LOCK:
+        if task_id is not None and task_id in _AUTO_GRASP_HISTORY:
+            return dict(_AUTO_GRASP_HISTORY[task_id])
+        if task_id is None and _AUTO_GRASP_ACTIVE.get("state") is not None:
+            return dict(_AUTO_GRASP_ACTIVE["state"])
+
+    with db.conn() as c:
+        if task_id is not None:
+            row = c.execute("SELECT * FROM tasks WHERE id=? AND kind='auto_grasp'", (task_id,)).fetchone()
+        else:
+            row = c.execute("SELECT * FROM tasks WHERE kind='auto_grasp' ORDER BY id DESC LIMIT 1").fetchone()
+    if not row:
+        return {"status": "idle", "phase": "IDLE", "message": "暂无自主抓取记录", "steps": [], "shots": []}
+    try:
+        res = json.loads(row["result"] or "{}")
+    except Exception:
+        res = {}
+    res.setdefault("task_id", row["id"])
+    res.setdefault("status", row["status"])
+    return res
+
+
+@app.post("/api/tasks/auto_grasp/cancel")
+def cancel_auto_grasp(request: Request):
+    """安全中止正在运行的自主抓取任务并立即停车。"""
+    u = require(request)
+    with _AUTO_GRASP_LOCK:
+        ctl = _AUTO_GRASP_ACTIVE.get("controller")
+        tid = _AUTO_GRASP_ACTIVE.get("task_id")
+    if ctl is not None:
+        ctl.cancel()
+        db.audit(u["username"], "auto_grasp_cancel", f"task {tid}")
+        return {"ok": True, "cancelled": True, "task_id": tid}
+    return {"ok": True, "cancelled": False, "message": "当前没有运行中的自主抓取任务"}
+
+
+@app.post("/api/tasks/auto_grasp/release")
+def release_auto_grasp(request: Request, payload: dict | None = Body(default=None)):
+    """安全放下已抓取物品并收回机械臂至巡检平视姿态。"""
+    u = require(request, "caregiver")
+    payload = payload or {}
+    confirm_real = bool(payload.get("confirm_real", False))
+    dry_run = bool(payload.get("dry_run", False))
+    power = max(10, min(100, int(payload.get("power", 80))))
+
+    st = ctrl_json("/state")
+    if not st.get("connected"):
+        raise HTTPException(409, "机器人未连接")
+    if st.get("estop"):
+        raise HTTPException(423, "当前处于急停状态，请先解除急停")
+    mode = st.get("mode") or "replay"
+    if mode == "real" and not dry_run and not confirm_real:
+        raise HTTPException(409, "真机放下需现场确认：请传 confirm_real=true")
+
+    shot_dir = os.path.join(ROOT, "results", "auto_grasp", "release")
+    ctl = auto_grasp.AutoGraspController(
+        ctrl_fn=ctrl_json, frame_fn=latest_frame, detect_fn=_auto_grasp_detect,
+        shot_dir=shot_dir, root_dir=ROOT,
+    )
+    state = {"status": "running", "phase": "RELEASE", "mode": mode, "dry_run": dry_run,
+             "steps": [], "shots": [], "latest_shot": None}
+    ok = ctl.execute_release_sequence(state, mode, dry_run=dry_run, power=power)
+    state["status"] = "finished" if ok else state.get("status", "aborted")
+    with db.conn() as c:
+        cur = c.execute(
+            "INSERT INTO tasks(kind, payload, status, result, created_by, created, finished) "
+            "VALUES(?,?,?,?,?,?,?)",
+            ("auto_grasp_release", json.dumps({"mode": mode, "dry_run": dry_run, "power": power}),
+             state["status"], json.dumps(state, ensure_ascii=False), u["username"], db.now(), db.now()),
+        )
+        tid = cur.lastrowid
+    db.audit(u["username"], "auto_grasp_release", f"task {tid} status={state['status']}")
+    return {"ok": ok, "task_id": tid, **state}
 
 
 @app.post("/api/tasks/patrol_loop")

@@ -1163,7 +1163,112 @@ async function runTask(id) {
   } catch (e) { toast('执行失败：' + e.message); }
 }
 
-// ---------- Find / Remote Find ----------
+// ---------- Find / Auto Grasp / Remote Find ----------
+let _agPollTimer = null;
+let _agTaskId = null;
+
+function renderAutoGraspState(s) {
+  if (!s) return;
+  const badge = $('#agPhaseBadge');
+  if (badge) {
+    badge.textContent = `${s.phase || 'IDLE'} · ${s.status || 'idle'}`;
+    badge.className = 'chip ' + (
+      s.status === 'finished' ? 'ok' :
+      s.status === 'running' ? 'warn' :
+      (s.status === 'idle' ? '' : 'bad')
+    );
+  }
+  if ($('#agMsg') && s.message) $('#agMsg').textContent = s.message;
+  const sum = $('#agSummary');
+  if (sum) {
+    const t = s.target;
+    const z3Last = (s.z3_checks && s.z3_checks.length) ? s.z3_checks[s.z3_checks.length - 1] : null;
+    const z3Html = z3Last
+      ? `<span class="chip ${z3Last.ok ? 'ok' : 'bad'}">Z3(${z3Last.action}): ${z3Last.status}</span>`
+      : '';
+    const tHtml = t
+      ? `目标 <b>${t.label}</b> · 距离 ${t.dist_m != null ? t.dist_m + 'm' : '—'} · 偏移 ${t.center_offset != null ? t.center_offset : '—'}`
+      : '暂无锁定目标';
+    sum.innerHTML = `任务 #${s.task_id || '—'}（${s.mode || '—'}${s.dry_run ? ' · dry-run' : ''}） · ${tHtml} ${z3Html}`;
+  }
+  const logEl = $('#agLog');
+  if (logEl && Array.isArray(s.steps)) {
+    logEl.innerHTML = s.steps.map(st =>
+      `<div><span class="chip">${st.phase}</span> <span style="opacity:.7">${(st.ts || '').slice(11)}</span> ${st.msg}</div>`
+    ).join('') || '<div>暂无步骤</div>';
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+  if (s.latest_shot && $('#agShot')) {
+    $('#agShot').src = '/files/' + s.latest_shot + '?t=' + Date.now();
+    $('#agShot').style.display = 'block';
+  }
+}
+
+async function pollAutoGrasp() {
+  try {
+    const q = _agTaskId ? ('?task_id=' + encodeURIComponent(_agTaskId)) : '';
+    const s = await api('/api/tasks/auto_grasp/status' + q);
+    renderAutoGraspState(s);
+    if (s.status !== 'running' && _agPollTimer) {
+      clearInterval(_agPollTimer);
+      _agPollTimer = null;
+      toast(s.status === 'finished' ? '自主夹取完成' : `自主夹取结束：${s.status}`);
+    }
+  } catch (e) {
+    if (_agPollTimer) { clearInterval(_agPollTimer); _agPollTimer = null; }
+  }
+}
+
+async function startAutoGrasp() {
+  const q = $('#findQ').value.trim();
+  if (!q) return toast('请先在上方输入要识别夹取的物体（例如：水瓶）');
+  const body = {
+    query: q,
+    surface: ($('#agSurface') && $('#agSurface').value) || 'tile',
+    max_dist_m: parseFloat(($('#agMaxDist') && $('#agMaxDist').value) || '2.2'),
+    max_iters: parseInt(($('#agMaxIters') && $('#agMaxIters').value) || '8', 10),
+    scan_if_missing: $('#agScan') ? $('#agScan').checked : true,
+    dry_run: $('#agDryRun') ? $('#agDryRun').checked : false,
+    drop_after: $('#agDropAfter') ? $('#agDropAfter').checked : false,
+    confirm_real: $('#agConfirmReal') ? $('#agConfirmReal').checked : false,
+    sync: false,
+  };
+  try {
+    const r = await api('/api/tasks/auto_grasp', { method: 'POST', body: JSON.stringify(body) });
+    _agTaskId = r.task_id;
+    renderAutoGraspState(r);
+    toast(`已启动自主夹取任务 #${r.task_id}`);
+    if (_agPollTimer) clearInterval(_agPollTimer);
+    _agPollTimer = setInterval(pollAutoGrasp, 700);
+  } catch (e) {
+    toast('启动失败：' + e.message);
+  }
+}
+
+async function cancelAutoGrasp() {
+  try {
+    const r = await api('/api/tasks/auto_grasp/cancel', { method: 'POST' });
+    toast(r.cancelled ? `已安全中止任务 #${r.task_id} 并停车` : (r.message || '无运行中任务'));
+    pollAutoGrasp();
+  } catch (e) {
+    toast('中止失败：' + e.message);
+  }
+}
+
+async function releaseAutoGrasp() {
+  const body = {
+    dry_run: $('#agDryRun') ? $('#agDryRun').checked : false,
+    confirm_real: $('#agConfirmReal') ? $('#agConfirmReal').checked : false,
+  };
+  try {
+    const r = await api('/api/tasks/auto_grasp/release', { method: 'POST', body: JSON.stringify(body) });
+    renderAutoGraspState(r);
+    toast(r.ok ? '已安全放下并回巡检姿态' : `放下未完成：${r.status}`);
+  } catch (e) {
+    toast('放下失败：' + e.message);
+  }
+}
+
 async function fetchItem() {
   const q = $('#findQ').value.trim(); if (!q) return toast('请输入要找的东西');
   try {
@@ -1187,7 +1292,9 @@ async function taskFind() {
     const task = await api('/api/tasks/' + r.task_id);
     const shot = JSON.parse(task.result).shot;
     if (shot) { $('#findShot').src = '/files/' + shot; $('#findShot').style.display = 'block'; }
-    if (r.count) { $('#findResult').innerHTML += '<div class="row"><button class="btn-ok btn-sm" onclick="fetchItem()">取回（replay 演示）</button></div>'; }
+    if (r.count) {
+      $('#findResult').innerHTML += '<div class="row" style="margin-top:6px"><button class="btn-ok btn-sm" onclick="startAutoGrasp()">🦾 一键自主对准并夹取</button><button class="btn-sm" onclick="fetchItem()">旧版取回（replay）</button></div>';
+    }
     toast(r.count ? `前景找到 ${r.count} 个` : '前景没有找到');
   } catch (e) { toast('找东西失败：' + e.message); }
 }
