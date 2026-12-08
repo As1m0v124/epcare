@@ -546,3 +546,23 @@ NYU `.mat` 的图像与深度是转置存储（旋转+镜像），还原后 AbsR
 - **补齐 5070 侧会话归档**：修复 `scripts/export_zcode_session.py` 对 Windows `session_` 前缀、反斜杠家目录路径脱敏与 UTF-8 元数据编码的兼容；导出 5070 完整会话 `session_295102c697a4cce9c0ad6cd0e503d1a7`（11/16–12/01 共 656 条消息 / 31 轮用户对话 / 679 次工具调用）至 `agent-sessions/2026-11-30/`，脱敏扫描 0 泄露，更新 `agent-sessions/INDEX.md` 并推送（`b31dab5`）。
 - **5070 CUDA 复测 `gdino_joint`**：30 帧结果写入 `results/det_gdino_joint_5070_gt30.jsonl` 与 `results/gt_eval.md`——类别感知 `mAP@0.5 = 0.5153`（与 Mac MPS `0.5155` 差 `<0.0002`），全量平均 `303.2ms`，剔除首帧冷启动后稳态 **`191.1ms/帧`**（较 Mac MPS `630.2ms` 快 **3.3×**），推送（`b4d706f`）。
 - **第 7 周提交包定稿**：完善 `submission/2026-12-08/`（`01_进度报告.md`、`02_视频讲解提纲.md`、`03_日志口头总结_提纲.md`、`04_提交清单.md`、`README.md` 与 `evidence/` 同步），勾销 `docs/handoff_week7_2026-12-05.md` 与 `docs/dual_hub_plan.md` 全部已完成项。
+
+---
+
+## 2026-12-08（阶段 2 收官：自主视觉识别 → 视觉伺服对准 → 安全夹取闭环落地）
+
+### ✅ 自主识别与视觉伺服夹取系统（`feat/autonomous-visual-grasp`）
+- **新增状态机模块 `backend/auto_grasp.py`**：
+  - 串联 5 层前景门控（`ml.detect(..., filter_bg=True)`）→ 可选原地小幅扫视（`±25°`）→ 闭环视觉伺服（远距 `>0.55m` 原地旋转对准、近距 `≤0.55m` 麦轮横移精对准、阻尼缓速逼近至 `[0.18, 0.35]m`）→ **Z3 `C0–C5` 安全契约门控**（移动前验 `move`，伸爪前验 `grab`）→ 基于 `docs/arm_calibration.md` 标定工作空间的分段机械臂轨迹（每步 `10–50mm`，伸臂 `xy` 先前伸再下压、抬升 `yx` 先离地再回缩）→ 抓后视觉留证与安全放下归位。
+  - 安全保护：每步动作前核查 `cancel_event` / `estop` / 电量（`<25%` 拒动、`≤40%` 预警）；检出 `alert_large` 大件障碍物立即中止伸爪并自动写入 `alerts` 拍照告警表。
+- **新增后端接口（`backend/app.py`）**：
+  - `POST /api/tasks/auto_grasp`（支持异步后台执行、同步模式、`dry_run` 演练与真机 `confirm_real` 安全确认）；
+  - `GET /api/tasks/auto_grasp/status`（实时返回阶段、步骤日志、目标遥测、Z3 校验与带中心准星的标注帧）；
+  - `POST /api/tasks/auto_grasp/cancel`（立即中止并停车，且与 `/api/control/estop` 联动）；
+  - `POST /api/tasks/auto_grasp/release`（安全放下物体并回收至巡检平视姿态）。
+- **新增 Web GUI 面板（`backend/static/{index.html,app.js}`）**：
+  - 「🔎 找东西」页新增「🦾 自主识别 → 视觉伺服对准 → 安全夹取闭环」交互面板，支持材质选择、`dry-run`、现场确认勾选、一键启动/中止/放下，以及实时阶段徽章、步骤日志与带中心准星偏差箭头的伺服画面轮询。
+- **验证**：
+  - `tests/test_epcare.py` 新增 5 项单测与 API 集成测试，全套 **`35/35` `pytest` 全绿**；
+  - `node --check backend/static/app.js` 与 `py_compile` 通过；RTX 5070 CUDA 真模型（Grounding DINO + Depth Anything V2）在实拍帧 `gt_02_1.jpg` 上完成 `dry_run` 端到端冒烟验证。
+- **待实验室真机验证**：回实验室连接 RoboMaster EP（电量 `>80%`）进行实机全链路抓取-抬升-放下联调与录屏，根据现场桌面/地面高度微调 `ARM_GRASP_POS` 参数。

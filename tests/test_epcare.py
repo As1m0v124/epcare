@@ -999,3 +999,267 @@ def test_api_detect_filter_bg_toggle(isolated_env, monkeypatch):
     assert d_off["filter_bg"] is False
     assert d_off["count"] == 2 and d_off["filtered_count"] == 0 and d_off["raw_count"] == 2
 
+
+# -------------------- 9. 自主视觉识别 → 对准靠近 → 安全夹取测试 --------------------
+
+def test_auto_grasp_arm_chunking_and_trajectory():
+    """验证机械臂分段步进满足 10<=|step|<=50mm、总位移精确、且 xy/yx 顺序安全。"""
+    from backend import auto_grasp as ag
+
+    # 1) 120mm 应拆为 <=50mm 且 >=10mm 的安全步进，总和精确等于 120
+    sx = ag.chunk_arm_delta(120, 0)
+    assert all(10 <= abs(dx) <= 50 and dy == 0 for dx, dy in sx)
+    assert sum(dx for dx, _ in sx) == 120
+
+    # 2) 55mm 不应留下 5mm (<10mm) 残余步，应均匀拆分
+    s55 = ag.chunk_arm_delta(55, 0)
+    assert all(10 <= abs(dx) <= 50 for dx, _ in s55)
+    assert abs(sum(dx for dx, _ in s55) - 55) <= 1
+
+    # 3) 小于 10mm 应跳过防 EP 静默丢步
+    assert ag.chunk_arm_delta(7, -8) == []
+
+    # 4) 前伸下压顺序为先 x 后 y；抬升回缩顺序为先 y 后 x
+    reach = ag.plan_arm_trajectory([75, 58], ag.ARM_GRASP_POS, fallback_delta=(110, -90), order="xy")
+    first_y_idx = next(i for i, (_, dy) in enumerate(reach) if dy != 0)
+    assert all(dy == 0 for _, dy in reach[:first_y_idx])
+    assert all(dx == 0 for dx, _ in reach[first_y_idx:])
+
+    lift = ag.plan_arm_trajectory([195, -35], ag.ARM_CARRY_POS, fallback_delta=(-90, 95), order="yx")
+    first_x_idx = next(i for i, (dx, _) in enumerate(lift) if dx != 0)
+    assert all(dx == 0 for dx, _ in lift[:first_x_idx])
+    assert all(dy == 0 for _, dy in lift[first_x_idx:])
+
+
+def test_auto_grasp_visual_servo_signs_and_envelope():
+    """验证视觉伺服的底盘方向符号（右转 z<0、右移 y>0）与 Z3 C3 包络判定。"""
+    from backend import auto_grasp as ag
+
+    # 远距偏右 -> 原地右转 (z < 0)
+    s_fr = ag.compute_visual_servo_step({"box": [440, 140, 520, 240], "dist_m": 1.0})
+    assert s_fr["action"] == "yaw" and s_fr["move"]["z"] < 0 and s_fr["aligned"] is False
+
+    # 远距偏左 -> 原地左转 (z > 0)
+    s_fl = ag.compute_visual_servo_step({"box": [120, 140, 200, 240], "dist_m": 1.0})
+    assert s_fl["action"] == "yaw" and s_fl["move"]["z"] > 0
+
+    # 近距偏右 -> 麦轮右移 (y > 0)
+    s_nr = ag.compute_visual_servo_step({"box": [420, 180, 480, 290], "dist_m": 0.45})
+    assert s_nr["action"] == "strafe" and s_nr["move"]["y"] > 0
+
+    # 近距偏左 -> 麦轮左移 (y < 0)
+    s_nl = ag.compute_visual_servo_step({"box": [160, 180, 220, 290], "dist_m": 0.45})
+    assert s_nl["action"] == "strafe" and s_nl["move"]["y"] < 0
+
+    # 居中偏远 -> 缓速前进 (x > 0)
+    s_ap = ag.compute_visual_servo_step({"box": [300, 150, 340, 240], "dist_m": 0.72})
+    assert s_ap["action"] == "approach" and 0.06 <= s_ap["move"]["x"] <= 0.35
+
+    # 居中过近 -> 轻退留出伸臂空间 (x < 0)
+    s_bk = ag.compute_visual_servo_step({"box": [300, 220, 340, 330], "dist_m": 0.14})
+    assert s_bk["action"] == "backoff" and s_bk["move"]["x"] < 0
+
+    # 居中且在 [0.18, 0.35]m -> 已对准可抓取
+    s_ok = ag.compute_visual_servo_step({"box": [300, 190, 340, 310], "dist_m": 0.27})
+    assert s_ok["aligned"] is True and s_ok["action"] == "grasp" and s_ok["move"] is None
+
+
+def test_auto_grasp_closed_loop_real_convergence_and_grasp(tmp_path):
+    """端到端模拟真机闭环收敛：搜索 -> 右转对准 -> 前进逼近 -> Z3 门控 -> 分段夹取抬升。"""
+    import cv2
+    import numpy as np
+    from backend import auto_grasp as ag
+
+    img = np.zeros((360, 640, 3), dtype=np.uint8)
+    ok, buf = cv2.imencode(".jpg", img)
+    assert ok
+    fake_jpg = buf.tobytes()
+
+    # 模拟逐帧演进：搜索帧(偏右远) -> 伺服1(偏右远) -> 伺服2(居中0.62m) -> 伺服3(居中0.26m已对准)
+    seq = [
+        [{"label": "water bottle", "score": 0.85, "box": [450, 120, 500, 210],
+          "dist_m": 0.90, "zone": "ground_target", "graspable": True, "center_offset": 0.24}],
+        [{"label": "water bottle", "score": 0.86, "box": [450, 120, 500, 210],
+          "dist_m": 0.90, "zone": "ground_target", "graspable": True, "center_offset": 0.24}],
+        [{"label": "water bottle", "score": 0.89, "box": [300, 145, 340, 240],
+          "dist_m": 0.62, "zone": "grasp_ready", "graspable": True, "center_offset": 0.0}],
+        [{"label": "water bottle", "score": 0.92, "box": [300, 185, 340, 305],
+          "dist_m": 0.26, "zone": "grasp_ready", "graspable": True, "center_offset": 0.0}],
+    ]
+    call_idx = {"i": 0}
+    actions = []
+    arm_pos = [75, 58]
+
+    def fake_detect(jpg, prompt, max_dist_m):
+        i = min(call_idx["i"], len(seq) - 1)
+        call_idx["i"] += 1
+        return seq[i], []
+
+    def fake_ctrl(path, method="GET", body=None, timeout=20):
+        if path == "/state":
+            return {"connected": True, "mode": "real", "estop": False, "battery": 88,
+                    "arm_pos": list(arm_pos), "gripper_status": "normal", "queue": {"size": 0}}
+        actions.append((path, body))
+        if path == "/arm" and body:
+            arm_pos[0] += body["x_mm"]
+            arm_pos[1] += body["y_mm"]
+        return {"ok": True, "gripper_status": "normal"}
+
+    ctl = ag.AutoGraspController(
+        ctrl_fn=fake_ctrl, frame_fn=lambda: fake_jpg, detect_fn=fake_detect,
+        shot_dir=str(tmp_path / "shots"), root_dir=str(tmp_path),
+        sleep_fn=lambda _: None,
+    )
+    res = ctl.run(query="水瓶", prompt="water bottle .", surface="tile", confirm_real=True)
+    assert res["status"] == "finished" and res["phase"] == "DONE"
+    assert res["iters_used"] == 3
+    # 确认有转向、前进、张爪、分段伸臂、闭爪、分段抬升
+    move_cmds = [b for p, b in actions if p == "/move"]
+    assert len(move_cmds) == 2
+    assert move_cmds[0]["z"] < 0  # 先右转
+    assert move_cmds[1]["x"] > 0  # 再缓速前进
+    grab_cmds = [b["action"] for p, b in actions if p == "/grab"]
+    assert grab_cmds == ["open", "close"]
+    arm_cmds = [b for p, b in actions if p == "/arm"]
+    assert len(arm_cmds) >= 4
+    assert all(abs(a["x_mm"]) <= 50 and abs(a["y_mm"]) <= 50 for a in arm_cmds)
+    # 最终机械臂回到携带姿态附近
+    assert abs(arm_pos[0] - ag.ARM_CARRY_POS[0]) <= 10
+    assert abs(arm_pos[1] - ag.ARM_CARRY_POS[1]) <= 10
+    # 至少有 1 次 grab Z3 校验为 SAT
+    assert any(z["action"] == "grab" and z["ok"] for z in res["z3_checks"])
+    assert len(res["shots"]) >= 4
+
+
+def test_auto_grasp_non_graspable_alert_and_estop_abort(tmp_path):
+    """验证大件不可抓目标绝不伸爪、以及中途急停立即中止。"""
+    import cv2
+    import numpy as np
+    from backend import auto_grasp as ag
+
+    _, buf = cv2.imencode(".jpg", np.zeros((360, 640, 3), dtype=np.uint8))
+    fake_jpg = buf.tobytes()
+
+    # 1) 仅检出 alert_large -> 立即 non_graspable，零移动零夹取
+    actions1 = []
+    def ctrl1(path, method="GET", body=None, timeout=20):
+        if path == "/state":
+            return {"connected": True, "mode": "real", "estop": False, "battery": 90, "queue": {"size": 0}}
+        actions1.append((path, body))
+        return {"ok": True}
+
+    def det_large(jpg, prompt, max_dist_m):
+        return ([{"label": "cardboard box", "score": 0.88, "box": [60, 120, 300, 300],
+                  "dist_m": 0.70, "zone": "alert_large", "graspable": False, "est_width_cm": 32.0}], [])
+
+    ctl1 = ag.AutoGraspController(
+        ctrl_fn=ctrl1, frame_fn=lambda: fake_jpg, detect_fn=det_large,
+        shot_dir=str(tmp_path / "s1"), root_dir=str(tmp_path), sleep_fn=lambda _: None,
+    )
+    r1 = ctl1.run(query="纸箱", prompt="cardboard box .", confirm_real=True)
+    assert r1["status"] == "non_graspable"
+    assert actions1 == []
+
+    # 2) 中途触发 estop -> 立即中止，绝不闭合机械爪
+    state_calls = {"n": 0}
+    actions2 = []
+    def ctrl2(path, method="GET", body=None, timeout=20):
+        if path == "/state":
+            state_calls["n"] += 1
+            return {"connected": True, "mode": "real", "estop": state_calls["n"] >= 4,
+                    "battery": 90, "arm_pos": [75, 58], "queue": {"size": 0}}
+        actions2.append((path, body))
+        return {"ok": True}
+
+    def det_ready(jpg, prompt, max_dist_m):
+        return ([{"label": "water bottle", "score": 0.90, "box": [300, 185, 340, 305],
+                  "dist_m": 0.26, "zone": "grasp_ready", "graspable": True, "center_offset": 0.0}], [])
+
+    ctl2 = ag.AutoGraspController(
+        ctrl_fn=ctrl2, frame_fn=lambda: fake_jpg, detect_fn=det_ready,
+        shot_dir=str(tmp_path / "s2"), root_dir=str(tmp_path), sleep_fn=lambda _: None,
+    )
+    r2 = ctl2.run(query="水瓶", prompt="water bottle .", confirm_real=True)
+    assert r2["status"] == "aborted"
+    assert not any(p == "/grab" and (b or {}).get("action") == "close" for p, b in actions2)
+
+
+def test_auto_grasp_api_end_to_end_and_release(isolated_env, monkeypatch):
+    """验证 /api/tasks/auto_grasp、status、cancel、release 及不可抓自动写告警表。"""
+    import cv2
+    import numpy as np
+
+    _, buf = cv2.imencode(".jpg", np.zeros((360, 640, 3), dtype=np.uint8))
+    fake_jpg = buf.tobytes()
+
+    mode_box = {"mode": "real", "arm_pos": [75, 58]}
+    sent = []
+
+    def fake_ctrl_json(path, method="GET", body=None, timeout=20):
+        if path == "/state":
+            return {"connected": True, "mode": mode_box["mode"], "estop": False,
+                    "battery": 85, "arm_pos": list(mode_box["arm_pos"]),
+                    "gripper_status": "normal", "queue": {"size": 0}}
+        sent.append((path, body))
+        if path == "/arm" and body:
+            mode_box["arm_pos"][0] += body["x_mm"]
+            mode_box["arm_pos"][1] += body["y_mm"]
+        return {"ok": True, "gripper_status": "normal"}
+
+    monkeypatch.setattr(backend_app, "ctrl_json", fake_ctrl_json)
+    monkeypatch.setattr(backend_app, "latest_frame", lambda: fake_jpg)
+    monkeypatch.setattr(backend_app.auto_grasp.time, "sleep", lambda _: None)
+
+    # 先测真机未传 confirm_real 被 409 拦下
+    client = TestClient(backend_app.app)
+    _login(client, "admin", "admin123")
+
+    r_no_confirm = client.post("/api/tasks/auto_grasp", json={"query": "水瓶", "sync": True})
+    assert r_no_confirm.status_code == 409
+
+    # 1) 可抓目标同步跑通完整闭环
+    monkeypatch.setattr(
+        backend_app, "_auto_grasp_detect",
+        lambda jpg, prompt, max_dist_m: (
+            [{"label": "water bottle", "score": 0.91, "box": [300, 185, 340, 305],
+              "dist_m": 0.27, "zone": "grasp_ready", "graspable": True, "center_offset": 0.0}],
+            [],
+        ),
+    )
+    r_ok = client.post("/api/tasks/auto_grasp", json={
+        "query": "水瓶", "surface": "tile", "confirm_real": True, "sync": True,
+    })
+    assert r_ok.status_code == 200
+    d_ok = r_ok.json()
+    assert d_ok["ok"] is True and d_ok["status"] == "finished"
+    tid = d_ok["task_id"]
+
+    # 查询 status 接口返回完整轨迹
+    r_st = client.get(f"/api/tasks/auto_grasp/status?task_id={tid}")
+    assert r_st.status_code == 200 and r_st.json()["status"] == "finished"
+
+    # 2) 放下并回巡检姿态接口
+    r_rel = client.post("/api/tasks/auto_grasp/release", json={"confirm_real": True})
+    assert r_rel.status_code == 200 and r_rel.json()["ok"] is True
+
+    # 3) 不可抓大件 -> 自动在 alerts 表留存拍照告警
+    monkeypatch.setattr(
+        backend_app, "_auto_grasp_detect",
+        lambda jpg, prompt, max_dist_m: (
+            [{"label": "chair", "score": 0.88, "box": [80, 110, 320, 320],
+              "dist_m": 0.85, "zone": "alert_large", "graspable": False, "est_width_cm": 45.0}],
+            [],
+        ),
+    )
+    r_ng = client.post("/api/tasks/auto_grasp", json={
+        "query": "椅子", "confirm_real": True, "sync": True,
+    })
+    assert r_ng.status_code == 200 and r_ng.json()["status"] == "non_graspable"
+    alerts = client.get("/api/alerts").json()
+    assert any(a["kind"] == "non_graspable" and "chair" in a["description"] for a in alerts)
+
+    # 4) cancel 接口（无运行中任务时平滑返回）
+    r_can = client.post("/api/tasks/auto_grasp/cancel")
+    assert r_can.status_code == 200 and r_can.json()["ok"] is True
+
+

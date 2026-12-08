@@ -313,6 +313,45 @@
     </div>
 
     <div class="panel" style="margin-top:12px">
+      <div class="panel-head">
+        <h3>🦾 自主识别 → 视觉伺服对准 → 安全夹取闭环</h3>
+        <span class="chip" id="agPhaseBadge">IDLE</span>
+      </div>
+      <div class="row row-tight">
+        <label class="small">地面
+          <select id="agSurface">
+            <option value="tile" selected>瓷砖 (tile)</option>
+            <option value="wood">木地板 (wood)</option>
+            <option value="carpet">地毯 (carpet)</option>
+          </select>
+        </label>
+        <label class="small">最大距离(m) <input id="agMaxDist" type="number" step="0.1" min="0.5" max="4.0" value="2.2" style="width:68px"></label>
+        <label class="small">最大轮数 <input id="agMaxIters" type="number" min="1" max="15" value="8" style="width:58px"></label>
+        <label class="small"><input type="checkbox" id="agScan" checked> 未见目标扫视</label>
+        <label class="small"><input type="checkbox" id="agDryRun"> 演练 (dry-run)</label>
+        <label class="small"><input type="checkbox" id="agDropAfter"> 夹后放下</label>
+        <label class="small"><input type="checkbox" id="agConfirmReal"> 真机现场安全确认</label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn-ok" id="btnAgStart" onclick="startAutoGrasp()">🦾 启动自主识别夹取</button>
+        <button class="btn-danger" id="btnAgCancel" onclick="cancelAutoGrasp()">⏹ 安全中止并停车</button>
+        <button onclick="releaseAutoGrasp()">📤 放下并回巡检姿态</button>
+        <span id="agMsg" class="small">复用上方查询词：先 5 层前景门控锁定目标 → 转向/横移/缓速逼近 → Z3 C0-C5 门控 → 分段伸臂夹取抬升。</span>
+      </div>
+      <div class="grid g2" style="margin-top:10px">
+        <div class="subpanel">
+          <h3>实时步骤与 Z3 安全门控</h3>
+          <div id="agSummary" class="small" style="margin-bottom:6px">尚未运行</div>
+          <div id="agLog" class="small" style="max-height:240px;overflow-y:auto;line-height:1.55"></div>
+        </div>
+        <div class="subpanel">
+          <h3>视觉伺服实时帧（中心准星 + 目标偏差）</h3>
+          <img id="agShot" style="width:100%;border-radius:8px;display:none">
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:12px">
       <h3>上传照片找东西（5070 远程推理）</h3>
       <div class="row">
         <input id="rfFile" type="file" accept="image/*" style="flex:1">
