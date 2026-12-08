@@ -1042,6 +1042,10 @@ async function rtRun() {
   const auto_return = $('#rtAutoReturn').checked;
   const return_mode = $('#rtReturnMode').value;
   const save_as_anchor = $('#rtSetAnchor').checked;
+  const avoid_obstacles = $('#rtAvoidObs') ? $('#rtAvoidObs').checked : false;
+  const obstacle_stop_dist_m = parseFloat($('#rtAvoidDist')?.value || '0.95');
+  const obstacle_max_lateral_m = parseFloat($('#rtAvoidLat')?.value || '0.75');
+  const obstacle_surface = $('#rtAvoidSurface')?.value || 'tile';
   const cap = getPatrolCaptureOpts();
   const retTxt = auto_return
     ? `开启自动返航（${return_mode === 'turn_back' ? '掉头正开' : '原路倒退'}）`
@@ -1049,32 +1053,120 @@ async function rtRun() {
   const snapTip = cap.auto_capture_interval_s > 0
     ? `\n自动定时抓拍：每 ${cap.auto_capture_interval_s} 秒一张${cap.auto_capture_to_ranging ? '（同步入测距图库）' : ''}`
     : '';
-  if (!confirm(`开始执行自定义路线：${RT.length} 步\n${retTxt}${snapTip}\n前进 ${fwd} m/s · 转向 ${turn}°/s\n请确认路线无障碍、急停可用。`)) return;
+  const avoidTip = avoid_obstacles
+    ? `\n自主避障：开启（触发 ${obstacle_stop_dist_m}m · 最大侧移 ${obstacle_max_lateral_m}m · ${obstacle_surface}）`
+    : '';
+  if (!confirm(`开始执行自定义路线：${RT.length} 步\n${retTxt}${snapTip}${avoidTip}\n前进 ${fwd} m/s · 转向 ${turn}°/s\n请确认路线无障碍、急停可用。`)) return;
   const box = $('#rtResult');
-  box.innerHTML = `<span class="chip acc">执行中…</span> 机器人正在按线性速度闭环行驶${cap.auto_capture_interval_s > 0 ? `（后台每 ${cap.auto_capture_interval_s}s 自动抓拍）` : ''}，急停随时可按。`;
+  box.innerHTML = `<span class="chip acc">执行中…</span> 机器人正在按线性速度闭环行驶${avoid_obstacles ? '（实时监测大型障碍并自动绕行）' : ''}${cap.auto_capture_interval_s > 0 ? `（后台每 ${cap.auto_capture_interval_s}s 自动抓拍）` : ''}，急停随时可按。`;
   try {
     const r = await api('/api/tasks/run_route', {
       method: 'POST',
       body: JSON.stringify({
         steps: RT, confirm_real: true, forward_speed: fwd, turn_speed: turn,
-        auto_return, return_mode, save_as_anchor, ...cap,
+        auto_return, return_mode, save_as_anchor,
+        avoid_obstacles, obstacle_stop_dist_m, obstacle_max_lateral_m, obstacle_surface,
+        ...cap,
       }),
     });
     const diff = r.anchor_diff
       ? ` · 结束距基准点 <b>${r.anchor_diff.dist_m}m</b>（Δyaw ${r.anchor_diff.yaw_diff_deg ?? '—'}°）`
       : '';
     const snapBadge = r.auto_capture_count ? ` · <span class="chip acc">📸 自动抓拍 ${r.auto_capture_count} 张</span>` : '';
+    const bypassBadge = r.total_bypasses ? ` · <span class="chip warn">🛡️ 自动绕障 ${r.total_bypasses} 次</span>` : '';
     const autoStrip = (r.auto_shots || []).length
       ? '<div class="row" style="margin-top:8px">' + r.auto_shots.slice(0, 12).map(s =>
         `<a href="/files/${s.path}" target="_blank"><img src="/files/${s.path}" style="width:110px;border-radius:6px;border:1px solid #233658"></a>`).join('') + '</div>'
       : '';
-    box.innerHTML = `<div>任务 <b>#${r.task_id}</b> <span class="chip ${r.status === 'finished' ? 'ok' : 'warn'}">${r.status}</span>${diff}${snapBadge}</div>` +
+    box.innerHTML = `<div>任务 <b>#${r.task_id}</b> <span class="chip ${r.status === 'finished' ? 'ok' : 'warn'}">${r.status}</span>${diff}${snapBadge}${bypassBadge}</div>` +
       r.steps.map(x => `<div class="small" style="margin-top:3px"><span class="chip ${x.phase === 'return' ? 'ok' : 'acc'}">${x.phase === 'return' ? '返航' : '去程'} #${x.step}</span> ${rtActLabel(x.action)}${x.value !== undefined ? ' ' + x.value + rtUnit(x.action) : ''}：${x.result}${x.photo ? ` · <img src="/files/${x.photo}" style="width:110px;border-radius:4px;vertical-align:middle">` : ''}</div>`).join('') +
       autoStrip;
-    toast(`路线结束：${r.status}${r.auto_capture_count ? `（抓拍 ${r.auto_capture_count} 张）` : ''}`);
+    toast(`路线结束：${r.status}${r.total_bypasses ? `（绕障 ${r.total_bypasses} 次）` : ''}`);
     loadPatrol();
   } catch (e) {
     box.innerHTML = `<span class="chip bad">执行失败</span> ${e.message}`;
+    toast('执行失败：' + e.message);
+  }
+}
+
+async function scanObstacleNow() {
+  const stop_dist_m = parseFloat($('#oaStopDist')?.value || '0.95');
+  const max_lateral_m = parseFloat($('#oaMaxLat')?.value || '0.75');
+  const rem_forward_m = parseFloat($('#oaDist')?.value || '1.5');
+  const surface = $('#oaSurface')?.value || 'tile';
+  $('#oaMsg').textContent = '正在扫描前方大型障碍与三扇区深度净空…';
+  try {
+    const r = await api('/api/obstacle/scan', {
+      method: 'POST',
+      body: JSON.stringify({ stop_dist_m, max_lateral_m, rem_forward_m, surface }),
+    });
+    const an = r.analysis || {};
+    const sec = an.sectors || {};
+    const pl = r.plan || {};
+    const badge = $('#oaBadge');
+    if (badge) {
+      badge.textContent = pl.action === 'clear' ? '通道畅通' : (pl.action === 'bypass' ? `建议向${pl.side === 'left' ? '左' : '右'}绕障` : '双侧阻塞停车');
+      badge.className = 'chip ' + (pl.action === 'clear' ? 'ok' : (pl.action === 'bypass' ? 'warn' : 'bad'));
+    }
+    const z3Html = r.z3_move
+      ? `<span class="chip ${r.z3_move.ok ? 'ok' : 'bad'}">Z3(move): ${r.z3_move.status}</span>`
+      : '';
+    const blkHtml = (an.blocking || []).length
+      ? '<div style="margin-top:6px"><b>阻塞走廊的大件障碍：</b>' + an.blocking.map(b =>
+          `<div style="margin-top:2px"><span class="chip bad">${b.label}</span> 距 <b>${b.dist_m}m</b> · 宽约 ${b.est_width_cm}cm · 横向 [${b.x_left_m}, ${b.x_right_m}]m</div>`
+        ).join('') + '</div>'
+      : '<div style="margin-top:6px">正前方走廊未检出阻塞大型障碍物</div>';
+    $('#oaResult').innerHTML =
+      `<div>三扇区深度净空：左 <b>${sec.left_m ?? '—'}m</b> · 中 <b>${sec.center_m ?? '—'}m</b> · 右 <b>${sec.right_m ?? '—'}m</b> ${z3Html}</div>` +
+      `<div style="margin-top:6px"><b>决策：</b>${pl.reason || pl.action}</div>` + blkHtml;
+    $('#oaMsg').textContent = pl.reason || '扫描完成';
+    if (r.shot && $('#oaShot')) {
+      $('#oaShot').src = '/files/' + r.shot + '?t=' + Date.now();
+      $('#oaShot').style.display = 'block';
+    }
+    toast(r.blocked ? `前方阻塞：${pl.action}` : '前方通道畅通');
+  } catch (e) {
+    $('#oaMsg').textContent = '扫描失败：' + e.message;
+    toast('扫描失败：' + e.message);
+  }
+}
+
+async function runAvoidForward() {
+  const body = {
+    distance_m: parseFloat($('#oaDist')?.value || '1.5'),
+    speed: parseFloat($('#oaSpeed')?.value || '0.30'),
+    stop_dist_m: parseFloat($('#oaStopDist')?.value || '0.95'),
+    max_lateral_m: parseFloat($('#oaMaxLat')?.value || '0.75'),
+    surface: $('#oaSurface')?.value || 'tile',
+    rejoin_centerline: $('#oaRejoin') ? $('#oaRejoin').checked : true,
+    dry_run: $('#oaDryRun') ? $('#oaDryRun').checked : false,
+    confirm_real: $('#oaConfirmReal') ? $('#oaConfirmReal').checked : false,
+  };
+  $('#oaMsg').textContent = '自主避障前行中，急停随时可按…';
+  try {
+    const r = await api('/api/tasks/avoid_forward', { method: 'POST', body: JSON.stringify(body) });
+    const badge = $('#oaBadge');
+    if (badge) {
+      badge.textContent = `${r.status} · 绕障 ${r.bypasses || 0} 次`;
+      badge.className = 'chip ' + (r.ok ? 'ok' : 'bad');
+    }
+    $('#oaMsg').textContent = `任务 #${r.task_id}（${r.mode}${r.dry_run ? ' · dry-run' : ''}）：${r.status}（${r.reason || 'ok'}）`;
+    const evHtml = (r.events || []).map(ev =>
+      `<div style="margin-top:3px"><span class="chip">${ev.type}</span> ${ev.reason || (ev.dist_m ? `畅通前行 ${ev.dist_m}m（剩 ${ev.remaining_m}m）` : '')}</div>`
+    ).join('');
+    const mvHtml = (r.executed_motion || []).length
+      ? '<div style="margin-top:6px"><b>执行底盘序列：</b>' + r.executed_motion.map(m => `${rtActLabel(m.action)} ${m.value}m`).join(' → ') + '</div>'
+      : '';
+    $('#oaResult').innerHTML = `<div>任务 <b>#${r.task_id}</b> · 绕障 <b>${r.bypasses || 0}</b> 次 · 剩余 <b>${r.remaining_m ?? 0}m</b></div>${evHtml}${mvHtml}`;
+    const lastShot = (r.shots || []).length ? r.shots[r.shots.length - 1] : null;
+    if (lastShot && $('#oaShot')) {
+      $('#oaShot').src = '/files/' + lastShot + '?t=' + Date.now();
+      $('#oaShot').style.display = 'block';
+    }
+    toast(r.ok ? `避障前行完成（绕障 ${r.bypasses || 0} 次）` : `避障中止：${r.status}`);
+    loadPatrol();
+  } catch (e) {
+    $('#oaMsg').textContent = '执行失败：' + e.message;
     toast('执行失败：' + e.message);
   }
 }

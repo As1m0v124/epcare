@@ -1263,3 +1263,254 @@ def test_auto_grasp_api_end_to_end_and_release(isolated_env, monkeypatch):
     assert r_can.status_code == 200 and r_can.json()["ok"] is True
 
 
+# -------------------- 10. 大型障碍物感知与自主麦轮避障测试 --------------------
+
+def test_obstacle_corridor_projection_and_sector_clearance():
+    """验证三扇区深度净空、走廊横向投影、大小物体区分与纯深度近距兜底。"""
+    import numpy as np
+    from backend import obstacle_avoid as oa
+
+    lock = {"method_b": {"y_h": 76.0}, "method_c": {"a": 0.85, "b": 0.03}}
+    # 构造逆深度图（1/Z = a*disp + b）：左远(0.4 -> ~2.70m)、中近(3.30 -> ~0.35m)、右远(0.45 -> ~2.42m)
+    depth = np.full((360, 640), 0.40, dtype=np.float32)
+    depth[:, 213:426] = 3.30
+    depth[:, 426:] = 0.45
+    sec = oa.compute_sector_clearances(depth, lock=lock)
+    assert sec["center_m"] < 0.45
+    assert sec["left_m"] > 1.5 and sec["right_m"] > 1.5
+
+    # 1) 检出：正中大椅子(阻塞) + 侧方远处纸箱(仅侧方) + 前方小水瓶(非大件)
+    items = [
+        {"label": "chair", "score": 0.85, "box": [240, 120, 400, 300],
+         "dist_m": 0.75, "zone": "alert_large", "est_width_cm": 56.6},
+        {"label": "cardboard box", "score": 0.80, "box": [520, 140, 620, 270],
+         "dist_m": 0.85, "zone": "alert_large", "est_width_cm": 40.1},
+        {"label": "water bottle", "score": 0.88, "box": [305, 190, 330, 260],
+         "dist_m": 0.65, "zone": "ground_target", "est_width_cm": 7.7},
+    ]
+    an = oa.analyze_route_obstacles(items, {"left_m": 1.8, "center_m": 0.8, "right_m": 1.7})
+    assert an["blocked"] is True and an["depth_guard_triggered"] is False
+    assert len(an["blocking"]) == 1 and an["blocking"][0]["label"] == "chair"
+    assert len(an["side_objects"]) == 1 and an["side_objects"][0]["label"] == "cardboard box"
+
+    # 2) 无检测框但中心深度 <0.45m -> 触发纯深度近距兜底
+    an_depth = oa.analyze_route_obstacles([], sec)
+    assert an_depth["blocked"] is True and an_depth["depth_guard_triggered"] is True
+
+
+def test_obstacle_bypass_planner_side_choice_and_blocked_stop():
+    """验证绕障方向择优（偏移最小/净空更大）及双侧堵死时安全停车。"""
+    from backend import obstacle_avoid as oa
+
+    # 1) 障碍偏右、左右净空相同 -> 选左侧（侧移距离更短）
+    an_right_bias = {
+        "blocked": True,
+        "blocking": [{"label": "chair", "dist_m": 0.72, "x_left_m": -0.02, "x_right_m": 0.34}],
+        "sectors": {"left_m": 1.8, "center_m": 0.72, "right_m": 1.8},
+    }
+    p1 = oa.plan_obstacle_bypass(an_right_bias, rem_forward_m=1.5)
+    assert p1["action"] == "bypass" and p1["side"] == "left" and p1["y_sign"] == -1.0
+    assert p1["lat_m"] == pytest.approx(0.30, abs=0.02)
+
+    # 2) 障碍居中、左侧贴墙 (0.35m < 0.55m)、右侧空旷 (1.9m) -> 必须选右侧
+    an_left_wall = {
+        "blocked": True,
+        "blocking": [{"label": "cardboard box", "dist_m": 0.70, "x_left_m": -0.15, "x_right_m": 0.15}],
+        "sectors": {"left_m": 0.35, "center_m": 0.70, "right_m": 1.90},
+    }
+    p2 = oa.plan_obstacle_bypass(an_left_wall, rem_forward_m=1.5)
+    assert p2["action"] == "bypass" and p2["side"] == "right" and p2["y_sign"] == 1.0
+    assert p2["lat_m"] == pytest.approx(0.43, abs=0.02)
+
+    # 3) 左右两侧都贴墙 (<0.55m) -> 果断停车告警
+    an_deadend = {
+        "blocked": True,
+        "blocking": [{"label": "table", "dist_m": 0.65, "x_left_m": -0.25, "x_right_m": 0.25}],
+        "sectors": {"left_m": 0.38, "center_m": 0.65, "right_m": 0.40},
+    }
+    p3 = oa.plan_obstacle_bypass(an_deadend, rem_forward_m=1.5)
+    assert p3["action"] == "stop_blocked"
+
+
+def test_obstacle_avoid_forward_leg_detour_and_rejoin_closed_loop(tmp_path):
+    """真机闭环模拟：前方遇箱 -> 右移 -> 二次复核畅通 -> 前越 -> 左移回中轴线 -> 走完余程。"""
+    import cv2
+    import numpy as np
+    from backend import obstacle_avoid as oa
+
+    _, buf = cv2.imencode(".jpg", np.zeros((360, 640, 3), dtype=np.uint8))
+    fake_jpg = buf.tobytes()
+
+    # 扫描序列：第1次见居中障碍(右侧开阔) -> 第2次侧移后复核畅通 -> 后续直行畅通
+    scans = [
+        {
+            "blocked": True, "depth_guard_triggered": False, "nearest_m": 0.65,
+            "blocking": [{"label": "cardboard box", "dist_m": 0.65, "box": [240, 140, 400, 290],
+                          "x_left_m": -0.14, "x_right_m": 0.14, "est_width_cm": 28.0}],
+            "side_objects": [], "sectors": {"left_m": 0.40, "center_m": 0.65, "right_m": 1.95},
+        },
+        {
+            "blocked": False, "depth_guard_triggered": False, "nearest_m": 1.90,
+            "blocking": [], "side_objects": [],
+            "sectors": {"left_m": 0.70, "center_m": 1.90, "right_m": 1.95},
+        },
+        {
+            "blocked": False, "depth_guard_triggered": False, "nearest_m": 2.10,
+            "blocking": [], "side_objects": [],
+            "sectors": {"left_m": 1.80, "center_m": 2.10, "right_m": 1.90},
+        },
+    ]
+    s_idx = {"i": 0}
+    moves = []
+
+    def fake_scan(jpg):
+        i = min(s_idx["i"], len(scans) - 1)
+        s_idx["i"] += 1
+        return scans[i]
+
+    def fake_ctrl(path, method="GET", body=None, timeout=20):
+        if path == "/state":
+            return {"connected": True, "mode": "real", "estop": False, "battery": 90,
+                    "chassis_yaw": 12.5, "queue": {"size": 0}}
+        if path == "/move":
+            moves.append(body)
+        return {"ok": True}
+
+    leg = oa.execute_avoid_forward_leg(
+        total_dist_m=1.5, speed=0.30, cur_yaw=12.5,
+        ctrl_fn=fake_ctrl, frame_fn=lambda: fake_jpg, scan_fn=fake_scan,
+        shot_dir=str(tmp_path / "oa"), root_dir=str(tmp_path),
+        rejoin_centerline=True, sleep_fn=lambda _: None,
+    )
+    assert leg["ok"] is True and leg["status"] == "finished"
+    assert leg["bypasses"] == 1 and leg["remaining_m"] == 0.0
+    # 全程锁死 target_yaw == 12.5
+    assert all(m["target_yaw"] == pytest.approx(12.5) for m in moves)
+    # 动作序列必须包含：右移(y>0) -> 前进(x>0) -> 左移回中(y<0)，且左右侧移抵消为 0
+    acts = [e["action"] for e in leg["executed_motion"]]
+    assert acts[0] == "right" and "forward" in acts and "left" in acts
+    net_y = sum(e["value"] if e["action"] == "right" else (-e["value"] if e["action"] == "left" else 0.0)
+                for e in leg["executed_motion"])
+    assert net_y == pytest.approx(0.0, abs=1e-3)
+    net_x = sum(e["value"] for e in leg["executed_motion"] if e["action"] == "forward")
+    assert net_x == pytest.approx(1.5, abs=0.05)
+
+
+def test_obstacle_avoid_shifted_lane_still_blocked_retreats_safely(tmp_path):
+    """验证侧移后二次复核发现新通道仍被堵死时，自动退回原中轴线并安全停车告警。"""
+    import cv2
+    import numpy as np
+    from backend import obstacle_avoid as oa
+
+    _, buf = cv2.imencode(".jpg", np.zeros((360, 640, 3), dtype=np.uint8))
+    fake_jpg = buf.tobytes()
+
+    blocked_scan = {
+        "blocked": True, "depth_guard_triggered": False, "nearest_m": 0.65,
+        "blocking": [{"label": "desk", "dist_m": 0.65, "box": [220, 120, 420, 290],
+                      "x_left_m": -0.18, "x_right_m": 0.18, "est_width_cm": 36.0}],
+        "side_objects": [], "sectors": {"left_m": 1.60, "center_m": 0.65, "right_m": 1.60},
+    }
+    moves = []
+
+    def fake_ctrl(path, method="GET", body=None, timeout=20):
+        if path == "/state":
+            return {"connected": True, "mode": "real", "estop": False, "battery": 90, "queue": {"size": 0}}
+        if path == "/move":
+            moves.append(body)
+        return {"ok": True}
+
+    leg = oa.execute_avoid_forward_leg(
+        total_dist_m=1.5, speed=0.30, cur_yaw=0.0,
+        ctrl_fn=fake_ctrl, frame_fn=lambda: fake_jpg, scan_fn=lambda _: blocked_scan,
+        shot_dir=str(tmp_path / "oa_blk"), root_dir=str(tmp_path),
+        max_lateral_m=0.75, sleep_fn=lambda _: None,
+    )
+    assert leg["ok"] is False and leg["status"] == "blocked_by_obstacle"
+    assert leg.get("blocking_alert") is not None
+    # 绝不向前撞击（所有移动均为横向探测与安全退回，且净横移归零）
+    assert all(m["x"] == 0.0 for m in moves)
+    assert sum(m["y"] for m in moves) == pytest.approx(0.0, abs=1e-3)
+
+
+def test_obstacle_avoid_api_scan_forward_and_route_integration(isolated_env, monkeypatch):
+    """验证 /api/obstacle/scan、/api/tasks/avoid_forward 与 run_route(avoid_obstacles=True) 联调。"""
+    import cv2
+    import numpy as np
+
+    _, buf = cv2.imencode(".jpg", np.zeros((360, 640, 3), dtype=np.uint8))
+    fake_jpg = buf.tobytes()
+
+    sent = []
+
+    def fake_ctrl_json(path, method="GET", body=None, timeout=20):
+        if path == "/state":
+            return {"connected": True, "mode": "real", "estop": False, "battery": 88,
+                    "chassis_pos": [0.0, 0.0, 0.0], "chassis_yaw": 0.0, "queue": {"size": 0}}
+        if path == "/move":
+            sent.append(body)
+        return {"ok": True}
+
+    scan_state = {"calls": 0}
+    def fake_scan_frame(jpg, cfg):
+        scan_state["calls"] += 1
+        # 首帧报障碍，其余畅通
+        if scan_state["calls"] == 1:
+            return {
+                "blocked": True, "depth_guard_triggered": False, "nearest_m": 0.68,
+                "blocking": [{"label": "chair", "dist_m": 0.68, "box": [240, 130, 390, 290],
+                              "x_left_m": -0.14, "x_right_m": 0.12, "est_width_cm": 26.0}],
+                "side_objects": [], "sectors": {"left_m": 0.35, "center_m": 0.68, "right_m": 1.85},
+            }
+        return {
+            "blocked": False, "depth_guard_triggered": False, "nearest_m": 2.0,
+            "blocking": [], "side_objects": [],
+            "sectors": {"left_m": 1.8, "center_m": 2.0, "right_m": 1.9},
+        }
+
+    monkeypatch.setattr(backend_app, "ctrl_json", fake_ctrl_json)
+    monkeypatch.setattr(backend_app, "latest_frame", lambda: fake_jpg)
+    monkeypatch.setattr(backend_app, "_obstacle_scan_frame", fake_scan_frame)
+    monkeypatch.setattr(backend_app.obstacle_avoid.time, "sleep", lambda _: None)
+
+    client = TestClient(backend_app.app)
+    _login(client, "admin", "admin123")
+
+    # 1) /api/obstacle/scan 单帧检测与绕障推演
+    r_scan = client.post("/api/obstacle/scan", json={"stop_dist_m": 0.95})
+    assert r_scan.status_code == 200
+    d_scan = r_scan.json()
+    assert d_scan["blocked"] is True and d_scan["plan"]["action"] == "bypass" and d_scan["plan"]["side"] == "right"
+
+    # 2) /api/tasks/avoid_forward 未确认 confirm_real 被 409 拦截
+    r_no = client.post("/api/tasks/avoid_forward", json={"distance_m": 1.2})
+    assert r_no.status_code == 409
+
+    # 3) /api/tasks/avoid_forward 确认后完成绕障并写 obstacle_avoided 告警
+    scan_state["calls"] = 0
+    sent.clear()
+    r_af = client.post("/api/tasks/avoid_forward", json={"distance_m": 1.2, "confirm_real": True})
+    assert r_af.status_code == 200
+    d_af = r_af.json()
+    assert d_af["ok"] is True and d_af["bypasses"] == 1
+    alerts = client.get("/api/alerts").json()
+    assert any(a["kind"] == "obstacle_avoided" for a in alerts)
+
+    # 4) /api/tasks/run_route 开启 avoid_obstacles + auto_return(reverse)
+    scan_state["calls"] = 0
+    sent.clear()
+    r_rt = client.post("/api/tasks/run_route", json={
+        "steps": [{"action": "forward", "value": 1.2}],
+        "confirm_real": True, "avoid_obstacles": True,
+        "auto_return": True, "return_mode": "reverse",
+    })
+    assert r_rt.status_code == 200
+    d_rt = r_rt.json()
+    assert d_rt["status"] == "finished" and d_rt["total_bypasses"] == 1
+    # 返航倒推步骤应自动包含对应横移绕回动作（右移与左移成对出现）
+    ret_steps = [s for s in d_rt["steps"] if s["phase"] == "return"]
+    ret_acts = [s["action"] for s in ret_steps]
+    assert "right" in ret_acts and "left" in ret_acts and "backward" in ret_acts
+
+
+
