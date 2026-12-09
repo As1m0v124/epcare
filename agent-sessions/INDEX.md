@@ -16,7 +16,13 @@
 | 2026-11-16 | 171 | 17 | 32 | 112 | `2026-11-16/zcode-epcare-2026-11-16.md` |
 | 2026-11-29 | 270 | 28 | 25 | 191 | `2026-11-29/zcode-epcare-2026-11-29.md` |
 | 2026-11-30 (5070) | 656 | 31 | 171 | 679 | `2026-11-30/zcode-epcare-5070-2026-11-30.md` |
+| 2026-12-02 (Antigravity-5070) | 62 | 4 | 5 | 28 | `2026-12-02/antigravity-epcare-5070-2026-12-02.md` |
+| 2026-12-05 (Antigravity-5070) | 143 | 2 | 11 | 49 | `2026-12-05/antigravity-epcare-5070-2026-12-05.md` |
+| 2026-12-08 (Antigravity-5070) | 130 | 2 | 14 | 56 | `2026-12-08/antigravity-epcare-5070-2026-12-08.md` |
 
-> 说明：`2026-11-30 (5070)` 为 Windows RTX 5070 主机侧完整会话 `session_295102c697a4cce9c0ad6cd0e503d1a7`（涵盖 11/16–12/01 的 5070 推理、数据中台 UI、30 帧双模型对比与 12/01 提交包工作）。
+> 说明：
+> - `2026-11-30 (5070)` 为 Windows RTX 5070 主机侧 ZCode 完整会话 `session_295102c697a4cce9c0ad6cd0e503d1a7`（涵盖 11/16–12/01）；
+> - `2026-12-02 / 12-05 / 12-08 (Antigravity-5070)` 为换用 Antigravity 后 Windows 5070 主机侧脱敏导出（工具：`scripts/export_antigravity_session.py`）；
+> - 12/05 在 Mac 实验室端用 Antigravity/ZCode 产生的约 60 次提交对应对话仅存 Mac 本机，回 Mac 后运行 `ai312/bin/python scripts/export_antigravity_session.py --conv-id <Mac会话ID> --host mac --split-by-day --update-index` 即可不覆盖追加。
 >
-> 完整 Mac 侧会话（跨日）见 `_full/zcode-epcare-full.md`。
+> 完整 Mac 侧早期 ZCode 会话（跨日）见 `_full/zcode-epcare-full.md`。

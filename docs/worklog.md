@@ -580,3 +580,25 @@ NYU `.mat` 的图像与深度是转置存储（旋转+镜像），还原后 AbsR
 - **验证**：
   - `tests/test_epcare.py` 新增 5 项单测与联调测试，全套 **`40/40` `pytest` 全绿**；
   - RTX 5070 CUDA 真模型实拍冒烟通过：`gt_02_1.jpg` 准确识别左前大型桌体阻塞（`left_m=0.38m`）并规划右移 `0.30m` 绕行；`snap_001_153150.jpg` 走廊两侧 8 个大件正确归类为 `side_objects`、通道畅通零误刹。
+
+---
+
+## 2026-12-09（响应上周评审：按类别检测阈值修复收纳包漏检 + 补导 Antigravity 会话）
+
+### ✅ 1. `backend/ml.py` 按类别置信度阈值（修复收纳包 91% 漏检）
+- **根因**：固定 `box_threshold=0.30` 下，30 帧 GT 上收纳包（`pouch/zipper case/storage bag`）仅召回 `3/33 (9.09%, F1 0.1500)`；同时实测发现 Grounding DINO 后处理若不把 `text_threshold` 同步下调至 `<= box_threshold`，`0.19–0.24` 区间会被解成空标签 `""`。
+- **修复**：在 `backend/ml.py` 新增 `CLASS_THRESHOLDS`（`pouch/zipper case/storage bag=0.19`、`backpack/bag=0.20`、`glasses/pill box/remote control/socks/cable=0.22`、`water bottle/cardboard box/box=0.35`）、`resolve_class_threshold()`（长短语优先，防 `pill box` 被 `box` 误覆盖）、`effective_decode_thresholds()`（同步压低 `text_threshold`）与 `filter_by_class_threshold()`；显式传统一 `box_threshold` 时（如 `det_run.py` 离线扫 PR 曲线）保持向后兼容。
+- **实测效果（30 帧 GT `det_gdino_joint_gt30.jsonl`）**：
+  - 收纳包召回由 **`9.09% (3/33, F1 0.1500)` 提升至 `66.67% (22/33, F1 0.6111)`**；
+  - 水瓶保持 **`100.0% (50/50, FP 0)`**；纸箱 FP 由 `29` 压降至 `16`；
+  - 87 框整体 Micro F1 由 **`0.6441` 跃升至 `0.7565`（+11.2pp）**，Precision `63.33% → 68.87%`、Recall `65.52% → 83.91%`。
+- **单测**：`tests/test_epcare.py` 新增 3 项回归测试（阈值解析与解码下界、模拟 `detect()` 保留 0.21 收纳包/滤除 0.28 低分纸箱、30 帧真实 GT 召回与 F1 提升断言）。
+
+### ✅ 2. 补导 Antigravity 脱敏会话与拉平推送节律
+- 新增可复用脱敏导出脚本 `scripts/export_antigravity_session.py`（剔除 `thinking`、系统提示、无关项目，脱敏 Token/API Key/家目录路径，按本地日期切分并支持非破坏式更新 `INDEX.md`）。
+- 导出 Windows 5070 侧 `12/02`、`12/05`、`12/08` 三日 Antigravity 对话至 `agent-sessions/2026-12-{02,05,08}/`（全量扫描 0 泄露）并刷新 `agent-sessions/INDEX.md`（保留全部 Mac/ZCode 历史记录；注明 Mac 侧 12/05 对话回 Mac 一键补导命令）。
+- 在 `docs/git_workflow.md` 补充「拉平推送节律（每日/隔日小步推送，杜绝多日空白后单日集中爆发）」硬规则。
+
+### 🧪 验收
+- `pytest -v tests/test_epcare.py`：**43/43 PASSED**；
+- `python scripts/verify_epcare_z3_mutants.py`：**10/10 击杀**。
