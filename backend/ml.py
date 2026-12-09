@@ -188,9 +188,119 @@ def classify_and_filter_detections(items, img_w=640, img_h=360, lock=None,
     return kept, filtered
 
 
-def detect(jpeg_bytes, text, box_threshold=0.3, text_threshold=0.25, with_depth=True,
-           nms_iou=0.5, filter_bg=False, max_dist_m=2.2, return_filtered=False):
-    """开放词汇检测：text 为英文短语（多个用 ' . ' 连接）。返回框/分数/粗估距离及可选前景过滤结果。"""
+DEFAULT_BOX_THRESHOLD = 0.30
+DEFAULT_TEXT_THRESHOLD = 0.25
+
+# 按类别置信度阈值表（基于 30 帧 GT --by-class 实测校准）：
+# - 软质/低对比度小件（收纳包/眼镜/药盒等）：固定 0.30 下收纳包召回仅 3/33 (9.09%)，
+#   下调至 0.19 后召回跃升至 22/33 (66.67%)、F1 由 0.1500 提升至 0.6111；
+# - 刚性高置信目标（水瓶/纸箱等）：提高至 0.35，保持水瓶 50/50 满召回同时压降纸箱 FP。
+CLASS_THRESHOLDS = {
+    "pouch": 0.19,
+    "zipper case": 0.19,
+    "zippered case": 0.19,
+    "zipper bag": 0.19,
+    "storage bag": 0.19,
+    "small bag": 0.19,
+    "fabric bag": 0.19,
+    "cosmetic bag": 0.19,
+    "pencil case": 0.19,
+    "backpack": 0.20,
+    "bag": 0.20,
+    "glasses": 0.22,
+    "pill box": 0.22,
+    "remote control": 0.22,
+    "socks": 0.22,
+    "cable": 0.22,
+    "wire": 0.22,
+    "water bottle": 0.35,
+    "plastic bottle": 0.35,
+    "beverage carton": 0.35,
+    "bottle": 0.35,
+    "cup": 0.35,
+    "cardboard box": 0.35,
+    "storage box": 0.35,
+    "carton": 0.35,
+    "box": 0.35,
+}
+
+
+def resolve_class_threshold(label, default_thr=DEFAULT_BOX_THRESHOLD, class_thresholds=None):
+    """按目标类别短语查询置信度阈值（支持长短语优先，防 'pill box' 被 'box' 误覆盖）。"""
+    table = dict(CLASS_THRESHOLDS)
+    if class_thresholds:
+        for k, v in class_thresholds.items():
+            kl = str(k).strip().lower()
+            if kl:
+                table[kl] = float(v)
+    low = str(label or "").strip().lower()
+    if not low:
+        return float(default_thr)
+    if low in table:
+        return float(table[low])
+    # 按短语长度降序匹配，并抑制已被更长短语覆盖的子串（如 pill box 抑制 box）
+    matched_keys = []
+    for k in sorted(table, key=len, reverse=True):
+        if k in low and not any(k in prev for prev in matched_keys):
+            matched_keys.append(k)
+    if matched_keys:
+        # 若同框出现多短语拼接（如 'pouch backpack'），取较低阈值避免高召回敏感类被误杀
+        return float(min(table[k] for k in matched_keys))
+    return float(default_thr)
+
+
+def effective_decode_thresholds(text, default_box=DEFAULT_BOX_THRESHOLD,
+                                default_text=DEFAULT_TEXT_THRESHOLD, class_thresholds=None):
+    """计算传给 Grounding DINO 后处理的下界 (box_thr, text_thr)。
+
+    关键：text_thr 必须 <= box_thr，否则 0.19–0.24 区间的 pouch/zipper case 会被解成空标签 ''。
+    """
+    phrases = [p.strip() for p in str(text or "").split(".") if p.strip()]
+    if phrases:
+        min_box = min(resolve_class_threshold(p, default_box, class_thresholds) for p in phrases)
+    else:
+        min_box = float(default_box)
+    raw_box = round(max(0.05, min(0.95, float(min_box))), 4)
+    raw_text = round(min(float(default_text), raw_box), 4)
+    return raw_box, raw_text
+
+
+def filter_by_class_threshold(items, default_thr=DEFAULT_BOX_THRESHOLD, class_thresholds=None):
+    """按每个预测框的类别动态过滤低分框，并在保留项上附加 class_threshold 便于审计。"""
+    kept = []
+    for raw in items:
+        label = str(raw.get("label") or "").strip()
+        if not label:
+            continue
+        thr = resolve_class_threshold(label, default_thr=default_thr, class_thresholds=class_thresholds)
+        if float(raw.get("score", 0.0)) >= thr:
+            it = dict(raw)
+            it["class_threshold"] = round(thr, 3)
+            kept.append(it)
+    return kept
+
+
+def detect(jpeg_bytes, text, box_threshold=None, text_threshold=None, with_depth=True,
+           nms_iou=0.5, filter_bg=False, max_dist_m=2.2, return_filtered=False,
+           class_thresholds=None, use_class_thresholds=None):
+    """开放词汇检测：text 为英文短语（多个用 ' . ' 连接）。返回框/分数/粗估距离及可选前景过滤结果。
+
+    默认启用按类别阈值（CLASS_THRESHOLDS：pouch/zipper case=0.19、water bottle/box=0.35 等）；
+    若显式传入统一 box_threshold（如 det_run.py 离线扫 PR 曲线），未指定 use_class_thresholds=True 时沿用该统一阈值。
+    """
+    apply_per_class = (
+        (box_threshold is None or class_thresholds is not None)
+        if use_class_thresholds is None else bool(use_class_thresholds)
+    )
+    base_box = DEFAULT_BOX_THRESHOLD if box_threshold is None else float(box_threshold)
+    base_text = DEFAULT_TEXT_THRESHOLD if text_threshold is None else float(text_threshold)
+    if apply_per_class:
+        raw_box, raw_text = effective_decode_thresholds(
+            text, default_box=base_box, default_text=base_text, class_thresholds=class_thresholds
+        )
+    else:
+        raw_box, raw_text = base_box, base_text
+
     proc, model = _gdino_model()
     img = _pil(jpeg_bytes)
     w, h = img.size
@@ -199,7 +309,7 @@ def detect(jpeg_bytes, text, box_threshold=0.3, text_threshold=0.25, with_depth=
         with torch.no_grad():
             out = model(**inp)
         res = proc.post_process_grounded_object_detection(
-            out, inp.input_ids, threshold=box_threshold, text_threshold=text_threshold,
+            out, inp.input_ids, threshold=raw_box, text_threshold=raw_text,
             target_sizes=[(h, w)],
         )[0]
     d = depth_map(jpeg_bytes, colorize=False)[1] if with_depth else None
@@ -216,6 +326,8 @@ def detect(jpeg_bytes, text, box_threshold=0.3, text_threshold=0.25, with_depth=
             "dist_m": rough_distance_m(by, h, rel) if with_depth else None,
             "rel_depth": rel,
         })
+    if apply_per_class:
+        items = filter_by_class_threshold(items, default_thr=base_box, class_thresholds=class_thresholds)
     items.sort(key=lambda x: -x["score"])
     items = cross_class_nms(items, nms_iou)
     if with_depth:
