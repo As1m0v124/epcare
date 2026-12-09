@@ -1513,4 +1513,154 @@ def test_obstacle_avoid_api_scan_forward_and_route_integration(isolated_env, mon
     assert "right" in ret_acts and "left" in ret_acts and "backward" in ret_acts
 
 
+# -------------------- 11. 按类别检测阈值（防收纳包漏检 91%）测试 --------------------
+
+def test_ml_per_class_threshold_resolution_and_decode_bounds():
+    """验证按类别阈值解析（长短语优先、拼接短语取下界、自定义覆盖）与解码下界同步。"""
+    from backend import ml
+
+    assert ml.resolve_class_threshold("pouch") == pytest.approx(0.19)
+    assert ml.resolve_class_threshold("zipper case") == pytest.approx(0.19)
+    assert ml.resolve_class_threshold("storage bag") == pytest.approx(0.19)
+    assert ml.resolve_class_threshold("backpack") == pytest.approx(0.20)
+    assert ml.resolve_class_threshold("water bottle") == pytest.approx(0.35)
+    assert ml.resolve_class_threshold("cardboard box") == pytest.approx(0.35)
+    # 长短语优先：'pill box' 必须命中 0.22，而不是被 'box' (0.35) 覆盖
+    assert ml.resolve_class_threshold("pill box") == pytest.approx(0.22)
+    # 拼接短语取低阈值防漏检
+    assert ml.resolve_class_threshold("pouch backpack") == pytest.approx(0.19)
+    # 未知词回退默认 0.30；支持调用方覆盖
+    assert ml.resolve_class_threshold("unknown gadget") == pytest.approx(0.30)
+    assert ml.resolve_class_threshold("pouch", class_thresholds={"pouch": 0.21}) == pytest.approx(0.21)
+
+    # 解码下界：含 pouch/zipper case 时 text_thr 必须同步降到 <= box_thr，避免空标签 ''
+    rb, rt = ml.effective_decode_thresholds("water bottle . pouch . zipper case . cardboard box .")
+    assert rb == pytest.approx(0.19) and rt == pytest.approx(0.19)
+    # 仅刚性高置信目标时直接按 0.35 解码
+    rb2, rt2 = ml.effective_decode_thresholds("water bottle . beverage carton .")
+    assert rb2 == pytest.approx(0.35) and rt2 == pytest.approx(0.25)
+
+
+def test_ml_detect_per_class_threshold_keeps_pouch_filters_low_box(monkeypatch):
+    """验证 ml.detect() 默认按类别过滤：保住 0.21 收纳包、滤除 0.28 低分纸箱、保留 0.38 水瓶。"""
+    import cv2
+    import numpy as np
+    from backend import ml
+
+    _, buf = cv2.imencode(".jpg", np.zeros((360, 640, 3), dtype=np.uint8))
+    fake_jpg = buf.tobytes()
+    captured = {}
+
+    class _FakeInp(dict):
+        @property
+        def input_ids(self):
+            return "ids"
+
+        def to(self, dev):
+            return self
+
+    class _FakeProc:
+        def __call__(self, images, text, return_tensors="pt"):
+            return _FakeInp()
+
+        def post_process_grounded_object_detection(self, out, input_ids, threshold, text_threshold, target_sizes):
+            captured["threshold"] = threshold
+            captured["text_threshold"] = text_threshold
+            raw = [
+                ([100.0, 120.0, 140.0, 220.0], 0.38, "water bottle"),
+                ([200.0, 140.0, 260.0, 210.0], 0.21, "zipper case"),
+                ([300.0, 140.0, 360.0, 210.0], 0.18, "pouch"),
+                ([400.0, 120.0, 500.0, 240.0], 0.28, "cardboard box"),
+                ([510.0, 120.0, 550.0, 180.0], 0.22, ""),
+            ]
+            kept = [r for r in raw if r[1] >= threshold]
+            return [{
+                "boxes": [r[0] for r in kept],
+                "scores": [r[1] for r in kept],
+                "text_labels": [r[2] for r in kept],
+            }]
+
+    class _FakeModel:
+        def __call__(self, **kw):
+            return "out"
+
+    monkeypatch.setattr(ml, "_gdino_model", lambda: (_FakeProc(), _FakeModel()))
+
+    # 1) 默认调用：启用按类别阈值
+    hits = ml.detect(fake_jpg, "water bottle . pouch . zipper case . cardboard box .", with_depth=False)
+    assert captured["threshold"] == pytest.approx(0.19)
+    assert captured["text_threshold"] == pytest.approx(0.19)
+    assert [(h["label"], h["score"], h["class_threshold"]) for h in hits] == [
+        ("water bottle", 0.38, 0.35),
+        ("zipper case", 0.21, 0.19),
+    ]
+
+    # 2) 显式传统一 box_threshold=0.16（兼容 det_run.py 离线扫 PR 曲线）
+    hits_raw = ml.detect(
+        fake_jpg, "water bottle . pouch . zipper case . cardboard box .",
+        box_threshold=0.16, text_threshold=0.16, with_depth=False,
+    )
+    assert captured["threshold"] == pytest.approx(0.16)
+    assert any(h["label"] == "cardboard box" and h["score"] == 0.28 for h in hits_raw)
+
+
+def test_ml_per_class_threshold_gt30_recall_gain():
+    """在 30 帧真实 GT 上定量验证按类别阈值：收纳包召回 9.09% -> 66.67%，整体 Micro F1 显著提升。"""
+    from collections import defaultdict
+    from backend import ml
+    from scripts import eval_det_gt as ev
+
+    gt_path = os.path.join(ROOT, "submission", "2026-12-01", "evidence", "gt30_gt.jsonl")
+    det_path = os.path.join(ROOT, "results", "det_gdino_joint_gt30.jsonl")
+    gt_rows = ev.load_jsonl(gt_path)
+    det_rows = ev.load_jsonl(det_path)
+
+    gt_by_cls = defaultdict(lambda: defaultdict(list))
+    ign_by_img = defaultdict(list)
+    for r in gt_rows:
+        fn = r["file"]
+        for b in r["boxes"]:
+            lab = ev.normalize_label(b["label"])
+            if lab == "其他":
+                ign_by_img[fn].append(b["xyxy"])
+            else:
+                gt_by_cls[lab][fn].append(b["xyxy"])
+
+    def _eval_mode(per_class: bool):
+        det_by_cls = defaultdict(list)
+        for r in det_rows:
+            fn = r["file"]
+            items = ml.filter_by_class_threshold(r["items"]) if per_class else [
+                it for it in r["items"] if it["score"] >= 0.30
+            ]
+            for it in items:
+                lab = ev.normalize_label(it["label"], set(gt_by_cls.keys()))
+                det_by_cls[lab].append((it["score"], fn, it["box"]))
+        per = {}
+        tp_sum = fp_sum = gt_sum = 0
+        for cls_name, gts in gt_by_cls.items():
+            m = ev.prf_at_thr(det_by_cls[cls_name], gts, 0.5, 0.0, ign_by_img)
+            per[cls_name] = m
+            tp_sum += m["tp"]
+            fp_sum += m["fp"]
+            gt_sum += sum(len(v) for v in gts.values())
+        p = tp_sum / max(tp_sum + fp_sum, 1)
+        rec = tp_sum / max(gt_sum, 1)
+        f1 = 2 * p * rec / max(p + rec, 1e-9)
+        return per, {"p": p, "r": rec, "f1": f1}
+
+    per_fixed, micro_fixed = _eval_mode(per_class=False)
+    per_cls, micro_cls = _eval_mode(per_class=True)
+
+    # 固定 0.30 下收纳包漏检 ~91%；按类别阈值下召回跃升至 66.7% (22/33)
+    assert per_fixed["收纳包"]["recall"] < 0.10
+    assert per_cls["收纳包"]["tp"] >= 20 and per_cls["收纳包"]["recall"] >= 0.60
+    assert per_cls["收纳包"]["f1"] >= 0.55
+    # 水瓶保持 50/50 满召回、0 FP
+    assert per_cls["水瓶"]["tp"] == 50 and per_cls["水瓶"]["fp"] == 0
+    # 整体 Micro F1 提升 >= +0.10
+    assert micro_cls["f1"] - micro_fixed["f1"] >= 0.10
+
+
+
 
