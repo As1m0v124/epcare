@@ -1,0 +1,19 @@
+{
+  "tool": "antigravity",
+  "host": "5070",
+  "conversation_id": "1fc15c31-e8c8-47fa-96de-c6ee37de89dd",
+  "date": "2026-12-05",
+  "source": "~\\.gemini\\antigravity\\brain\\1fc15c31-e8c8-47fa-96de-c6ee37de89dd\\.system_generated\\logs\\transcript_full.jsonl",
+  "events": 143,
+  "user_turns": 2,
+  "assistant_texts": 11,
+  "tool_calls": 49,
+  "tool_errors": 2,
+  "excluded": [
+    "thinking",
+    "system_message",
+    "metadata",
+    "noise_ui_tools",
+    "tool outputs (non-error)"
+  ]
+}
