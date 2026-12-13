@@ -15,7 +15,7 @@ from typing import Callable, Optional
 import cv2
 import numpy as np
 
-from . import ml, ranging_calib as rcal, z3_ep_safety_verifier as z3v
+from . import action_witness, ml, ranging_calib as rcal, z3_ep_safety_verifier as z3v
 
 F_PX_640 = 212.0
 DEFAULT_OBSTACLE_PROMPT = (
@@ -337,6 +337,8 @@ def execute_avoid_forward_leg(
     executed_motion: list[dict] = []
     events: list[dict] = []
     shots: list[str] = []
+    witnesses: list[dict] = []
+    last_undo: Optional[dict] = None
     bypasses = 0
     step_no = 0
 
@@ -458,8 +460,18 @@ def execute_avoid_forward_leg(
         total_lat = float(plan["lat_m"])
         lat_spd = min(spd, 0.25)
 
+        # 动作前状态见证（Trial by Trace + UndoBench）
+        wit = action_witness.capture_pre_action_witness(
+            action_kind="obstacle_avoid",
+            robot_state=st_now,
+            meta={"tag": tag, "step": step_no, "side": side, "lat_m": total_lat, "surface": surface},
+        )
+        tracker = action_witness.WitnessTracker(wit)
+        witnesses.append(wit.to_dict())
+
         # Stage A: 侧移进入绕行通道
         _do_move(side, total_lat, lat_spd)
+        tracker.record_lateral(side, total_lat, lat_spd)
         if not dry_run:
             sleep_fn(0.25)
 
@@ -467,20 +479,27 @@ def execute_avoid_forward_leg(
         if mode == "real" and not dry_run:
             ok2, r2, _ = _check_estop_and_state()
             if not ok2:
-                events.append({"step": step_no, "type": "aborted", "reason": r2})
+                last_undo = tracker.undo(
+                    ctrl_fn, reason=f"stage_b_{r2}", dry_run=dry_run,
+                    cur_yaw=cur_yaw, move_timeout_fn=move_timeout_fn, sleep_fn=sleep_fn,
+                    on_move_fn=lambda a, d, s: executed_motion.append({"action": a, "value": round(d, 3), "speed": s}),
+                )
+                events.append({"step": step_no, "type": "aborted", "reason": r2, "undo": last_undo})
                 return {
                     "ok": False, "status": "aborted", "reason": r2,
                     "remaining_m": round(rem, 3), "bypasses": bypasses,
                     "executed_motion": executed_motion, "events": events, "shots": shots,
+                    "witnesses": witnesses, "undo": last_undo,
                 }
             jpg2 = frame_fn()
             an2 = scan_fn(jpg2)
             if an2.get("blocked"):
-                # 若仍有横向余量，尝试追加一次 0.25m 侧移再复核；否则退回原中轴线安全停车
+                # 若仍有横向余量，尝试追加一次 0.25m 侧移再复核；否则通过幂等回滚退回原中轴线安全停车
                 extra = round(min(0.25, max_lateral_m - total_lat), 2)
                 still_blocked = True
                 if extra >= 0.12:
                     _do_move(side, extra, lat_spd)
+                    tracker.record_lateral(side, extra, lat_spd)
                     total_lat = round(total_lat + extra, 2)
                     sleep_fn(0.25)
                     jpg3 = frame_fn()
@@ -494,14 +513,20 @@ def execute_avoid_forward_leg(
                     _save(f"{tag}_s{step_no:02d}_shifted.jpg", ann_sh or jpg2)
 
                 if still_blocked:
-                    # 安全退回原中轴线并停车告警
-                    _do_move(opp_side, total_lat, lat_spd)
+                    # 确定性幂等回滚：逆序侧移退回原中轴线并验真 undo_verified=True
+                    last_undo = tracker.undo(
+                        ctrl_fn, reason="shifted_lane_blocked", dry_run=dry_run,
+                        cur_yaw=cur_yaw, move_timeout_fn=move_timeout_fn, sleep_fn=sleep_fn,
+                        on_move_fn=lambda a, d, s: executed_motion.append({"action": a, "value": round(d, 3), "speed": s}),
+                    )
                     why = f"向{'左' if side == 'left' else '右'}横移 {total_lat:.2f}m 后新通道仍被大型障碍阻塞，已退回原线并停车告警"
-                    events.append({"step": step_no, "type": "shifted_lane_blocked", "reason": why, "shot": det_shot})
+                    events.append({"step": step_no, "type": "shifted_lane_blocked", "reason": why,
+                                   "shot": det_shot, "undo": last_undo})
                     return {
                         "ok": False, "status": "blocked_by_obstacle", "reason": why,
                         "remaining_m": round(rem, 3), "bypasses": bypasses,
                         "executed_motion": executed_motion, "events": events, "shots": shots,
+                        "witnesses": witnesses, "undo": last_undo,
                         "blocking_alert": {"description": why, "photo": det_shot or ""},
                     }
             else:
@@ -539,6 +564,7 @@ def execute_avoid_forward_leg(
                     "executed_motion": executed_motion, "events": events, "shots": shots,
                 }
             _do_move(opp_side, total_lat, lat_spd)
+            tracker.clear_lateral()
             rejoined = True
             if not dry_run:
                 sleep_fn(0.20)
@@ -567,4 +593,5 @@ def execute_avoid_forward_leg(
         "ok": True, "status": "finished", "reason": "ok",
         "remaining_m": 0.0, "bypasses": bypasses,
         "executed_motion": executed_motion, "events": events, "shots": shots,
+        "witnesses": witnesses, "undo": last_undo,
     }

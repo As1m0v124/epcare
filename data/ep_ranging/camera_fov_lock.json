@@ -1,0 +1,22 @@
+{
+  "version": "2026-12-13_ep_camera_fov_lock",
+  "camera_model": "DJI RoboMaster EP FPV (640x360)",
+  "image_width_px": 640,
+  "image_height_px": 360,
+  "hfov_rad": 1.15,
+  "hfov_deg": 65.89,
+  "bearing_sign": -1,
+  "bearing_convention": "bearing_rad = -(bbox_center_u_norm - 0.5) * hfov_rad; right of image (u>0.5) is negative bearing (CW / -y in right-handed +x forward, +y left frame)",
+  "frustum": {
+    "min_dist_m": 0.45,
+    "max_dist_m": 1.80,
+    "half_angle_ratio": 0.35
+  },
+  "association": {
+    "merge_radius_m": 0.35,
+    "ema_alpha": 0.35,
+    "miss_threshold": 2,
+    "stale_after_s": 7200
+  },
+  "calibration_note": "Default hfov_rad=1.15 (~65.9 deg) matches EP FPV optics. Re-calibrate on live EP using 1.0m +/-0.25m lateral water bottle shots: hfov_rad = 2 * atan(0.25 / 1.0) / abs(u_right - u_left)."
+}

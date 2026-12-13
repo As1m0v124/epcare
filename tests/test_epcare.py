@@ -1662,5 +1662,143 @@ def test_ml_per_class_threshold_gt30_recall_gain():
     assert micro_cls["f1"] - micro_fixed["f1"] >= 0.10
 
 
+# ---------- Guard 1: Action Witness & Idempotent Undo (Trial by Trace + UndoBench) ----------
+
+def test_action_witness_capture_and_idempotent_undo(tmp_path):
+    """验证动作前状态见证落盘与确定性幂等回滚顺序（松爪 -> 缩臂 -> 逆序侧移 -> undo_verified）。"""
+    from backend import action_witness as aw
+
+    log_file = str(tmp_path / "witness.jsonl")
+    arm = [195, -35]
+    calls = []
+
+    def fake_ctrl(path, method="GET", body=None, timeout=20):
+        calls.append((path, body))
+        if path == "/state":
+            return {"connected": True, "estop": False, "arm_pos": list(arm), "battery": 86,
+                    "chassis_pos": [0.2, 0.0, 0.0], "chassis_yaw": 0.0, "queue": {"size": 0}}
+        if path == "/arm":
+            arm[0] += int(body["x_mm"])
+            arm[1] += int(body["y_mm"])
+        return {"ok": True}
+
+    w = aw.capture_pre_action_witness(
+        action_kind="auto_grasp",
+        robot_state={"chassis_pos": [0.2, 0.0, 0.0], "chassis_yaw": 0.0,
+                     "arm_pos": [75, 58], "gripper_status": "open", "battery": 86, "queue": {"size": 1}},
+        z3_verdict={"ok": True, "status": "sat"},
+        log_path=log_file,
+    )
+    assert w.z3_verdict_hash != "none" and w.queue_size == 1 and w.battery_pct == 86.0
+
+    tracker = aw.WitnessTracker(w, log_path=log_file)
+    tracker.mark_arm_extended(True)
+    tracker.mark_gripper_closed(True)
+    tracker.record_lateral("right", 0.35, 0.22)
+    tracker.record_lateral("right", 0.20, 0.22)
+
+    res1 = tracker.undo(fake_ctrl, reason="unit_test_fault", sleep_fn=lambda _: None)
+    assert res1["ok"] is True and res1["undo_verified"] is True and res1["already_undone"] is False
+    assert res1["net_lateral_residual_m"] == pytest.approx(0.0, abs=1e-4)
+    # 回滚严格遵循：先松爪 -> 缩臂回 (75, 58) -> 逆序侧移 (先 -0.20 再 -0.35)
+    step_kinds = [s["step"] for s in res1["steps_executed"]]
+    assert step_kinds[0] == "open_gripper"
+    assert step_kinds.index("retract_arm") < step_kinds.index("reverse_lateral")
+    rev_moves = [s["dist_m"] for s in res1["steps_executed"] if s["step"] == "reverse_lateral"]
+    assert rev_moves == [0.2, 0.35]
+    assert arm == [75, 58]
+
+    # 幂等验证：二次调用不发出任何硬件指令
+    n_before = len(calls)
+    res2 = tracker.undo(fake_ctrl, reason="unit_test_fault_again", sleep_fn=lambda _: None)
+    assert res2["undo_verified"] is True and res2["already_undone"] is True
+    assert len(calls) == n_before
+
+    # JSONL 审计日志已同时落盘 witness 与 undo 记录
+    lines = [json.loads(x) for x in open(log_file, encoding="utf-8").read().splitlines() if x.strip()]
+    assert [r["event"] for r in lines] == ["pre_action_witness", "idempotent_undo"]
+
+
+def test_auto_grasp_witness_and_gripper_failure_rollback(tmp_path):
+    """验证机械爪未合拢时 auto_grasp 自动执行安全回滚，绝不半伸爪停机。"""
+    import cv2
+    import numpy as np
+    from backend import auto_grasp as ag
+
+    _, buf = cv2.imencode(".jpg", np.zeros((360, 640, 3), dtype=np.uint8))
+    fake_jpg = buf.tobytes()
+
+    arm = [75, 58]
+    grabs = []
+
+    def fake_ctrl(path, method="GET", body=None, timeout=20):
+        if path == "/state":
+            return {"connected": True, "mode": "real", "estop": False, "battery": 90,
+                    "arm_pos": list(arm), "gripper_status": "open", "queue": {"size": 0}}
+        if path == "/arm":
+            arm[0] += int(body["x_mm"])
+            arm[1] += int(body["y_mm"])
+            return {"ok": True}
+        if path == "/grab":
+            grabs.append(body["action"])
+            # 模拟闭合指令后真机回报仍为 open（夹爪未合拢故障）
+            return {"ok": True, "gripper_status": "open"}
+        return {"ok": True}
+
+    def fake_detect(jpg, prompt, max_dist):
+        return ([{
+            "label": "pouch", "score": 0.82, "box": [280, 190, 360, 270],
+            "dist_m": 0.26, "zone": "grasp_ready", "graspable": True, "est_width_cm": 12.0,
+        }], [])
+
+    ctrl = ag.AutoGraspController(
+        ctrl_fn=fake_ctrl, frame_fn=lambda: fake_jpg, detect_fn=fake_detect,
+        shot_dir=str(tmp_path / "grasp_undo"), root_dir=str(tmp_path),
+        sleep_fn=lambda _: None,
+    )
+    st = ctrl.run(query="收纳包", prompt="pouch .", confirm_real=True, dry_run=False)
+    assert st["status"] == "grasp_failed"
+    assert st["witness"] is not None and st["witness"]["z3_verdict_hash"] != "none"
+    assert st["undo"] is not None and st["undo"]["undo_verified"] is True
+    # 故障回滚后机械臂必须回到安全零位 (75, 58) 且最后一次夹爪动作为 open
+    assert arm == [75, 58]
+    assert grabs[-1] == "open"
+
+
+def test_obstacle_avoid_witness_and_shifted_lane_undo_verified(tmp_path):
+    """验证绕障侧扇区堵死时 obstacle_avoid 产出动作前见证与 undo_verified=True 回滚记录。"""
+    import cv2
+    import numpy as np
+    from backend import obstacle_avoid as oa
+
+    _, buf = cv2.imencode(".jpg", np.zeros((360, 640, 3), dtype=np.uint8))
+    fake_jpg = buf.tobytes()
+
+    blocked_scan = {
+        "blocked": True, "depth_guard_triggered": False, "nearest_m": 0.60,
+        "blocking": [{"label": "chair", "dist_m": 0.60, "box": [230, 120, 410, 290],
+                      "x_left_m": -0.16, "x_right_m": 0.16, "est_width_cm": 34.0}],
+        "side_objects": [], "sectors": {"left_m": 1.50, "center_m": 0.60, "right_m": 1.50},
+    }
+
+    def fake_ctrl(path, method="GET", body=None, timeout=20):
+        if path == "/state":
+            return {"connected": True, "mode": "real", "estop": False, "battery": 88,
+                    "chassis_pos": [0.0, 0.0, 0.0], "chassis_yaw": 0.0, "queue": {"size": 0}}
+        return {"ok": True}
+
+    leg = oa.execute_avoid_forward_leg(
+        total_dist_m=1.2, speed=0.28, cur_yaw=0.0,
+        ctrl_fn=fake_ctrl, frame_fn=lambda: fake_jpg, scan_fn=lambda _: blocked_scan,
+        shot_dir=str(tmp_path / "oa_wit"), root_dir=str(tmp_path),
+        sleep_fn=lambda _: None,
+    )
+    assert leg["ok"] is False and leg["status"] == "blocked_by_obstacle"
+    assert len(leg.get("witnesses") or []) == 1
+    assert leg.get("undo") is not None and leg["undo"]["undo_verified"] is True
+    assert leg["undo"]["net_lateral_residual_m"] == pytest.approx(0.0, abs=1e-4)
+
+
+
 
 
