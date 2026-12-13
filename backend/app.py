@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from requests.adapters import HTTPAdapter
 
 from logutil import JsonlLogger
-from . import auto_grasp, db, ml, obstacle_avoid
+from . import auto_grasp, db, ml, object_ledger, obstacle_avoid, ranging_calib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -516,8 +516,18 @@ def task_find(request: Request, payload: dict = Body(...)):
                                  "shot": os.path.relpath(shot, ROOT)},
                                 ensure_ascii=False), u["username"], db.now(), db.now()))
     db.audit(u["username"], "find", f"{query} -> {len(items)} 前景 / 滤除 {len(filtered)} 背景")
-    return {"task_id": cur.lastrowid, "query": query, "items": items,
+    ledger_summary = None
+    if _ledger_enabled():
+        h_img, w_img = (img.shape[0], img.shape[1]) if img is not None else (360, 640)
+        ledger_summary = _ledger_ingest_detections(
+            items, img_w=w_img, img_h=h_img, task_id=cur.lastrowid,
+            photo_path=os.path.relpath(shot, ROOT),
+        )
+    resp = {"task_id": cur.lastrowid, "query": query, "items": items,
             "count": len(items), "filtered_count": len(filtered), "status": status}
+    if ledger_summary is not None:
+        resp["ledger"] = ledger_summary
+    return resp
 
 
 @app.post("/api/tasks/{task_id}/run")
@@ -2662,13 +2672,168 @@ def audit_log(request: Request):
     return {"backend": rows, "control": ctrl_events}
 
 
-# ---------------- 侧边栏助手（规则路由） ----------------
+# ---------------- LEDGER 3D 持久物体记忆账本 ----------------
+LEDGER = object_ledger.ObjectLedger()
+
+
+def _ledger_enabled() -> bool:
+    return os.environ.get("ENABLE_LEDGER_3D", "0").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _current_robot_pose_anchor() -> tuple[float, float, float]:
+    """返回机器人相对巡检基准点的 (x_m, y_m, yaw_rad)；离线或无锚点时安全回退 (0, 0, 0)。"""
+    try:
+        anc = _load_anchor()
+        st = ctrl_json("/state", timeout=2)
+        if anc and st.get("connected"):
+            diff = _anchor_odom_diff(anc, st)
+            if diff:
+                # EP chassis_yaw 顺时针为正，右手系 yaw 逆时针为正 -> 取负号对齐右手系
+                yaw_deg = float(diff.get("yaw_diff_deg") or 0.0)
+                return float(diff["rel_x_m"]), float(diff["rel_y_m"]), -math.radians(yaw_deg)
+    except Exception:
+        pass
+    return 0.0, 0.0, 0.0
+
+
+def _ledger_ingest_detections(items: list[dict], img_w: int = 640, img_h: int = 360,
+                              task_id: int = 0, photo_path: str = "") -> dict | None:
+    try:
+        rx, ry, ryaw = _current_robot_pose_anchor()
+        obs = object_ledger.observations_from_detections(
+            items,
+            robot_x_m=rx, robot_y_m=ry, robot_yaw_rad=ryaw,
+            img_w=img_w, img_h=img_h,
+            ts=time.time(), task_id=task_id, photo_path=photo_path,
+            row_to_dist_fn=ranging_calib.row_to_distance,
+        )
+        return LEDGER.ingest_frame(
+            robot_x_m=rx, robot_y_m=ry, robot_yaw_rad=ryaw,
+            observations=obs, ts=time.time(), task_id=task_id, photo_path=photo_path,
+        )
+    except Exception:
+        return None
+
+
+@app.get("/api/ledger/objects")
+def ledger_list_objects(request: Request, status: str | None = None,
+                        label: str | None = None, refresh_stale: bool = False):
+    require(request)
+    stale_marked = LEDGER.refresh_stale() if refresh_stale else 0
+    objs = LEDGER.list_objects(status=status, label=label)
+    counts = {"present": 0, "moved_or_cleared": 0, "stale": 0}
+    for o in objs:
+        s = o.get("status")
+        if s in counts:
+            counts[s] += 1
+    return {
+        "enabled": _ledger_enabled(),
+        "stale_marked": stale_marked,
+        "count": len(objs),
+        "counts": counts,
+        "objects": objs,
+    }
+
+
+@app.get("/api/ledger/query")
+def ledger_query(request: Request, q: str):
+    require(request)
+    if not q or not q.strip():
+        raise HTTPException(400, "q 不能为空")
+    return LEDGER.query_natural(q)
+
+
+@app.post("/api/ledger/observe")
+def ledger_observe(request: Request, payload: dict = Body(...)):
+    """写入单帧 3D 观测（供巡检脚本、仿真器或前端调试推送观测并执行视锥消失校验）。"""
+    u = require(request, "caregiver")
+    rx = float(payload.get("robot_x_m", 0.0))
+    ry = float(payload.get("robot_y_m", 0.0))
+    ryaw = float(payload.get("robot_yaw_rad", 0.0))
+    ts = float(payload.get("ts") or time.time())
+    task_id = int(payload.get("task_id", 0))
+    photo_path = str(payload.get("photo_path", ""))
+    hfov_rad = float(payload.get("hfov_rad", object_ledger.DEFAULT_HFOV_RAD))
+    verify_frustum = bool(payload.get("verify_frustum", True))
+    raw_obs = payload.get("observations") or []
+    obs_list = []
+    for o in raw_obs:
+        obs_list.append(
+            object_ledger.WorldObservation(
+                label_zh=str(o.get("label_zh") or o.get("label") or ""),
+                score=float(o.get("score", 0.8)),
+                robot_x_m=float(o.get("robot_x_m", rx)),
+                robot_y_m=float(o.get("robot_y_m", ry)),
+                robot_yaw_rad=float(o.get("robot_yaw_rad", ryaw)),
+                dist_m=float(o["dist_m"]),
+                bbox_center_u_norm=float(o.get("bbox_center_u_norm", 0.5)),
+                hfov_rad=float(o.get("hfov_rad", hfov_rad)),
+                ts=float(o.get("ts") or ts),
+                task_id=int(o.get("task_id", task_id)),
+                photo_path=str(o.get("photo_path", photo_path)),
+                label_en=str(o.get("label_en", "")),
+                z_m=float(o.get("z_m", 0.0)),
+            )
+        )
+    summary = LEDGER.ingest_frame(
+        robot_x_m=rx, robot_y_m=ry, robot_yaw_rad=ryaw,
+        observations=obs_list, ts=ts, task_id=task_id, photo_path=photo_path,
+        hfov_rad=hfov_rad, verify_frustum=verify_frustum,
+    )
+    db.audit(u["username"], "ledger_observe",
+             f"in={summary['ingested']} new={len(summary['created_ids'])} cleared={len(summary['cleared_ids'])}")
+    return {"ok": True, **summary}
+
+
+@app.post("/api/ledger/recheck/{obj_id}")
+def ledger_recheck(request: Request, obj_id: int, payload: dict | None = Body(default=None)):
+    """生成直奔目标 3D 坐标的定向复巡航点（兼容 /api/tasks/run_route）。"""
+    u = require(request)
+    body = payload if isinstance(payload, dict) else {}
+    if "robot_x_m" in body or "robot_y_m" in body or "robot_yaw_rad" in body:
+        rx = float(body.get("robot_x_m", 0.0))
+        ry = float(body.get("robot_y_m", 0.0))
+        ryaw = float(body.get("robot_yaw_rad", 0.0))
+    else:
+        rx, ry, ryaw = _current_robot_pose_anchor()
+    standoff_m = max(0.35, min(1.5, float(body.get("standoff_m", 0.55))))
+    plan = LEDGER.build_recheck_route(
+        obj_id, robot_x_m=rx, robot_y_m=ry, robot_yaw_rad=ryaw, standoff_m=standoff_m
+    )
+    if not plan:
+        raise HTTPException(404, f"账本物体 #{obj_id} 不存在")
+    db.audit(u["username"], "ledger_recheck_plan", f"obj=#{obj_id} {plan['label_zh']} dist={plan['direct_dist_m']}m")
+    return {"ok": True, **plan}
+
+
+@app.delete("/api/ledger/objects/{obj_id}")
+def ledger_delete_object(request: Request, obj_id: int):
+    u = require(request, "caregiver")
+    ok = LEDGER.delete_object(obj_id)
+    if not ok:
+        raise HTTPException(404, f"账本物体 #{obj_id} 不存在")
+    db.audit(u["username"], "ledger_delete", f"obj=#{obj_id}")
+    return {"ok": True, "deleted_id": obj_id}
+
+
+# ---------------- 侧边栏助手（规则路由 + LEDGER 时空问答） ----------------
 @app.get("/api/assistant")
 def assistant(request: Request, q: str):
     require(request)
     q = q.strip()
     if not q:
         raise HTTPException(400, "q 不能为空")
+    ledger_intent = any(k in q for k in ("收走", "拿走", "移走", "还在吗", "还在不在", "账本", "3D记忆", "3d记忆"))
+    if _ledger_enabled() or ledger_intent:
+        lres = LEDGER.query_natural(q)
+        if lres.get("matched"):
+            return {
+                "action": "ledger",
+                "reply": lres["reply"],
+                "query": q,
+                "ledger": lres,
+                "recheck_obj_id": lres.get("recheck_obj_id"),
+            }
     if any(k in q for k in ("找", "在哪", "快照")):
         return {"action": "find", "reply": "好的，我去找一下。", "query": q}
     if any(k in q for k in ("巡检", "巡视", "检查")):

@@ -255,10 +255,25 @@
 
         <div>
           <div class="row between row-tight">
-            <span class="small"><b>2D 路线与倒推返航预览</b>（<span style="color:#60a5fa">━━ 去程</span> · <span style="color:#34d399">┅┅ 返航</span> · <span style="color:#f87171">● 基准点</span>）</span>
+            <span class="small"><b>2D 路线与 LEDGER 3D 物体账本</b>（<span style="color:#60a5fa">━━ 去程</span> · <span style="color:#34d399">┅┅ 返航</span> · <span style="color:#f87171">● 基准点</span> · <span style="color:#22c55e">◆ 在位</span> · <span style="color:#94a3b8">◌ 已移走</span> · <span style="color:#f59e0b">◆ 超时</span>）</span>
           </div>
           <canvas id="routeCanvas" width="460" height="300"></canvas>
           <div id="rtCanvasMeta" class="small" style="margin-top:6px">添加步骤后自动渲染轨迹与耗时估算。</div>
+          <div class="subpanel" style="margin-top:8px">
+            <div class="row between row-tight" style="margin-bottom:4px">
+              <span class="small"><b>🧭 LEDGER 3D 持久物体记忆账本</b> <span id="ledgerBadge" class="chip">0 物体</span></span>
+              <span class="row row-tight" style="margin-bottom:0">
+                <select id="ledgerStatusFilter" onchange="loadLedgerObjects()" style="width:105px">
+                  <option value="">全部状态</option>
+                  <option value="present">在位</option>
+                  <option value="moved_or_cleared">已移走</option>
+                  <option value="stale">超时未复核</option>
+                </select>
+                <button class="btn-sm" onclick="loadLedgerObjects()">刷新</button>
+              </span>
+            </div>
+            <div id="ledgerList" class="small">暂无 3D 物体观测记录（开启 ENABLE_LEDGER_3D=1 巡检/找物后自动沉淀）。</div>
+          </div>
         </div>
       </div>
 

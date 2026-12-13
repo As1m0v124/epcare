@@ -817,6 +817,8 @@ function simulateStepsLocal(steps, startPose, fwd, turn) {
   return { pts, end: { x, y, yaw }, dist, sec };
 }
 
+let LEDGER_OBJECTS = [];
+
 function rtDrawPreview() {
   const cv = $('#routeCanvas');
   if (!cv) return;
@@ -833,7 +835,8 @@ function rtDrawPreview() {
   const retSteps = autoRet ? buildReturnStepsLocal(RT, retMode) : [];
   const retSim = autoRet ? simulateStepsLocal(retSteps, outSim.end, fwd, turn) : { pts: [], end: outSim.end, dist: 0, sec: 0 };
 
-  const allPts = [...outSim.pts, ...retSim.pts];
+  const ledgerPts = (LEDGER_OBJECTS || []).map(o => ({ x: Number(o.x_m || 0), y: Number(o.y_m || 0) }));
+  const allPts = [...outSim.pts, ...retSim.pts, ...ledgerPts];
   // 坐标系映射：机器人 +x 向上（画面上方），+y 向左（画面左方）
   const xs = allPts.map(p => -p.y);
   const ys = allPts.map(p => p.x);
@@ -892,6 +895,42 @@ function rtDrawPreview() {
   ctx.fillStyle = '#bfdbfe';
   ctx.font = '11px sans-serif';
   ctx.fillText('单程终点', ex + 8, ey + 4);
+
+  // LEDGER 3D persistent objects overlay (present / moved_or_cleared / stale)
+  for (const obj of (LEDGER_OBJECTS || [])) {
+    const [lx, ly] = toPx({ x: Number(obj.x_m || 0), y: Number(obj.y_m || 0) });
+    const st = obj.status || 'present';
+    ctx.save();
+    if (st === 'present') {
+      ctx.fillStyle = '#22c55e';
+      ctx.strokeStyle = '#dcfce7';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(lx, ly - 6); ctx.lineTo(lx + 6, ly); ctx.lineTo(lx, ly + 6); ctx.lineTo(lx - 6, ly);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#86efac';
+    } else if (st === 'moved_or_cleared') {
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([3, 2]);
+      ctx.beginPath(); ctx.arc(lx, ly, 6, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(lx - 3, ly - 3); ctx.lineTo(lx + 3, ly + 3);
+      ctx.moveTo(lx + 3, ly - 3); ctx.lineTo(lx - 3, ly + 3); ctx.stroke();
+      ctx.fillStyle = '#cbd5e1';
+    } else {
+      ctx.fillStyle = '#f59e0b';
+      ctx.strokeStyle = '#fef3c7';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([2, 2]);
+      ctx.beginPath(); ctx.arc(lx, ly, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#fde68a';
+    }
+    ctx.font = '11px sans-serif';
+    ctx.fillText(`${obj.label_zh || '物体'}#${obj.id}`, lx + 8, ly + 4);
+    ctx.restore();
+  }
 
   // Origin / Home Anchor dot
   const [ox, oy] = toPx({ x: 0, y: 0 });
@@ -1215,7 +1254,53 @@ async function loadPatrol() {
   rtRender();
   $('#taskTable tbody').innerHTML = tasks.slice(0, 30).map(t =>
     `<tr><td>#${t.id}</td><td>${t.kind}</td><td><span class="chip ${t.status === 'finished' ? 'ok' : (t.status === 'aborted' ? 'warn' : '')}">${t.status}</span></td><td>${t.created_by}</td><td>${t.created}</td><td>${t.kind === 'patrol' && t.status !== 'running' ? `<button class="btn-sm" onclick="runTask(${t.id})">演练</button>` : ''}</td></tr>`).join('');
-  await Promise.all([loadAnchor(), loadPatrolShots()]);
+  await Promise.all([loadAnchor(), loadPatrolShots(), loadLedgerObjects()]);
+}
+
+async function loadLedgerObjects() {
+  try {
+    const stFilter = $('#ledgerStatusFilter')?.value || '';
+    const qs = stFilter ? `?status=${encodeURIComponent(stFilter)}` : '';
+    const r = await api('/api/ledger/objects' + qs);
+    LEDGER_OBJECTS = r.objects || [];
+    const badge = $('#ledgerBadge');
+    if (badge) {
+      const c = r.counts || {};
+      badge.textContent = `共 ${r.count || 0}（在位 ${c.present || 0} · 移走 ${c.moved_or_cleared || 0} · 超时 ${c.stale || 0}）`;
+    }
+    const list = $('#ledgerList');
+    if (list) {
+      if (!LEDGER_OBJECTS.length) {
+        list.innerHTML = '暂无 3D 物体观测记录（开启 ENABLE_LEDGER_3D=1 巡检/找物或通过 /api/ledger/observe 写入后自动展示）。';
+      } else {
+        list.innerHTML = LEDGER_OBJECTS.slice(0, 12).map(o => {
+          const cls = o.status === 'present' ? 'ok' : (o.status === 'stale' ? 'warn' : '');
+          const hint = o.room_hint ? ` · ${o.room_hint}` : '';
+          return `<div class="row between row-tight" style="border-bottom:1px solid rgba(148,163,184,0.15);padding:3px 0">` +
+            `<span><b>${o.label_zh}</b> #${o.id} <span class="chip ${cls}">${o.status_zh || o.status}</span> ` +
+            `(${Number(o.x_m).toFixed(2)}m, ${Number(o.y_m).toFixed(2)}m)${hint} · 观测 ${o.obs_count}次</span>` +
+            `<button class="btn-sm" onclick="recheckLedgerObject(${o.id})">🎯 定向复巡</button></div>`;
+        }).join('');
+      }
+    }
+    rtDrawPreview();
+  } catch (e) {
+    LEDGER_OBJECTS = [];
+  }
+}
+
+async function recheckLedgerObject(objId) {
+  try {
+    const r = await api(`/api/ledger/recheck/${objId}`, { method: 'POST', body: JSON.stringify({}) });
+    if (r.steps && r.steps.length) {
+      RT = r.steps.map(s => ({ ...s }));
+      nav('patrol');
+      rtRender();
+      toast(`已生成「${r.label_zh}」定向复巡路线（${r.travel_dist_m}m，较全屋省 ${Math.round((r.saved_vs_full_patrol_ratio || 0) * 100)}%）`);
+    }
+  } catch (e) {
+    toast('生成定向复巡路线失败：' + e.message);
+  }
 }
 
 async function runPatrolLoop() {
@@ -1766,6 +1851,7 @@ async function askAssist() {
     const r = await api('/api/assistant?q=' + encodeURIComponent(q));
     let extra = '';
     if (r.action === 'find' && r.query) { $('#findQ').value = r.query; extra = ' <a href="#" onclick="nav(\'find\');taskFind();return false">去执行</a>'; }
+    if (r.action === 'ledger' && r.recheck_obj_id) { extra = ` <a href="#" onclick="recheckLedgerObject(${r.recheck_obj_id});return false">🎯 定向复巡</a>`; }
     if (r.action === 'patrol') extra = ' <a href="#" onclick="nav(\'patrol\');return false">去巡检页</a>';
     if (r.action === 'rules') extra = ' <a href="#" onclick="nav(\'rules\');return false">去录入示例</a>';
     log.innerHTML += `<div class="msg">${r.reply}${extra}</div>`;
