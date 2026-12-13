@@ -602,3 +602,40 @@ NYU `.mat` 的图像与深度是转置存储（旋转+镜像），还原后 AbsR
 ### 🧪 验收
 - `pytest -v tests/test_epcare.py`：**43/43 PASSED**；
 - `python scripts/verify_epcare_z3_mutants.py`：**10/10 击杀**。
+
+---
+
+## 2026-12-13（前沿开源与科研技术融入全链路落地，分支 `feat/tech-integration-202612`）
+
+严格遵循《18 闫志明 · epcare 前沿开源与科研技术融入深度指引》与双机算力/12GB 显存铁律，在隔离分支 `feat/tech-integration-202612` 分阶段落地三项主推前沿方案 + 两项共性工程守卫：
+
+### ✅ 0. Pre-Flight Gate & 细节收口
+- Windows `ai312` 安装真实 **`z3-solver==5.5.0.0`**，`scripts/verify_epcare_z3_mutants.py` 确认 **`z3 可用: True`，10/10 变异体全击杀**；
+- 统一 `services/infer/server.py` 与 `backend/app.py` 的 `收纳包` 提示词（`pouch . zipper case . backpack` + `ZH2EN_EXPAND` 同句去重），消除双机提示词漂移。
+
+### ✅ 1. 方案一：DART 实时检测封装 + 12GB 单槽位显存互斥 + 掩码底边测距消融
+- 新增 `backend/dart_detector.py`：`DartDetector`（封装 `mkturkcan/DART` SAM3 API）、`extract_mask_ground_contact()`（95 分位底缘条带接触点 + 回退）、`VramSlotManager`（在 `ml.GPU_LOCK` 下确保 Grounding DINO / DART / LocateAnything-3B 严格单槽位互斥、`gc.collect()` + `torch.cuda.empty_cache()` 稳控峰值 `<= 10.5 GB`）。
+- 扩展 `services/infer/server.py`（`/find` 支持 `detector=gdino|dart`、`return_mask_contact`、`input_size`；`/health` 与 `/diagnose` 透出显存与槽位状态）、`scripts/det_run.py --model dart`、`/api/eval-hub/arena` 第三臂配置，以及 `scripts/setup_dart_env.ps1`、消融脚本 `scripts/eval_mask_ranging_ablation.py` 与 `tests/test_dart_integration.py`（**5/5 PASSED**）。
+- **外部阻塞诚实记录**：上游基座权重 `facebook/sam3`（`sam3.pt`）在 Hugging Face 设为 `gated=manual` 人工审批且本机未配置 `HF_TOKEN`，因此未伪造 `results/det_dart_5070_gt30.jsonl`；授权下载 `sam3.pt` 至 `models/sam3/sam3.pt` 后即可一条命令产出第三臂实测点。
+
+### ✅ 2. 方案二：LEDGER 第一视角持久 3D 物体记忆账本
+- 新增 `data/ep_ranging/camera_fov_lock.json`（锁定 EP FPV `hfov_rad=1.15` 与右手系符号，不改动只读锁定基准 `calibration_lock.json`）、`backend/object_ledger.py`（`WorldObservation`、`project_to_world_xy`、0.35 m 同类去重 + EMA 平滑、视锥消失连续 2 帧翻转 `moved_or_cleared`、身后物体保护、自然语言问答与定向复巡航点规划）。
+- `backend/db.py` 增量建表 `object_ledger` 与 `object_observations`（原有 9 张表零改动）；`backend/app.py` 按 `ENABLE_LEDGER_3D` 开关接入 `/api/ledger/{objects,query,observe,recheck/{id}}` 与 `/api/assistant`；前端 2D 巡检画布 `#routeCanvas` 叠加三态物体标记与一键定向复巡。
+- **同集评测（`scripts/eval_ledger_3d_memory.py` -> `results/ledger_3d_eval.json`，注入 4.12% 测距 + 0.76cm 里程计实测误差，3 场景 × 放回/移位/收走各 5 次）**：
+  - 去重准确率 **`100.0% (15/15)`**（目标 `>= 95%`）；3D 坐标回查均值误差 **`1.92 cm` / P95 `4.64 cm`**（目标 `<= 20 cm`）；
+  - 移位/消失状态翻转 **F1 `100.0%`**（目标 `>= 85%`）；问答耗时均值 **`0.33 ms`**（目标 `< 50 ms`）；定向复巡均值 **`1.64 m`**（较 19 m 全屋省 **`91.4%`**）；`tests/test_object_ledger.py` **5/5 PASSED**。
+
+### ✅ 3. 守卫一：动作前状态见证与故障幂等回滚（Trial by Trace + UndoBench）
+- 新增 `backend/action_witness.py`（`PreActionWitness` 落盘 `logs/action_witness.jsonl` + `WitnessTracker` 严格幂等回滚：松爪 → 分段缩臂回 `(75, 58)mm` → 逆序侧移退回中线 → `undo_verified=True`），接入 `backend/auto_grasp.py` 与 `backend/obstacle_avoid.py`，新增 3 项单测（`pytest -k "grasp or avoid or witness"` **11/11 PASSED**）。
+
+### ✅ 4. 方案三：Sim2Real 20 场景三材质压测与 ICRA 2025 学术对标
+- 新增 `scripts/sim2real_stress_harness.py`（`SimControlAdapter` 对齐 `:8001` 与 `robomaster_ros`，覆盖瓷砖/木地板/地毯 20 组边界场景 -> `results/sim2real_stress_report.json`）：**20/20 (100%) 通过、128 次真 Z3 校验 0 越界、0 碰撞、4/4 幂等回滚验真**；`tests/test_sim2real_stress.py` 固化入 CI 回归。
+- 更新 `docs/technical_report_draft.md` 补充第 4 章《相关工作与系统对标（ICRA 2025 & 前沿技术融入）》。
+
+### ✅ 5. 守卫二：ReproBridge 一键复算与 300 DPI 顶会出图
+- 新增 `scripts/repro_all_metrics.py`（`0.8–1.7s` 单命令复算 Z3 + F1 + F2 + LEDGER + Sim2Real -> `results/repro_summary.json`）与 `scripts/plot_paper_figures.py`（生成 `docs/paper_figures/fig{1,2,3}_*.{png,pdf}` 共 6 张 300 DPI / 矢量论文级图，并逐图人工复核无重叠遮挡）；同步更新 `REPRO.md`。
+
+### 🧪 全量验收
+- `scripts/verify_epcare_z3_mutants.py`：**`z3 可用: True`，10/10 击杀**；
+- 全量 `pytest`（`test_epcare.py` + `test_dart_integration.py` + `test_object_ledger.py` + `test_sim2real_stress.py`）：**57/57 PASSED**；
+- `node --check backend/static/app.js` 通过；锁定基准文件 `calibration_lock.json` 与 `gt30_gt.jsonl` 零改动。
