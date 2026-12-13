@@ -29,7 +29,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, ROOT)
 
 from logutil import JsonlLogger
-from backend import ml
+from backend import dart_detector as dart_mod, ml
 
 RESULTS = os.path.join(ROOT, "results", "remote_find")
 os.makedirs(RESULTS, exist_ok=True)
@@ -45,7 +45,7 @@ ZH2EN = {
     "玩具": "toy", "书": "book", "包": "bag", "手机": "cell phone", "箱子": "box",
     "桶": "bin", "垃圾箱": "trash can", "瓶子": "bottle", "鞋子": "shoe",
     "书包": "backpack", "药": "medicine", "水果": "fruit", "牛奶": "milk", "零食": "snack",
-    "收纳包": "storage bag", "收纳袋": "storage bag",
+    "收纳包": "pouch . zipper case . backpack", "收纳袋": "pouch . zipper case . backpack",
     "收纳盒": "storage box",
     "收纳箱": "storage box",
     "纸盒": "carton",
@@ -66,9 +66,56 @@ ZH2EN = {
 }
 
 
+ZH2EN_EXPAND = {
+    "水瓶": ["water bottle", "beverage carton"],
+    "收纳包": ["pouch", "zipper case", "backpack"],
+    "纸箱": ["cardboard box"],
+}
+
+
 def to_prompt(query: str) -> str:
-    words = [w for w in query.replace("，", " ").replace("、", " ").split() if w]
-    return " . ".join(ZH2EN.get(w, w) for w in words) + " ."
+    """与 backend/app.py:_query_to_prompt 完全对齐的多短语同句竞争 Prompt 展开。"""
+    words = [w for w in query.replace("，", " ").replace(",", " ").replace("、", " ").split() if w]
+    phrases, seen = [], set()
+    for w in words:
+        cands = ZH2EN_EXPAND.get(w)
+        if not cands:
+            mapped = ZH2EN.get(w, w)
+            cands = [p.strip() for p in mapped.split(".") if p.strip()]
+        for p in cands:
+            pl = p.lower()
+            if pl not in seen:
+                seen.add(pl)
+                phrases.append(p)
+    return " . ".join(phrases) + " ."
+
+
+def _run_detector_with_vram_mutex(raw: bytes, prompt: str, detector: str = "gdino",
+                                  return_mask_contact: bool = False,
+                                  input_size: int = 640) -> tuple[list[dict], str]:
+    """在 RTX 5070 12GB 显存单槽位互斥下运行选定检测器（gdino | dart）。"""
+    det_name = (detector or "gdino").strip().lower()
+    if det_name not in ("gdino", "dart"):
+        raise HTTPException(400, f"不支持的 detector: {detector}（仅支持 gdino 或 dart）")
+    if det_name == "dart":
+        slot_key = f"dart_{dart_mod.round_to_patch14(input_size)}"
+        det_obj = dart_mod.VRAM_SLOT_MANAGER.acquire(
+            slot_key,
+            loader=lambda: dart_mod.DartDetector(input_size=input_size).load(),
+            unloader=lambda obj: obj.unload(),
+        )
+        items = det_obj.detect(
+            raw, prompt, with_depth=True, return_mask_contact=return_mask_contact
+        )
+        return items, f"DART-SAM3-{det_obj.input_size}"
+
+    dart_mod.VRAM_SLOT_MANAGER.acquire(
+        "gdino",
+        loader=lambda: "gdino",
+        unloader=dart_mod.unload_gdino_from_ml_cache,
+    )
+    items = ml.detect(raw, prompt)
+    return items, os.path.basename(ml.GDINO_ID)
 
 
 app = FastAPI(title="EPCare Remote Inference")
@@ -124,8 +171,13 @@ def index():
 
 @app.get("/health")
 def health():
-    return {"ok": True, "service": "epcare-infer", "model": os.path.basename(ml.GDINO_ID),
-            "device": ml.DEVICE, "api_key_required": True}
+    return {
+        "ok": True, "service": "epcare-infer", "model": os.path.basename(ml.GDINO_ID),
+        "device": ml.DEVICE, "api_key_required": True,
+        "supported_detectors": ["gdino", "dart"],
+        "dart_status": dart_mod.is_dart_available(),
+        "vram_slot": dart_mod.VRAM_SLOT_MANAGER.status(),
+    }
 
 
 @app.get("/diagnose")
@@ -151,12 +203,15 @@ def diagnose(request: Request):
                    "depth_dir": _chk(os.path.join(ROOT, "models", "Depth-Anything-V2-Small")),
                    "gdino_dir": _chk(os.path.join(ROOT, "models", "grounding-dino-tiny"))},
         "loaded_cache": sorted(ml._cache.keys()),
+        "dart_status": dart_mod.is_dart_available(),
+        "vram_slot": dart_mod.VRAM_SLOT_MANAGER.status(),
     }
 
 
 @app.post("/find")
 async def find(request: Request, image: UploadFile = File(...), query: str = Form("水瓶"),
-               with_depth: bool = Form(False)):
+               with_depth: bool = Form(False), detector: str = Form("gdino"),
+               return_mask_contact: bool = Form(False), input_size: int = Form(640)):
     if request.headers.get("x-api-key") != API_KEY:
         raise HTTPException(401, "X-API-Key 不正确")
     raw = await image.read()
@@ -174,12 +229,19 @@ async def find(request: Request, image: UploadFile = File(...), query: str = For
     prompt = to_prompt(query)
     t0 = time.perf_counter()
     try:
-        items = ml.detect(raw, prompt)
+        items, model_tag = _run_detector_with_vram_mutex(
+            raw, prompt, detector=detector,
+            return_mask_contact=return_mask_contact, input_size=input_size,
+        )
+    except HTTPException:
+        raise
+    except (FileNotFoundError, RuntimeError) as e:
+        raise HTTPException(503, str(e))
     except Exception as e:
         tb = traceback.format_exc()
         os.makedirs(os.path.join(ROOT, "logs"), exist_ok=True)
         with open(os.path.join(ROOT, "logs", "infer_errors.log"), "a", encoding="utf-8") as f:
-            f.write(f"\n[{time.strftime('%Y-%m-%dT%H:%M:%S')}] query={query!r} image_bytes={len(raw)}\n{tb}\n")
+            f.write(f"\n[{time.strftime('%Y-%m-%dT%H:%M:%S')}] detector={detector} query={query!r} image_bytes={len(raw)}\n{tb}\n")
         raise HTTPException(500, f"detect 失败: {type(e).__name__}: {str(e)[:400]}")
     latency_ms = round((time.perf_counter() - t0) * 1000, 1)
 
@@ -189,6 +251,10 @@ async def find(request: Request, image: UploadFile = File(...), query: str = For
         draw.rectangle([x1, y1, x2, y2], outline="red", width=3)
         label = f'{it["label"]} {it["score"]:.2f}'
         draw.text((x1 + 3, max(0, y1 - 14)), label, fill="red")
+        mb = it.get("mask_bottom_xy")
+        if mb and len(mb) == 2:
+            mx, my = int(mb[0]), int(mb[1])
+            draw.ellipse([mx - 4, my - 4, mx + 4, my + 4], fill="lime", outline="black")
     digest = hashlib.sha256(raw).hexdigest()[:12]
     name = f"{int(time.time())}_{digest}.jpg"
     out_path = os.path.join(RESULTS, name)
@@ -201,17 +267,21 @@ async def find(request: Request, image: UploadFile = File(...), query: str = For
         if png:
             depth_b64 = base64.b64encode(png).decode()
 
+    vram = dart_mod.cuda_vram_stats()
     record = {
         "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "client": request.client.host if request.client else None,
-        "query": query, "prompt": prompt, "image_bytes": len(raw), "image_sha256": digest,
+        "detector": detector, "query": query, "prompt": prompt,
+        "image_bytes": len(raw), "image_sha256": digest,
         "n_boxes": len(items), "latency_ms": latency_ms, "with_depth": bool(with_depth),
-        "model": os.path.basename(ml.GDINO_ID), "device": ml.DEVICE,
+        "model": model_tag, "device": ml.DEVICE, "vram_peak_gb": vram.get("peak_gb"),
     }
     LOG.write(record)
     return {
-        "ok": True, "query": query, "prompt": prompt, "count": len(items), "items": items,
-        "latency_ms": latency_ms, "model": os.path.basename(ml.GDINO_ID), "device": ml.DEVICE,
+        "ok": True, "detector": detector, "query": query, "prompt": prompt,
+        "count": len(items), "items": items,
+        "latency_ms": latency_ms, "model": model_tag, "device": ml.DEVICE,
+        "vram": vram,
         "annotated_jpg_base64": annotated,
         "annotated_path": os.path.relpath(out_path, ROOT),
         "depth_png_base64": depth_b64,

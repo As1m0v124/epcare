@@ -211,9 +211,56 @@ def run_la(files, images, labels, model_path, max_side, max_new_tokens):
     return rows
 
 
+def run_dart(files, images, labels, box_thr, nms_iou=0.5, prompt_map=None,
+             input_size=640, checkpoint=None, model_name=None):
+    """运行 DART（mkturkcan/DART · 免训练 SAM3 多类实时检测），输出与 eval_det_gt.py 完全同构 JSONL。"""
+    from backend import dart_detector as dd
+
+    prompt, phrase_to_canon = build_joint_prompt(labels, prompt_map)
+    tag = model_name or f"dart_{dd.round_to_patch14(input_size)}"
+    print(f"  [dart prompt] {prompt} (input_size={dd.round_to_patch14(input_size)}, nms_iou={nms_iou})", flush=True)
+    det = dd.DartDetector(checkpoint_path=checkpoint, input_size=input_size).load()
+    rows = []
+    try:
+        # 1 帧预热（不计入均值统计，避免把 CUDA graph / kernel 编译算进单帧延迟）
+        if files:
+            det.detect(open(os.path.join(images, files[0]), "rb").read(),
+                       prompt, box_threshold=box_thr, with_depth=False,
+                       nms_iou=nms_iou, return_mask_contact=True)
+        for fn in files:
+            raw = open(os.path.join(images, fn), "rb").read()
+            t0 = time.perf_counter()
+            hits = det.detect(raw, prompt, box_threshold=box_thr, with_depth=False,
+                              nms_iou=nms_iou, return_mask_contact=True)
+            dt = round((time.perf_counter() - t0) * 1000, 1)
+            items = []
+            for it in hits:
+                canon = resolve_joint_label(it["label"], phrase_to_canon)
+                if canon:
+                    items.append({
+                        "label": canon,
+                        "raw_label": it["label"],
+                        "score": it["score"],
+                        "box": it["box"],
+                        "mask_bottom_xy": it.get("mask_bottom_xy"),
+                        "mask_area_px": it.get("mask_area_px", 0),
+                    })
+            items = cross_class_nms(items, nms_iou)
+            vram = dd.cuda_vram_stats()
+            rows.append({
+                "file": fn, "model": tag, "mode": "dart", "input_size": det.input_size,
+                "nms_iou": nms_iou, "latency_ms": dt, "vram_peak_gb": vram.get("peak_gb"),
+                "prompt": prompt, "items": items,
+            })
+            print(f"  {fn}: {len(items)} 框, {dt}ms, peak_vram={vram.get('peak_gb')}GB", flush=True)
+    finally:
+        det.unload()
+    return rows
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", choices=["gdino", "la"], required=True)
+    ap.add_argument("--model", choices=["gdino", "la", "dart"], required=True)
     ap.add_argument("--images", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--labels", required=True, help="逗号分隔，可中文")
@@ -225,6 +272,8 @@ def main():
                     help="可选 JSON 字符串，覆盖每类多短语映射，如 '{\"收纳包\":[\"pouch\",\"backpack\"]}'")
     ap.add_argument("--model-name", default="", help="输出 JSONL 的 model 字段名（默认自动）")
     ap.add_argument("--model-path", default="models/LocateAnything-3B")
+    ap.add_argument("--dart-checkpoint", default=None, help="DART SAM3 权重路径（默认 models/sam3/sam3.pt）")
+    ap.add_argument("--input-size", type=int, default=640, help="DART 输入分辨率（自动对齐 14 倍数，如 640/800）")
     ap.add_argument("--max-side", type=int, default=512)
     ap.add_argument("--max-new-tokens", type=int, default=96)
     ap.add_argument("--box-thr", type=float, default=0.16)
@@ -245,6 +294,11 @@ def main():
         rows = run_gdino(files, args.images, labels, args.box_thr, args.text_thr,
                          mode=args.mode, nms_iou=args.nms_iou,
                          prompt_map=prompt_map, model_name=args.model_name or None)
+    elif args.model == "dart":
+        rows = run_dart(files, args.images, labels, args.box_thr,
+                        nms_iou=args.nms_iou, prompt_map=prompt_map,
+                        input_size=args.input_size, checkpoint=args.dart_checkpoint,
+                        model_name=args.model_name or None)
     else:
         rows = run_la(files, args.images, to_en(labels), args.model_path,
                       args.max_side, args.max_new_tokens)

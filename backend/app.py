@@ -2250,8 +2250,10 @@ def eval_hub_arena(request: Request, iou_thr: float = 0.5, score_thr: float = 0.
     classes = sorted(class_counts.keys(), key=lambda c: (-class_counts[c], c))
     model_specs = [
         ("gdino", "Grounding DINO（旧单类基线）", os.path.join(ROOT, "results", "det_gdino_gt30.jsonl")),
-        ("gdino_joint", "Grounding DINO（同句+跨类NMS）", os.path.join(ROOT, "results", "det_gdino_joint_gt30.jsonl")),
+        ("gdino_joint", "Grounding DINO（同句+跨类NMS · Mac）", os.path.join(ROOT, "results", "det_gdino_joint_gt30.jsonl")),
+        ("gdino_joint_5070", "Grounding DINO（同句+跨类NMS · 5070）", os.path.join(ROOT, "results", "det_gdino_joint_5070_gt30.jsonl")),
         ("la", "LocateAnything-3B（5070对照）", os.path.join(ROOT, "results", "det_la_30.jsonl")),
+        ("dart_5070", "DART（SAM3 实时多类 · 5070）", os.path.join(ROOT, "results", "det_dart_5070_gt30.jsonl")),
     ]
     models_out = []
     for mid, title, path in model_specs:
