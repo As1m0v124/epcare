@@ -126,3 +126,28 @@ ai312/bin/python scripts/eval_refcoco.py --max-refs 1000   # F2 RefCOCO → resu
 
 **当前阻塞项**：`ep_selfcheck.py --motion`（底盘/机械爪/机械臂动作自检）与 EP 实拍照片需要机器人上电入网；
 macOS 上 SDK 视频流不可用（见第二节），实拍计划先试 RTMP 拉流。
+
+---
+
+## 六、ReproBridge 四件套与 2026-12 前沿融入一键复现
+
+面向双机架构（Mac mini `:8000` 后端/账本 + `:8001` 控制；Windows RTX 5070 12GB `:8010` 推理 + 独立 `.venv-dart`），本仓库按 ReproBridge 规范提供一键全量复算与 300 DPI 顶会出图流水线：
+
+```bash
+# 1. 一键全量复算 Z3 10/10 + F1 30点跨材质 + F2 按类阈值 + LEDGER 3D 记忆 + Sim2Real 20 场景
+python scripts/repro_all_metrics.py
+
+# 2. 一键生成 300 DPI PNG + 矢量 PDF 论文图表（输出至 docs/paper_figures/）
+python scripts/plot_paper_figures.py --out-dir docs/paper_figures
+
+# 3. 完整单元测试与 Z3 形式化验证门禁（要求 HAVE_Z3=True 且 10/10 全击杀）
+python scripts/verify_epcare_z3_mutants.py
+pytest -v tests/test_epcare.py tests/test_dart_integration.py tests/test_object_ledger.py tests/test_sim2real_stress.py
+
+# 4. Windows RTX 5070 独立 DART 环境安装（需先通过 HF facebook/sam3 门控并放置 models/sam3/sam3.pt）
+pwsh scripts/setup_dart_env.ps1
+.venv-dart/Scripts/python.exe scripts/det_run.py --model dart \
+  --img-dir submission/2026-12-01/evidence/gt30_images \
+  --out results/det_dart_5070_gt30.jsonl --input-size 672
+```
+

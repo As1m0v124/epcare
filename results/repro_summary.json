@@ -1,0 +1,256 @@
+{
+  "repro_version": "reprobridge_epcare_v1",
+  "ts": "2026-12-13T20:12:02",
+  "elapsed_s": 1.65,
+  "all_checks_ok": true,
+  "z3_mutants": {
+    "ok": true,
+    "have_z3": true,
+    "killed": "10/10",
+    "returncode": 0
+  },
+  "f1_ranging": {
+    "ok": true,
+    "dataset_points": 30,
+    "dataset_sha256": "946d9b1c4a309534",
+    "method_a_absrel": 1.4537,
+    "method_b_unified_absrel": 0.1265,
+    "method_b_per_surface_recomputed": {
+      "tile": {
+        "n": 15,
+        "absrel": 0.0242
+      },
+      "wood": {
+        "n": 15,
+        "absrel": 0.0364
+      }
+    },
+    "method_c_absrel": 0.0412,
+    "method_c_rmse_m": 0.169
+  },
+  "f2_gt30": {
+    "ok": true,
+    "arms": {
+      "gdino": {
+        "available": true,
+        "frames": 30,
+        "avg_ms": 1958.9,
+        "steady_ms": 1917.3,
+        "mAP_50": 0.1998,
+        "macro_f1": 0.281,
+        "per_class": {
+          "收纳包": {
+            "ap": 0.0,
+            "best_recall": 0.0,
+            "best_f1": 0.0,
+            "tp": 0,
+            "gt": 33
+          },
+          "水瓶": {
+            "ap": 0.5573,
+            "best_recall": 0.56,
+            "best_f1": 0.7,
+            "tp": 28,
+            "gt": 50
+          },
+          "纸箱": {
+            "ap": 0.042,
+            "best_recall": 0.75,
+            "best_f1": 0.1429,
+            "tp": 3,
+            "gt": 4
+          }
+        }
+      },
+      "gdino_joint": {
+        "available": true,
+        "frames": 30,
+        "avg_ms": 630.2,
+        "steady_ms": 612.2,
+        "mAP_50": 0.5155,
+        "macro_f1": 0.6162,
+        "per_class": {
+          "收纳包": {
+            "ap": 0.4377,
+            "best_recall": 0.697,
+            "best_f1": 0.6133,
+            "tp": 23,
+            "gt": 33
+          },
+          "水瓶": {
+            "ap": 1.0,
+            "best_recall": 1.0,
+            "best_f1": 1.0,
+            "tp": 50,
+            "gt": 50
+          },
+          "纸箱": {
+            "ap": 0.1087,
+            "best_recall": 1.0,
+            "best_f1": 0.2353,
+            "tp": 4,
+            "gt": 4
+          }
+        }
+      },
+      "gdino_joint_5070": {
+        "available": true,
+        "frames": 30,
+        "avg_ms": 303.2,
+        "steady_ms": 191.1,
+        "mAP_50": 0.5153,
+        "macro_f1": 0.6155,
+        "per_class": {
+          "收纳包": {
+            "ap": 0.4373,
+            "best_recall": 0.6667,
+            "best_f1": 0.6111,
+            "tp": 22,
+            "gt": 33
+          },
+          "水瓶": {
+            "ap": 1.0,
+            "best_recall": 1.0,
+            "best_f1": 1.0,
+            "tp": 50,
+            "gt": 50
+          },
+          "纸箱": {
+            "ap": 0.1087,
+            "best_recall": 1.0,
+            "best_f1": 0.2353,
+            "tp": 4,
+            "gt": 4
+          }
+        }
+      },
+      "la": {
+        "available": true,
+        "frames": 30,
+        "avg_ms": 3560.1,
+        "steady_ms": 3508.0,
+        "mAP_50": 0.0688,
+        "macro_f1": 0.1377,
+        "per_class": {
+          "收纳包": {
+            "ap": 0.0018,
+            "best_recall": 0.0909,
+            "best_f1": 0.039,
+            "tp": 3,
+            "gt": 33
+          },
+          "水瓶": {
+            "ap": 0.1927,
+            "best_recall": 0.34,
+            "best_f1": 0.34,
+            "tp": 17,
+            "gt": 50
+          },
+          "纸箱": {
+            "ap": 0.0118,
+            "best_recall": 0.75,
+            "best_f1": 0.0341,
+            "tp": 3,
+            "gt": 4
+          }
+        }
+      },
+      "dart_5070": {
+        "available": false,
+        "reason": "file not present (awaiting HF facebook/sam3 gate approval)"
+      }
+    },
+    "threshold_ablation_5070": {
+      "fixed_0.30": {
+        "micro_precision": 0.6333,
+        "micro_recall": 0.6552,
+        "micro_f1": 0.6441,
+        "per_class": {
+          "收纳包": {
+            "tp": 3,
+            "fp": 4,
+            "gt": 33,
+            "precision": 0.4286,
+            "recall": 0.0909,
+            "f1": 0.15
+          },
+          "水瓶": {
+            "tp": 50,
+            "fp": 0,
+            "gt": 50,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "纸箱": {
+            "tp": 4,
+            "fp": 29,
+            "gt": 4,
+            "precision": 0.1212,
+            "recall": 1.0,
+            "f1": 0.2162
+          }
+        }
+      },
+      "per_class_thr": {
+        "micro_precision": 0.6887,
+        "micro_recall": 0.8391,
+        "micro_f1": 0.7565,
+        "per_class": {
+          "收纳包": {
+            "tp": 22,
+            "fp": 17,
+            "gt": 33,
+            "precision": 0.5641,
+            "recall": 0.6667,
+            "f1": 0.6111
+          },
+          "水瓶": {
+            "tp": 50,
+            "fp": 0,
+            "gt": 50,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "纸箱": {
+            "tp": 1,
+            "fp": 16,
+            "gt": 4,
+            "precision": 0.0588,
+            "recall": 0.25,
+            "f1": 0.0952
+          }
+        }
+      }
+    }
+  },
+  "ledger_3d": {
+    "dedup_accuracy": 1.0,
+    "dedup_exact": "15/15",
+    "pos_error_mean_cm": 1.92,
+    "pos_error_p95_cm": 4.64,
+    "cleared_flip_precision": 1.0,
+    "cleared_flip_recall": 1.0,
+    "cleared_flip_f1": 1.0,
+    "cleared_flip_counts": {
+      "tp": 10,
+      "fp": 0,
+      "fn": 0
+    },
+    "query_latency_mean_ms": 0.33,
+    "query_latency_max_ms": 0.4,
+    "recheck_mean_dist_m": 1.64,
+    "route_saved_ratio_vs_19m": 0.9139
+  },
+  "sim2real_stress": {
+    "scenarios_total": 20,
+    "scenarios_passed": 20,
+    "pass_rate": 1.0,
+    "z3_checks_total": 128,
+    "z3_violations": 0,
+    "collisions": 0,
+    "undo_cases": 4,
+    "undo_verified_passed": 4
+  }
+}
