@@ -10,12 +10,12 @@
   #   .\ai312\Scripts\python.exe scripts\eval_tidybot.py --api-base http://127.0.0.1:8088/v1 --model-name qwen4-35b-a3b --n 40 --scenarios data\zh_scenarios.yml --out-tag _qwen4_35b
 #>
 param(
-    [string]$ModelDir = "E:\motrix",
+    [string]$ModelDir = "",
     [string]$ZipPath = "E:\motrix\betelgeuse-0.10.0-windows-x86_64-cuda13.zip",
     [string]$ExtractDir = "",
     [int]$Port = 8088,
     [int]$CtxSize = 8192,
-    [int]$MoeCacheMiB = 4096,
+    [int]$MoeCacheMiB = 3072,
     [switch]$NoDraft
 )
 
@@ -34,6 +34,14 @@ if (-not (Test-Path $BelServer)) {
     }
     Write-Host "=== 解压 Betelgeuse 到 $ExtractDir ===" -ForegroundColor Cyan
     Expand-Archive -Path $ZipPath -DestinationPath $ExtractDir -Force
+}
+
+if (-not $ModelDir) {
+    if (Test-Path "E:\motrix\qwen4_ready\Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf") {
+        $ModelDir = "E:\motrix\qwen4_ready"
+    } else {
+        $ModelDir = "E:\motrix"
+    }
 }
 
 $Shard1 = Join-Path $ModelDir "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"

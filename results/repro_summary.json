@@ -1,7 +1,7 @@
 {
   "repro_version": "reprobridge_epcare_v1",
-  "ts": "2026-12-13T20:12:02",
-  "elapsed_s": 1.65,
+  "ts": "2026-12-15T04:04:38",
+  "elapsed_s": 0.84,
   "all_checks_ok": true,
   "z3_mutants": {
     "ok": true,
@@ -225,6 +225,47 @@
       }
     }
   },
+  "f3_tidybot": {
+    "ok": true,
+    "runs": {
+      "en96_qwen25_3b": {
+        "available": true,
+        "model": "qwen2.5-3b",
+        "n_scenarios": 96,
+        "examples_only_acc": 46.9,
+        "summarization_acc": 64.3,
+        "elapsed_sec": null,
+        "mean_req_ms": null
+      },
+      "en96_qwen4_35b": {
+        "available": true,
+        "model": "qwen4-35b-a3b",
+        "n_scenarios": 96,
+        "examples_only_acc": 66.9,
+        "summarization_acc": 91.5,
+        "elapsed_sec": 2775.4,
+        "mean_req_ms": 9636.8
+      },
+      "zh40_qwen25_3b": {
+        "available": true,
+        "model": "qwen2.5-3b",
+        "n_scenarios": 40,
+        "examples_only_acc": 88.3,
+        "summarization_acc": 98.3,
+        "elapsed_sec": 835.6,
+        "mean_req_ms": null
+      },
+      "zh40_qwen4_35b": {
+        "available": true,
+        "model": "qwen4-35b-a3b",
+        "n_scenarios": 40,
+        "examples_only_acc": 97.5,
+        "summarization_acc": 99.2,
+        "elapsed_sec": 727.0,
+        "mean_req_ms": 6058.1
+      }
+    }
+  },
   "ledger_3d": {
     "dedup_accuracy": 1.0,
     "dedup_exact": "15/15",
@@ -238,8 +279,8 @@
       "fp": 0,
       "fn": 0
     },
-    "query_latency_mean_ms": 0.33,
-    "query_latency_max_ms": 0.4,
+    "query_latency_mean_ms": 0.34,
+    "query_latency_max_ms": 0.47,
     "recheck_mean_dist_m": 1.64,
     "route_saved_ratio_vs_19m": 0.9139
   },

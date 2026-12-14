@@ -105,7 +105,8 @@ class OpenAICompatLLM:
             "prompt": prompt,
             "max_tokens": int(max_new_tokens),
             "temperature": 0.0,
-            "stop": ["\n\n"],
+            "stop": ["\n\n", "\n    \n", "\nobjects ="],
+            "cache_prompt": True,
         }
         res = self._post_json("/completions", body)
         text = ((res.get("choices") or [{}])[0]).get("text", "")
@@ -227,7 +228,7 @@ def run_examples_only(scenarios, llm):
         pred = benchmark.parse_placements(out, sc.unseen_objects)
         _, acc = benchmark.check_placements(pred, sc.unseen_placements)
         accs.append(acc); rows.append([i, round(acc, 2), "|".join(f"{o}->{r}" for o, r in pred)])
-        print(f"  [examples_only] {i+1}/{len(scenarios)} acc={acc:.2f}")
+        print(f"  [examples_only] {i+1}/{len(scenarios)} acc={acc:.2f}", flush=True)
     return accs, rows
 
 
@@ -239,7 +240,7 @@ def run_summarization(scenarios, llm):
         pred = benchmark.parse_placements(out, sc.unseen_objects)
         _, acc = benchmark.check_placements(pred, sc.unseen_placements)
         accs.append(acc); rows.append([i, round(acc, 2), summ, "|".join(f"{o}->{r}" for o, r in pred)])
-        print(f"  [summarization] {i+1}/{len(scenarios)} acc={acc:.2f}")
+        print(f"  [summarization] {i+1}/{len(scenarios)} acc={acc:.2f}", flush=True)
     return accs, rows
 
 

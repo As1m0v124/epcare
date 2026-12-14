@@ -671,7 +671,11 @@ NYU `.mat` 的图像与深度是转置存储（旋转+镜像），还原后 AbsR
 - **DART 独立运行环境（`.venv-dart` + `third_party/DART`）**：
   - 克隆上游 `mkturkcan/DART` 至 `third_party/DART`（不入库，`.gitignore` 已隔离 `.venv-dart/` 与 `third_party/`），并在 RTX 5070 搭建独立 `.venv-dart`（PyTorch `2.11.0+cu128` + `setuptools<81` 兼容 `pkg_resources` + `mkturkcan/DART` 可编辑安装），实测 CUDA 算子与 `sam3` 导入全绿；
   - 升级 `backend/dart_detector.py` 严格对齐 `Sam3MultiClassPredictorFast` 真实签名（含非 1008 分辨率 `precompute_for_resolution`、FP16 开关与跨帧类别文本嵌入缓存），核对仓库真实 GT30 原图路径 `submission/2026-11-17/evidence/gt30_frames/`（30/30 齐备），更新 `scripts/setup_dart_env.ps1` 与 `REPRO.md`。待 HF `facebook/sam3` 审批通过放入 `models/sam3/sam3.pt` 后即可一键出数。
-- **Qwen4-35B-A3B（Betelgeuse）F3 升级评测流水线**：
+- **Qwen4-35B-A3B（Betelgeuse）F3 升级评测流水线与全量真卡实测（RTX 5070 12GB + 48GB RAM）**：
   - 解压 `E:\motrix\betelgeuse-0.10.0-windows-x86_64-cuda13.zip` 至 `third_party/betelgeuse` 并核验 `bel-server.exe` 真实参数；
-  - 新增 `scripts/start_betelgeuse_qwen4.ps1`（自动校验 Shard 1/2 与 `DFlash2` 推测解码小模型，在 12GB VRAM 下以 `--moe-cache-mib 4096 -fa on -c 8192` 启动 `:8088` OpenAI 兼容服务）；
-  - 升级 `scripts/eval_tidybot.py` 新增 `OpenAICompatLLM`（`--api-base`、`--model-name`、`--api-mode auto|completions|chat`、`--out-tag` 与 `<think>` 标签剥离，100% 兼容原有本地 `Qwen2.5-3B`）；`tests/test_epcare.py` 新增单测，全量验收 **60/60 PASSED** + **Z3 10/10**。
+  - 校验 `Qwen4-35B-A3B-UD-IQ4_XS` 两个分片的官方 Hugging Face LFS SHA256 全部匹配（`Shard 1: 9ac1d6d2...`，`Shard 2: 419b9385...`，合计 `32.04 GB`，另配 `Qwen4-35B-A3B-DFlash2-MXFP4.gguf` 推测解码小模型），实测 `bel-server.exe` 在 `--moe-cache-mib 3072 -c 8192 -fa on --spec-type draft-dflash2` 下 `53.8s` 加载就绪，DFlash2 接受率高达 **`86%–91%`**，峰值显存 **`11.17 GB / 11.94 GB`**（`11382–11443 / 12227 MiB`，GPU 温度 `38.9°C`，0 OOM，结束即完整回收至 `1826 MiB`）。
+  - 升级 `scripts/eval_tidybot.py` 新增 `OpenAICompatLLM`（`--api-base`、`--model-name`、`--api-mode auto|completions|chat`、`--out-tag`、`<think>` 剥离、块停止符防尾段幻觉与 `cache_prompt` 前缀缓存，100% 兼容原有 `Qwen2.5-3B`）及 `scripts/start_betelgeuse_qwen4.ps1`。
+  - **全量同集实测对照（`results/tidybot_f3_96_qwen4_35b.json` & `results/tidybot_f3_40_zh_qwen4_35b.json`）**：
+    - **TidyBot 96 英文场景**：只看示例 **`46.9% → 66.9%`（`+20.0 pp`）**，先归纳再推断 **`64.3% → 91.5%`（`+27.2 pp`）**，在纯离线消费级 12GB 显卡上首次超越原论文云端 `text-davinci-003` 的 **`91.2%`（`+0.3 pp`）**；总耗时 `2775.4 s`（单请求均值 `9.64 s`），且归纳策略较仅示例净增 **`+24.6 pp`**。
+    - **自建 40 中文场景**：只看示例 **`88.3% → 97.5%`（`+9.2 pp`）**，先归纳再推断 **`98.3% → 99.2%`（`+0.9 pp`，39/40 场景满分，120 个未见物品仅错 1 项）**；总耗时 `727.0 s`（单请求均值 `6.06 s`）。
+  - `tests/test_epcare.py` 新增单测，全量回归验收 **60/60 PASSED** + **真 Z3 10/10 全击杀** + ReproBridge 复算全绿。

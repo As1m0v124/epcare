@@ -190,11 +190,38 @@ def _eval_f2_gt30() -> dict:
     return {"ok": True, "arms": arms_out, "threshold_ablation_5070": thr_compare}
 
 
+def _eval_f3_tidybot() -> dict:
+    """汇总 F3 TidyBot 偏好归纳基线（Qwen2.5-3B）与升级模型（Qwen4-35B-A3B）实测结果。"""
+    specs = {
+        "en96_qwen25_3b": os.path.join(ROOT, "results", "tidybot_f3_96.json"),
+        "en96_qwen4_35b": os.path.join(ROOT, "results", "tidybot_f3_96_qwen4_35b.json"),
+        "zh40_qwen25_3b": os.path.join(ROOT, "results", "tidybot_f3_40_zh.json"),
+        "zh40_qwen4_35b": os.path.join(ROOT, "results", "tidybot_f3_40_zh_qwen4_35b.json"),
+    }
+    runs = {}
+    for k, p in specs.items():
+        if os.path.exists(p):
+            d = json.load(open(p, encoding="utf-8"))
+            runs[k] = {
+                "available": True,
+                "model": d.get("model"),
+                "n_scenarios": d.get("n_scenarios"),
+                "examples_only_acc": d.get("examples_only_acc"),
+                "summarization_acc": d.get("summarization_acc"),
+                "elapsed_sec": d.get("elapsed_sec"),
+                "mean_req_ms": d.get("mean_req_ms"),
+            }
+        else:
+            runs[k] = {"available": False}
+    return {"ok": True, "runs": runs}
+
+
 def run_all(out_json: str) -> dict:
     t0 = time.perf_counter()
     z3_res = _eval_z3_mutants()
     f1_res = _eval_f1_ranging()
     f2_res = _eval_f2_gt30()
+    f3_res = _eval_f3_tidybot()
 
     ledger_res = ledger_eval.run_eval()
     ledger_p = os.path.join(ROOT, "results", "ledger_3d_eval.json")
@@ -223,6 +250,7 @@ def run_all(out_json: str) -> dict:
         "z3_mutants": z3_res,
         "f1_ranging": f1_res,
         "f2_gt30": f2_res,
+        "f3_tidybot": f3_res,
         "ledger_3d": ledger_res["ledger_3d"],
         "sim2real_stress": sim_res["summary"],
     }
@@ -248,6 +276,11 @@ def main():
     print(f"  [4] LEDGER 3D 记忆:  去重 {l3['dedup_accuracy']*100:.1f}%, 3D 误差 {l3['pos_error_mean_cm']}cm, 消失翻转 F1 {l3['cleared_flip_f1']*100:.1f}%, 问答 {l3['query_latency_mean_ms']}ms")
     sm = s["sim2real_stress"]
     print(f"  [5] Sim2Real 压测:   {sm['scenarios_passed']}/{sm['scenarios_total']} 通过, Z3 越界={sm['z3_violations']}, 碰撞={sm['collisions']}, 回滚验真={sm['undo_verified_passed']}/{sm['undo_cases']}")
+    f3r = s.get("f3_tidybot", {}).get("runs", {})
+    if f3r.get("en96_qwen4_35b", {}).get("available") and f3r.get("zh40_qwen4_35b", {}).get("available"):
+        en4 = f3r["en96_qwen4_35b"]
+        zh4 = f3r["zh40_qwen4_35b"]
+        print(f"  [6] F3 Qwen4-35B:    EN96 {en4['examples_only_acc']}% / {en4['summarization_acc']}% (论文 91.2%), ZH40 {zh4['examples_only_acc']}% / {zh4['summarization_acc']}%")
     print(f"  [ALL_CHECKS_OK]      {s['all_checks_ok']}")
     sys.exit(0 if s["all_checks_ok"] else 1)
 
