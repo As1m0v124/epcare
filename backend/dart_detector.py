@@ -169,9 +169,17 @@ class VramSlotManager:
 
 
 def unload_gdino_from_ml_cache(_obj: Any = None):
-    """从 backend.ml 全局缓存卸载 Grounding DINO 权重，释放显存给 DART。"""
+    """从 backend.ml 全局缓存卸载 Grounding DINO 权重，释放显存给 DART/LLM。"""
     with ml._lock:
         old = ml._cache.pop("gdino", None)
+    del old
+    _release_cuda_memory()
+
+
+def unload_qwen_from_ml_cache(_obj: Any = None):
+    """从 backend.ml 全局缓存卸载 Qwen2.5-3B LLM 权重，释放显存给视觉检测器。"""
+    with ml._lock:
+        old = ml._cache.pop("qwen", None)
     del old
     _release_cuda_memory()
 

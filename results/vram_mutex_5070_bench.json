@@ -1,0 +1,224 @@
+{
+  "bench_version": "vram_mutex_5070_v1",
+  "ts": "2026-12-14T23:55:21",
+  "device": "NVIDIA GeForce RTX 5070",
+  "torch_version": "2.11.0+cu128",
+  "cuda_version": "12.8",
+  "vram_soft_cap_gb": 10.5,
+  "cycles": 2,
+  "summary": {
+    "depth_v2_resident_alloc_gb": 0.101,
+    "process_peak_allocated_gb": 5.963,
+    "process_peak_reserved_gb": 6.117,
+    "min_reclaimed_after_qwen_gb": 5.854,
+    "leak_delta_across_cycles_gb": 0.0,
+    "slot_switches_total": 2,
+    "unload_history": [
+      "gdino",
+      "qwen2.5-3b",
+      "gdino",
+      "qwen2.5-3b",
+      "gdino"
+    ],
+    "final_gdino_restore_load_ms": 679.1,
+    "final_gdino_infer_ms": 284.9,
+    "all_checks_passed": true
+  },
+  "checks": {
+    "process_peak_le_10_5gb": true,
+    "qwen_vram_reclaimed_ge_4_5gb": true,
+    "zero_leak_across_cycles": true,
+    "single_slot_mutex_enforced": true
+  },
+  "cycle_records": [
+    {
+      "cycle": 1,
+      "gdino_alloc_gb": 0.745,
+      "gdino_switch_load_ms": 882.7,
+      "gdino_infer_ms": 1739.5,
+      "qwen_alloc_gb": 5.955,
+      "qwen_switch_load_ms": 8892.5,
+      "qwen_infer_ms": 3780.0,
+      "post_unload_alloc_gb": 0.101,
+      "reclaimed_after_qwen_gb": 5.854,
+      "unload_qwen_ms": 267.2,
+      "qwen_reply": "该户人家遵循按功能区域分类的收纳原则，将不同类型的物品放置在相应的功能区附近。 根据提供的信息，总结如下："
+    },
+    {
+      "cycle": 2,
+      "gdino_alloc_gb": 0.744,
+      "gdino_switch_load_ms": 705.0,
+      "gdino_infer_ms": 257.5,
+      "qwen_alloc_gb": 5.955,
+      "qwen_switch_load_ms": 5290.6,
+      "qwen_infer_ms": 1262.1,
+      "post_unload_alloc_gb": 0.101,
+      "reclaimed_after_qwen_gb": 5.854,
+      "unload_qwen_ms": 267.2,
+      "qwen_reply": "该户人家遵循按功能区域分类的收纳原则，将不同类型的物品放置在相应的功能区附近。 根据提供的信息，总结如下："
+    }
+  ],
+  "timeline": [
+    {
+      "tag": "baseline_empty",
+      "process_vram": {
+        "cuda": true,
+        "allocated_gb": 0.0,
+        "reserved_gb": 0.0,
+        "peak_gb": 0.0
+      },
+      "system_vram": {
+        "gpu_name": "NVIDIA GeForce RTX 5070",
+        "total_gb": 11.94,
+        "used_gb": 5.256,
+        "free_gb": 6.408
+      }
+    },
+    {
+      "tag": "after_depth_v2_resident",
+      "process_vram": {
+        "cuda": true,
+        "allocated_gb": 0.101,
+        "reserved_gb": 0.229,
+        "peak_gb": 0.197
+      },
+      "system_vram": {
+        "gpu_name": "NVIDIA GeForce RTX 5070",
+        "total_gb": 11.94,
+        "used_gb": 5.533,
+        "free_gb": 6.131
+      },
+      "load_and_infer_ms": 1226.5
+    },
+    {
+      "tag": "cycle1_gdino_active",
+      "process_vram": {
+        "cuda": true,
+        "allocated_gb": 0.745,
+        "reserved_gb": 2.422,
+        "peak_gb": 2.006
+      },
+      "system_vram": {
+        "gpu_name": "NVIDIA GeForce RTX 5070",
+        "total_gb": 11.94,
+        "used_gb": 7.735,
+        "free_gb": 3.929
+      },
+      "switch_load_ms": 882.7,
+      "infer_ms": 1739.5,
+      "kept_count": 0,
+      "filtered_count": 2,
+      "active_slot": "gdino"
+    },
+    {
+      "tag": "cycle1_qwen_active",
+      "process_vram": {
+        "cuda": true,
+        "allocated_gb": 5.955,
+        "reserved_gb": 6.117,
+        "peak_gb": 5.963
+      },
+      "system_vram": {
+        "gpu_name": "NVIDIA GeForce RTX 5070",
+        "total_gb": 11.94,
+        "used_gb": 10.941,
+        "free_gb": 0.723
+      },
+      "switch_load_ms": 8892.5,
+      "infer_ms": 3780.0,
+      "reply_preview": "该户人家遵循按功能区域分类的收纳原则，将不同类型的物品放置在相应的功能区附近。 根据提供的信息，总结如下：",
+      "active_slot": "qwen2.5-3b"
+    },
+    {
+      "tag": "cycle1_after_qwen_unload",
+      "process_vram": {
+        "cuda": true,
+        "allocated_gb": 0.101,
+        "reserved_gb": 0.113,
+        "peak_gb": 5.963
+      },
+      "system_vram": {
+        "gpu_name": "NVIDIA GeForce RTX 5070",
+        "total_gb": 11.94,
+        "used_gb": 4.973,
+        "free_gb": 6.691
+      },
+      "unload_ms": 267.2,
+      "active_slot": null
+    },
+    {
+      "tag": "cycle2_gdino_active",
+      "process_vram": {
+        "cuda": true,
+        "allocated_gb": 0.744,
+        "reserved_gb": 2.418,
+        "peak_gb": 5.963
+      },
+      "system_vram": {
+        "gpu_name": "NVIDIA GeForce RTX 5070",
+        "total_gb": 11.94,
+        "used_gb": 7.34,
+        "free_gb": 4.324
+      },
+      "switch_load_ms": 705.0,
+      "infer_ms": 257.5,
+      "kept_count": 3,
+      "filtered_count": 1,
+      "active_slot": "gdino"
+    },
+    {
+      "tag": "cycle2_qwen_active",
+      "process_vram": {
+        "cuda": true,
+        "allocated_gb": 5.955,
+        "reserved_gb": 6.117,
+        "peak_gb": 5.963
+      },
+      "system_vram": {
+        "gpu_name": "NVIDIA GeForce RTX 5070",
+        "total_gb": 11.94,
+        "used_gb": 10.99,
+        "free_gb": 0.674
+      },
+      "switch_load_ms": 5290.6,
+      "infer_ms": 1262.1,
+      "reply_preview": "该户人家遵循按功能区域分类的收纳原则，将不同类型的物品放置在相应的功能区附近。 根据提供的信息，总结如下：",
+      "active_slot": "qwen2.5-3b"
+    },
+    {
+      "tag": "cycle2_after_qwen_unload",
+      "process_vram": {
+        "cuda": true,
+        "allocated_gb": 0.101,
+        "reserved_gb": 0.113,
+        "peak_gb": 5.963
+      },
+      "system_vram": {
+        "gpu_name": "NVIDIA GeForce RTX 5070",
+        "total_gb": 11.94,
+        "used_gb": 4.986,
+        "free_gb": 6.678
+      },
+      "unload_ms": 267.2,
+      "active_slot": null
+    },
+    {
+      "tag": "final_gdino_restored",
+      "process_vram": {
+        "cuda": true,
+        "allocated_gb": 0.744,
+        "reserved_gb": 2.418,
+        "peak_gb": 5.963
+      },
+      "system_vram": {
+        "gpu_name": "NVIDIA GeForce RTX 5070",
+        "total_gb": 11.94,
+        "used_gb": 7.29,
+        "free_gb": 4.374
+      },
+      "switch_load_ms": 679.1,
+      "infer_ms": 284.9,
+      "kept_count": 2
+    }
+  ]
+}

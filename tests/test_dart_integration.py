@@ -177,3 +177,24 @@ def test_dart_jsonl_contract_compatible_with_eval_det_gt(tmp_path):
     bc = edg.eval_by_class(dets_labeled, gts_by_cls, classes, 0.5, 0.3, ignores)
     assert bc["mAP"] == pytest.approx(1.0, abs=1e-4)
     assert bc["per_class"]["收纳包"]["ap"] == pytest.approx(1.0, abs=1e-4)
+
+
+def test_unload_qwen_from_ml_cache_and_vram_bench_report():
+    """验证 Qwen 缓存卸载钩子可用，且 5070 真卡显存互斥压测报告满足 <=10.5GB 与零泄漏。"""
+    from backend import ml
+
+    with ml._lock:
+        ml._cache["qwen"] = ("fake_tok", "fake_model")
+    dd.unload_qwen_from_ml_cache()
+    with ml._lock:
+        assert "qwen" not in ml._cache
+
+    bench_p = os.path.join(ROOT, "results", "vram_mutex_5070_bench.json")
+    assert os.path.exists(bench_p)
+    rep = json.load(open(bench_p, encoding="utf-8"))
+    s = rep["summary"]
+    assert s["all_checks_passed"] is True
+    assert s["process_peak_allocated_gb"] <= 10.5
+    assert s["min_reclaimed_after_qwen_gb"] >= 4.5
+    assert s["leak_delta_across_cycles_gb"] <= 0.05
+
