@@ -2,6 +2,7 @@
 ep38/
 ai312/
 .venv-la/
+.venv-dart/
 .la_wheels/
 __pycache__/
 *.pyc

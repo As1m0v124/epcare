@@ -217,6 +217,7 @@ class DartDetector:
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self._model = None
         self._predictor = None
+        self._cached_classes: tuple[str, ...] | None = None
 
     def load(self):
         if self._predictor is not None:
@@ -238,13 +239,26 @@ class DartDetector:
         if torch.cuda.is_available():
             torch.cuda.reset_peak_memory_stats()
         self._model = build_sam3_image_model(checkpoint_path=self.checkpoint_path, device=self.device)
-        pred_cls = Sam3MultiClassPredictorFast if self.use_fast else Sam3MultiClassPredictor
-        self._predictor = pred_cls(self._model, resolution=self.input_size)
+        if self.input_size != 1008:
+            pos_enc = getattr(getattr(getattr(self._model, "backbone", None), "vision_backbone", None), "position_encoding", None)
+            if pos_enc is not None and hasattr(pos_enc, "precompute_for_resolution"):
+                pos_enc.precompute_for_resolution(self.input_size)
+        if self.use_fast:
+            self._predictor = Sam3MultiClassPredictorFast(
+                self._model,
+                resolution=self.input_size,
+                device=self.device,
+                use_fp16=(str(self.device).startswith("cuda")),
+            )
+        else:
+            self._predictor = Sam3MultiClassPredictor(self._model, resolution=self.input_size, device=self.device)
+        self._cached_classes = None
         return self
 
     def unload(self):
         self._predictor = None
         self._model = None
+        self._cached_classes = None
         _release_cuda_memory()
 
     def detect(self, jpeg_bytes: bytes, text: str, box_threshold: float | None = None,
@@ -269,7 +283,10 @@ class DartDetector:
         )
 
         with ml.GPU_LOCK:
-            self._predictor.set_classes(phrases)
+            key_cls = tuple(phrases)
+            if self._cached_classes != key_cls:
+                self._predictor.set_classes(phrases)
+                self._cached_classes = key_cls
             state = self._predictor.set_image(img)
             out = self._predictor.predict(state, confidence_threshold=raw_thr)
 

@@ -1799,6 +1799,43 @@ def test_obstacle_avoid_witness_and_shifted_lane_undo_verified(tmp_path):
     assert leg["undo"]["net_lateral_residual_m"] == pytest.approx(0.0, abs=1e-4)
 
 
+def test_eval_tidybot_openai_compat_client_and_think_strip(monkeypatch):
+    """验证 eval_tidybot.py OpenAI 兼容客户端（适配 Betelgeuse Qwen4-35B-A3B）支持 completions、chat 回退与思维链剥离。"""
+    import urllib.error
+    from scripts import eval_tidybot as et
+
+    assert et._strip_think_tags("<think>思考过程\n多行</think>\nPut bottles on table.") == "Put bottles on table."
+    assert et._strip_think_tags("<think>截断未闭合") == "截断未闭合"
+
+    # 1) completions 正常返回
+    llm = et.OpenAICompatLLM("http://127.0.0.1:8088/v1", model_name="qwen4-35b-a3b", api_mode="auto")
+    called = []
+
+    def fake_post_ok(endpoint, payload):
+        called.append((endpoint, payload))
+        return {"choices": [{"text": ' "table")\npick_and_place("pill box", "nightstand")\n\nextra'}]}
+
+    monkeypatch.setattr(llm, "_post_json", fake_post_ok)
+    out = llm.gen('pick_and_place("water bottle",', max_new_tokens=64)
+    assert called[0][0] == "/completions"
+    assert '"table")' in out and "extra" not in out
+
+    # 2) completions 报 404 时自动回退 /chat/completions 并剥离 <think>
+    called.clear()
+
+    def fake_post_fallback(endpoint, payload):
+        called.append(endpoint)
+        if endpoint == "/completions":
+            raise urllib.error.HTTPError(url="http://x", code=404, msg="not found", hdrs=None, fp=None)
+        return {"choices": [{"message": {"content": "<think>analyze</think>Put clothes in hamper."}}]}
+
+    monkeypatch.setattr(llm, "_post_json", fake_post_fallback)
+    out2 = llm.gen("Summary:", max_new_tokens=64)
+    assert called == ["/completions", "/chat/completions"]
+    assert out2 == "Put clothes in hamper."
+
+
+
 
 
 

@@ -145,9 +145,14 @@ python scripts/verify_epcare_z3_mutants.py
 pytest -v tests/test_epcare.py tests/test_dart_integration.py tests/test_object_ledger.py tests/test_sim2real_stress.py
 
 # 4. Windows RTX 5070 独立 DART 环境安装（需先通过 HF facebook/sam3 门控并放置 models/sam3/sam3.pt）
-pwsh scripts/setup_dart_env.ps1
-.venv-dart/Scripts/python.exe scripts/det_run.py --model dart \
-  --img-dir submission/2026-12-01/evidence/gt30_images \
-  --out results/det_dart_5070_gt30.jsonl --input-size 672
+powershell -ExecutionPolicy Bypass -File scripts/setup_dart_env.ps1
+.venv-dart/Scripts/python.exe scripts/det_run.py --model dart --input-size 640 \
+  --images submission/2026-11-17/evidence/gt30_frames \
+  --out results/det_dart_5070_gt30.jsonl --labels "水瓶,收纳包,纸箱"
+
+# 5. Windows RTX 5070 本地 Qwen4-35B-A3B (Betelgeuse) F3 TidyBot 升级对照评测
+powershell -ExecutionPolicy Bypass -File scripts/start_betelgeuse_qwen4.ps1
+ai312/Scripts/python.exe scripts/eval_tidybot.py --api-base http://127.0.0.1:8088/v1 --model-name qwen4-35b-a3b --n 96 --out-tag _qwen4_35b
+ai312/Scripts/python.exe scripts/eval_tidybot.py --api-base http://127.0.0.1:8088/v1 --model-name qwen4-35b-a3b --n 40 --scenarios data/zh_scenarios.yml --out-tag _qwen4_35b
 ```
 

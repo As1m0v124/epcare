@@ -663,3 +663,15 @@ NYU `.mat` 的图像与深度是转置存储（旋转+镜像），还原后 AbsR
 ### 🧪 验收
 - `scripts/verify_epcare_z3_mutants.py`：**`z3 可用: True`，10/10 击杀**；
 - 全量 `pytest`：**59/59 PASSED**。
+
+---
+
+## 2026-12-15（DART `.venv-dart` 独立环境就绪 + Qwen4-35B-A3B / Betelgeuse F3 升级评测流水线就绪）
+
+- **DART 独立运行环境（`.venv-dart` + `third_party/DART`）**：
+  - 克隆上游 `mkturkcan/DART` 至 `third_party/DART`（不入库，`.gitignore` 已隔离 `.venv-dart/` 与 `third_party/`），并在 RTX 5070 搭建独立 `.venv-dart`（PyTorch `2.11.0+cu128` + `setuptools<81` 兼容 `pkg_resources` + `mkturkcan/DART` 可编辑安装），实测 CUDA 算子与 `sam3` 导入全绿；
+  - 升级 `backend/dart_detector.py` 严格对齐 `Sam3MultiClassPredictorFast` 真实签名（含非 1008 分辨率 `precompute_for_resolution`、FP16 开关与跨帧类别文本嵌入缓存），核对仓库真实 GT30 原图路径 `submission/2026-11-17/evidence/gt30_frames/`（30/30 齐备），更新 `scripts/setup_dart_env.ps1` 与 `REPRO.md`。待 HF `facebook/sam3` 审批通过放入 `models/sam3/sam3.pt` 后即可一键出数。
+- **Qwen4-35B-A3B（Betelgeuse）F3 升级评测流水线**：
+  - 解压 `E:\motrix\betelgeuse-0.10.0-windows-x86_64-cuda13.zip` 至 `third_party/betelgeuse` 并核验 `bel-server.exe` 真实参数；
+  - 新增 `scripts/start_betelgeuse_qwen4.ps1`（自动校验 Shard 1/2 与 `DFlash2` 推测解码小模型，在 12GB VRAM 下以 `--moe-cache-mib 4096 -fa on -c 8192` 启动 `:8088` OpenAI 兼容服务）；
+  - 升级 `scripts/eval_tidybot.py` 新增 `OpenAICompatLLM`（`--api-base`、`--model-name`、`--api-mode auto|completions|chat`、`--out-tag` 与 `<think>` 标签剥离，100% 兼容原有本地 `Qwen2.5-3B`）；`tests/test_epcare.py` 新增单测，全量验收 **60/60 PASSED** + **Z3 10/10**。

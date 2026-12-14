@@ -8,7 +8,7 @@
   # 如已获得 HuggingFace facebook/sam3 审批，提前设置 $env:HF_TOKEN 后重跑即可下载 sam3.pt
 #>
 param(
-    [string]$PythonVersion = "3.11",
+    [string]$PythonVersion = "3.12",
     [string]$VenvDir = ".venv-dart",
     [string]$DartRepoDir = "third_party\DART",
     [string]$CheckpointOut = "models\sam3\sam3.pt"
@@ -28,15 +28,16 @@ if (-not (Test-Path "$VenvDir\Scripts\python.exe")) {
 $Py = Join-Path $Root "$VenvDir\Scripts\python.exe"
 
 Write-Host "=== 2. 安装 PyTorch cu128 (Blackwell RTX 5070) ===" -ForegroundColor Cyan
-uv pip install --python $Py --index-url https://mirrors.aliyun.com/pytorch-wheels/cu128/ torch torchvision
+uv pip install --python $Py --index-url https://mirrors.aliyun.com/pytorch-wheels/cu128/ torch==2.11.0+cu128 torchvision==0.26.0+cu128
 & $Py -c "import torch; print('torch:', torch.__version__, 'cuda:', torch.cuda.is_available(), torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'none')"
 
-Write-Host "=== 3. 拉取并安装 mkturkcan/DART ===" -ForegroundColor Cyan
+Write-Host "=== 3. 拉取并安装 mkturkcan/DART (锁定 setuptools<81 与 numpy<2) ===" -ForegroundColor Cyan
 if (-not (Test-Path "$DartRepoDir\.git")) {
     New-Item -ItemType Directory -Force -Path (Split-Path $DartRepoDir -Parent) | Out-Null
     git -c http.version=HTTP/1.1 clone --depth 1 https://github.com/mkturkcan/DART.git $DartRepoDir
 }
-uv pip install --python $Py --default-index https://mirrors.aliyun.com/pypi/simple -e $DartRepoDir
+uv pip install --python $Py --index-url https://mirrors.aliyun.com/pypi/simple/ "setuptools<81" wheel "numpy>=1.26,<2" scipy opencv-python pillow tqdm "ftfy==6.1.1" regex "iopath>=0.1.10" typing_extensions huggingface_hub "timm>=1.0.17" safetensors transformers einops pycocotools decord psutil triton-windows fastapi uvicorn requests
+uv pip install --python $Py --no-build-isolation --no-deps -e $DartRepoDir
 
 Write-Host "=== 4. 检查 SAM3 权重 ($CheckpointOut) ===" -ForegroundColor Cyan
 if (Test-Path $CheckpointOut) {

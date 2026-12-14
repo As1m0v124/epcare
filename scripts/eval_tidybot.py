@@ -12,14 +12,17 @@
 用法:
   ai312/bin/python scripts/eval_tidybot.py                       # 前 20 场景，两种方法
   ai312/bin/python scripts/eval_tidybot.py --n 5                 # 冒烟测试
-  ai312/bin/python scripts/eval_tidybot.py --model qwen2.5:3b-instruct
+  ai312/bin/python scripts/eval_tidybot.py --api-base http://127.0.0.1:8088/v1 --model-name qwen4-35b-a3b --n 96 --out-tag _qwen4_35b
 """
 import argparse
 import csv
 import json
 import os
+import re
 import sys
 import time
+import urllib.error
+import urllib.request
 
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -52,6 +55,93 @@ class LocalLLM:
         text = self.tok.decode(out[0][ids["input_ids"].shape[1]:], skip_special_tokens=True)
         # 与原 benchmark 行为一致：遇到空行即截断
         return text.split("\n\n")[0]
+
+
+def _strip_think_tags(text: str) -> str:
+    """剥离 Qwen3/Qwen4 思维链标签（<think>...</think>），保留最终输出正文。"""
+    cleaned = re.sub(r"<think>.*?</think>", "", str(text or ""), flags=re.DOTALL)
+    # 若因 max_tokens 截断出现未闭合 <think>，去掉标签本身以免破坏解析
+    cleaned = cleaned.replace("<think>", "").replace("</think>", "")
+    return cleaned.strip()
+
+
+class OpenAICompatLLM:
+    """OpenAI 兼容接口客户端（适配 Betelgeuse bel-server / llama.cpp / Qwen4-35B-A3B）。
+
+    默认 api_mode='auto' 优先调用 /v1/completions（与 TidyBot 论文及 LocalLLM 完全一致的原始续写口径），
+    若服务端不支持则自动回退至 /v1/chat/completions（关闭思考模式并剥离残留 think 标签）。
+    """
+
+    def __init__(self, api_base: str, model_name: str = "qwen4-35b-a3b",
+                 api_key: str = "local", api_mode: str = "auto", timeout: float = 120.0):
+        self.api_base = api_base.rstrip("/")
+        self.model_name = model_name
+        self.api_key = api_key
+        self.api_mode = api_mode
+        self.timeout = float(timeout)
+        self.req_latencies_ms: list[float] = []
+
+    def _post_json(self, endpoint: str, payload: dict) -> dict:
+        url = f"{self.api_base}{endpoint}"
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        req = urllib.request.Request(
+            url,
+            data=data,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {self.api_key}",
+            },
+            method="POST",
+        )
+        t0 = time.perf_counter()
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+        self.req_latencies_ms.append(round((time.perf_counter() - t0) * 1000.0, 1))
+        return json.loads(raw)
+
+    def _gen_completions(self, prompt: str, max_new_tokens: int) -> str:
+        body = {
+            "model": self.model_name,
+            "prompt": prompt,
+            "max_tokens": int(max_new_tokens),
+            "temperature": 0.0,
+            "stop": ["\n\n"],
+        }
+        res = self._post_json("/completions", body)
+        text = ((res.get("choices") or [{}])[0]).get("text", "")
+        return _strip_think_tags(text).split("\n\n")[0]
+
+    def _gen_chat(self, prompt: str, max_new_tokens: int) -> str:
+        body = {
+            "model": self.model_name,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": "Continue the exact format of the user prompt directly. Output ONLY the continuation lines without explanation or markdown fences.",
+                },
+                {"role": "user", "content": prompt},
+            ],
+            "max_tokens": int(max_new_tokens),
+            "temperature": 0.0,
+            "chat_template_kwargs": {"enable_thinking": False},
+        }
+        res = self._post_json("/chat/completions", body)
+        msg = ((res.get("choices") or [{}])[0]).get("message") or {}
+        text = msg.get("content") or ""
+        return _strip_think_tags(text).split("\n\n")[0]
+
+    def gen(self, prompt: str, max_new_tokens: int = 160) -> str:
+        if self.api_mode == "chat":
+            return self._gen_chat(prompt, max_new_tokens)
+        if self.api_mode == "completions":
+            return self._gen_completions(prompt, max_new_tokens)
+        try:
+            out = self._gen_completions(prompt, max_new_tokens)
+            if out:
+                return out
+        except (urllib.error.HTTPError, urllib.error.URLError, KeyError):
+            pass
+        return self._gen_chat(prompt, max_new_tokens)
 
 
 
@@ -157,13 +247,30 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=20)
     ap.add_argument("--model-path", default=os.path.join(HERE, "models", "qwen2.5-3b"))
+    ap.add_argument("--api-base", default="", help="OpenAI 兼容接口地址，如 http://127.0.0.1:8088/v1（接入 Betelgeuse Qwen4-35B-A3B）")
+    ap.add_argument("--model-name", default="qwen4-35b-a3b", help="--api-base 模式下的模型标识名")
+    ap.add_argument("--api-key", default="local")
+    ap.add_argument("--api-mode", choices=["auto", "completions", "chat"], default="auto")
+    ap.add_argument("--timeout", type=float, default=120.0)
+    ap.add_argument("--out-tag", default="", help="可选结果文件名后缀（如 _qwen4_35b），避免覆盖原 3B 基准文件")
     ap.add_argument("--scenarios", default=os.path.join(BENCH_DIR, "scenarios.yml"),
                     help="场景文件（默认 TidyBot；中文场景用 data/zh_scenarios.yml）")
     args = ap.parse_args()
 
     scenarios = benchmark.load_scenarios(args.scenarios)[: args.n]
-    print(f"基准: {os.path.basename(args.scenarios)} 前 {len(scenarios)} 个场景, 本地模型: {args.model_path}")
-    llm = LocalLLM(args.model_path)
+    if args.api_base:
+        print(f"基准: {os.path.basename(args.scenarios)} 前 {len(scenarios)} 个场景, OpenAI 兼容服务端: {args.api_base} ({args.model_name})")
+        llm = OpenAICompatLLM(
+            api_base=args.api_base, model_name=args.model_name,
+            api_key=args.api_key, api_mode=args.api_mode, timeout=args.timeout,
+        )
+        model_label = args.model_name
+        provider_label = f"openai-compat ({args.api_base}, mode={args.api_mode})"
+    else:
+        print(f"基准: {os.path.basename(args.scenarios)} 前 {len(scenarios)} 个场景, 本地模型: {args.model_path}")
+        llm = LocalLLM(args.model_path)
+        model_label = os.path.basename(args.model_path)
+        provider_label = "local transformers (paper used OpenAI Completion)"
 
     t0 = time.time()
     acc_ex, rows_ex = run_examples_only(scenarios, llm)
@@ -172,21 +279,23 @@ def main():
 
     os.makedirs(os.path.join(HERE, "results"), exist_ok=True)
     is_zh = "zh_scenarios" in args.scenarios
-    tag = ("" if args.n == 20 else f"_{args.n}") + ("_zh" if is_zh else "")
-    with open(os.path.join(HERE, "results", f"tidybot_examples_only{tag}.csv"), "w", newline="") as f:
+    tag = ("" if args.n == 20 else f"_{args.n}") + ("_zh" if is_zh else "") + (args.out_tag or "")
+    with open(os.path.join(HERE, "results", f"tidybot_examples_only{tag}.csv"), "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f); w.writerow(["scenario", "accuracy", "predictions"]); w.writerows(rows_ex)
-    with open(os.path.join(HERE, "results", f"tidybot_summarization{tag}.csv"), "w", newline="") as f:
+    with open(os.path.join(HERE, "results", f"tidybot_summarization{tag}.csv"), "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f); w.writerow(["scenario", "accuracy", "summary", "predictions"]); w.writerows(rows_sm)
 
     summary = {
         "feature": "F3", "benchmark": "TidyBot preference (first %d scenarios)" % len(scenarios),
-        "model": os.path.basename(args.model_path), "provider": "local transformers (paper used OpenAI Completion)",
+        "model": model_label, "provider": provider_label,
         "examples_only_acc": round(100 * sum(acc_ex) / len(acc_ex), 1),
         "summarization_acc": round(100 * sum(acc_sm) / len(acc_sm), 1),
         "paper": {"examples_only": 78.5, "summarization": 91.2},
         "n_scenarios": len(scenarios), "elapsed_sec": round(elapsed, 1),
     }
-    json.dump(summary, open(os.path.join(HERE, "results", f"tidybot_f3{tag}.json"), "w"),
+    if isinstance(llm, OpenAICompatLLM) and llm.req_latencies_ms:
+        summary["mean_req_ms"] = round(sum(llm.req_latencies_ms) / len(llm.req_latencies_ms), 1)
+    json.dump(summary, open(os.path.join(HERE, "results", f"tidybot_f3{tag}.json"), "w", encoding="utf-8"),
               ensure_ascii=False, indent=2)
     print(f"\n===== F3 结果（{len(scenarios)} 个场景）=====")
     print(f"只看示例     : {summary['examples_only_acc']}%  (论文 78.5%)")
