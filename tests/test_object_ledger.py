@@ -241,3 +241,21 @@ def test_ledger_api_and_assistant_flag_compat(authed_client, monkeypatch):
     assert a_on.status_code == 200
     assert a_on.json()["action"] == "ledger"
     assert a_on.json()["recheck_obj_id"] == oid
+
+
+def test_ledger_real_frames_5070_report_valid():
+    """验证 RTX 5070 18 张真实巡检图像序列 LEDGER 实测报告完整有效。"""
+    import json
+
+    rep_p = os.path.join(ROOT, "results", "ledger_real_frames_5070.json")
+    assert os.path.exists(rep_p)
+    rep = json.load(open(rep_p, encoding="utf-8"))
+    s1 = rep["sequence_1_square_4laps_14frames"]
+    s2 = rep["sequence_2_corridor_4snaps"]
+    assert s1["frames_count"] == 14 and s1["raw_foreground_detections"] > 0
+    assert s1["merged_events"] > 0 and s1["dedup_compression_ratio"] > 0.0
+    assert s1["frustum_flip_probe"]["flip_verified"] is True
+    assert s1["query_probe"]["elapsed_ms"] < 50.0
+    assert s2["frames_count"] == 4 and s2["raw_foreground_detections"] > 0
+    assert s2["frustum_flip_probe"]["flip_verified"] is True
+

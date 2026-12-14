@@ -639,3 +639,27 @@ NYU `.mat` 的图像与深度是转置存储（旋转+镜像），还原后 AbsR
 - `scripts/verify_epcare_z3_mutants.py`：**`z3 可用: True`，10/10 击杀**；
 - 全量 `pytest`（`test_epcare.py` + `test_dart_integration.py` + `test_object_ledger.py` + `test_sim2real_stress.py`）：**57/57 PASSED**；
 - `node --check backend/static/app.js` 通过；锁定基准文件 `calibration_lock.json` 与 `gt30_gt.jsonl` 零改动。
+
+---
+
+## 2026-12-14（无小车 5070 本机三项实测套件：12GB 显存互斥 + 暗光/模糊消融 + 真实巡检图 LEDGER 评测）
+
+在无真机环境下依托 Windows RTX 5070 12GB（`torch 2.11.0+cu128`）完成三项真实 GPU 实测并逐模块推送至 `feat/tech-integration-202612`：
+
+### ✅ 1. 12GB 单槽位显存互斥真卡压测（`scripts/bench_vram_mutex_5070.py` -> `results/vram_mutex_5070_bench.json`）
+- 在 `Depth-Anything-V2-Small` 常驻（`0.101 GB`）前提下，通过 `VramSlotManager` 对真实 `grounding-dino-tiny`（`0.745 GB`）与 `Qwen2.5-3B-Instruct fp16`（`5.955 GB`）执行 2 轮完整交替加载与前向推理，并在 `backend/dart_detector.py` 补齐 `unload_qwen_from_ml_cache()`：
+  - 进程峰值显存 **`allocated=5.963 GB / reserved=6.117 GB`**（严控 `<= 10.5 GB`）；
+  - 每次卸载 Qwen 真实回收 **`5.854 GB`**，跨轮显存泄漏漂移 **`0.0000 GB`**；热切换回 Grounding DINO 仅 `679–705 ms`，推理 `257–285 ms`。
+
+### ✅ 2. 实拍图 6 档暗光与运动模糊退化消融（`scripts/eval_lowlight_blur_5070.py` -> `results/lowlight_blur_robustness_5070.json`）
+- 在 9 张测距真值实拍图（水瓶×3 / 盒子×3 / 收纳包×3）与 18 张真实巡检抓拍图上共跑 **162 帧真实 5070 CUDA 推理**：
+  - 中弱光与暗光移动场景下按类阈值全面占优：9 图 `low_light` (`luma=16.1`) `66.7% vs 55.6%`、`dark_plus_blur` (`luma=39.1`) `55.6% vs 44.4%`；18 图 `dim_indoor` (`luma=45.3`) 前景保持 **`70.2% vs 58.1%` (+12.1pp)**；9 px 运动模糊 9 图保持 `100%` 且深度漂移仅 `4.7%`。
+  - **诚实负结果与安全边界**：极暗（`very_dark`，`luma < 11/255`）下 Depth Anything V2 相对深度漂移飙升至 **`26.4%–70.8%`**，且水瓶置信度跌入 `0.30–0.34` 导致按类阈值 `0.35` 略低于固定 `0.30`（`4/9 vs 5/9`）；工程上明确 `luma < 20` 必须触发照度告警或降速停行。
+
+### ✅ 3. 18 张真实巡检图 LEDGER 3D 序列实测（`scripts/eval_ledger_real_frames_5070.py` -> `results/ledger_real_frames_5070.json`）
+- **序列 1（4 圈方形巡检 14 张真图 `loop_25..28`）**：真实 5070 前景检出 `27` 框（滤除 `40` 个背景框）→ LEDGER 跨轮去重合并为 **`17` 个 3D 实例**（压缩 `37.0%`，例如同角 `收纳包#1` 跨 4 圈稳定合并 4 次、`电线#3` 合并 3 次，`210.9 ms/帧`）；自然语言查账 **`0.59 ms`**，复访空视野 2 帧精准翻转 `moved_or_cleared`。
+- **序列 2（走廊定时抓拍 4 张真图 `snap_001..022`）**：前景检出 `19` 框（滤除 `22` 个背景框）→ 沿走廊映射为 `19` 个独立空间实例（无误合并，`215.8 ms/帧`），查账 **`0.46 ms`**，定向复巡 `2.51 m`，视锥翻转验证通过。
+
+### 🧪 验收
+- `scripts/verify_epcare_z3_mutants.py`：**`z3 可用: True`，10/10 击杀**；
+- 全量 `pytest`：**59/59 PASSED**。
