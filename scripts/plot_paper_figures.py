@@ -6,6 +6,7 @@
   - fig3_return_and_ledger_map.{png,pdf}: 19m 自动返航误差收敛轨迹 + LEDGER 3D 物体记忆平面图
   - fig4_f3_tidybot_qwen4.{png,pdf}: F3 TidyBot 96 英文 + 40 中文场景（Qwen2.5-3B vs Qwen4-35B-A3B vs 论文云端基线）
   - fig5_5070_robustness_vram.{png,pdf}: RTX 5070 162 帧暗光/模糊消融 + 12GB 单槽位显存互斥周期曲线
+  - fig6_dart_ablation_and_mask.{png,pdf}: DART (SAM3) 分辨率/提示词消融 + 9 图实拍掩码接触点误差对比
 
 用法：
   python scripts/plot_paper_figures.py --out-dir docs/paper_figures
@@ -571,6 +572,113 @@ def plot_fig5_robustness_and_vram(out_dir: str) -> list[str]:
     return _save_both(fig, out_dir, "fig5_5070_robustness_vram")
 
 
+def plot_fig6_dart_ablation(out_dir: str) -> list[str]:
+    """Fig 6: Real RTX 5070 DART (SAM3) Resolution/Prompt Ablation & 9-Image Mask Ground-Contact MAE."""
+    dart_sum = json.load(open(os.path.join(ROOT, "results", "dart_5070_ablation_summary.json"), encoding="utf-8"))
+    mask_ab = json.load(open(os.path.join(ROOT, "results", "mask_ranging_ablation_dart_5070.json"), encoding="utf-8"))
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.6, 4.2), gridspec_kw={"width_ratios": [1.18, 1.02]})
+
+    # Panel A: DART Resolution & Prompt Progression vs LocateAnything-3B & GDINO Joint 5070
+    arm_map = {a["name"]: a for a in dart_sum["gt30_arms"]}
+    labels_a = [
+        "LA-3B\n(7.98 GB)",
+        "DART 644\nGDINO-p",
+        "DART 798\nGDINO-p",
+        "DART 1008\nGDINO-p",
+        "DART 798\n4-noun",
+        "DART 1008\n4-noun",
+        "DART 1008\nCanon",
+        "GDINO\nJoint 5070",
+    ]
+    map_vals = [
+        0.0688,
+        arm_map["dart_5070_640_gdino_prompt"]["mAP_50"],
+        arm_map["dart_5070_800_gdino_prompt"]["mAP_50"],
+        arm_map["dart_5070_1008_gdino_prompt"]["mAP_50"],
+        arm_map["dart_5070_800_4cls"]["mAP_50"],
+        arm_map["dart_5070_1008_4cls"]["mAP_50"],
+        arm_map["dart_5070_1008_canon_official"]["mAP_50"],
+        0.5153,
+    ]
+    bottle_vals = [
+        0.1927,
+        arm_map["dart_5070_640_gdino_prompt"]["bottle_ap"],
+        arm_map["dart_5070_800_gdino_prompt"]["bottle_ap"],
+        arm_map["dart_5070_1008_gdino_prompt"]["bottle_ap"],
+        arm_map["dart_5070_800_4cls"]["bottle_ap"],
+        arm_map["dart_5070_1008_4cls"]["bottle_ap"],
+        arm_map["dart_5070_1008_canon_official"]["bottle_ap"],
+        1.0000,
+    ]
+    x = np.arange(len(labels_a))
+    w = 0.36
+    b1 = ax1.bar(x - w / 2, [v * 100 for v in map_vals], width=w,
+                 color=[COLORS["red"]] + [COLORS["green"]] * 6 + [COLORS["blue"]],
+                 alpha=0.88, edgecolor="#1E293B", label="Class-Aware mAP@0.5 (%)")
+    b2 = ax1.bar(x + w / 2, [v * 100 for v in bottle_vals], width=w,
+                 color=COLORS["sky"], alpha=0.72, edgecolor="#1E293B", label="Water Bottle AP@0.5 (%)")
+    for bar, v in zip(b1, map_vals):
+        ax1.text(bar.get_x() + bar.get_width() / 2.0, v * 100 + 1.5, f"{v*100:.1f}",
+                 ha="center", va="bottom", fontsize=6.6, fontweight="bold")
+    for bar, v in zip(b2, bottle_vals):
+        ax1.text(bar.get_x() + bar.get_width() / 2.0, v * 100 + 1.5, f"{v*100:.0f}",
+                 ha="center", va="bottom", fontsize=6.4, color="#0369A1")
+
+    ax1.set_ylim(0, 118)
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(labels_a, fontsize=6.8)
+    ax1.set_ylabel("AP@0.5 / mAP@0.5 (%)")
+    ax1.set_title("(a) DART (SAM3) Resolution & Prompt Ablation (GT30, 5070)")
+    ax1.grid(axis="y", linestyle=":", alpha=0.45)
+    ax1.legend(loc="upper left", fontsize=7.4, frameon=True, framealpha=0.95)
+    ax1.text(
+        0.02, 0.77,
+        "DART 1008px VRAM: 3.73-3.90 GB\n4.5x mAP / 9x speed vs LA-3B\nHonest gap vs GDINO: 21x14px pouches",
+        transform=ax1.transAxes, va="top", ha="left", fontsize=6.9, color="#065F46",
+        bbox={"boxstyle": "round,pad=0.25", "fc": "#ECFDF5", "ec": COLORS["green"], "lw": 0.8},
+    )
+    ax1.spines["top"].set_visible(False)
+    ax1.spines["right"].set_visible(False)
+
+    # Panel B: 9-Image Pixel Ground-Contact Error (GDINO BBox vs DART BBox vs DART Mask p95/p80)
+    per_img = mask_ab["per_image"]
+    obj_en = {"水瓶": "Bottle", "盒子": "Box", "收纳包": "Pouch"}
+    x_lbls = [f"{obj_en.get(r['object'], r['object'])}\n{r['distance_m']:.1f}m" for r in per_img]
+    err_g = [float(r["err_gdino_px"]) for r in per_img]
+    err_db = [float(r["err_bbox_px"]) for r in per_img]
+    err_dm = [float(r["err_mask_px"]) for r in per_img]
+
+    x2 = np.arange(len(per_img))
+    w2 = 0.27
+    ax2.bar(x2 - w2, err_g, width=w2, color=COLORS["slate"], alpha=0.82, edgecolor="#1E293B",
+            label=f"GDINO BBox y2 (MAE {mask_ab['gdino_bbox_mae_px']:.2f} px)")
+    ax2.bar(x2, err_db, width=w2, color=COLORS["blue"], alpha=0.88, edgecolor="#1E293B",
+            label=f"DART BBox y2 (MAE {mask_ab['dart_bbox_mae_px']:.2f} px)")
+    ax2.bar(x2 + w2, err_dm, width=w2, color=COLORS["orange"], alpha=0.90, edgecolor="#1E293B",
+            label=f"DART Mask p95/p80 (MAE {mask_ab['dart_mask_bottom_mae_px']:.2f} px)")
+
+    ax2.annotate(
+        "Close cylindrical 0.6m:\n6.1 px -> 2.0 px (3.05x better)",
+        xy=(0 + w2, err_dm[0] + 0.15), xytext=(1.35, 5.15),
+        fontsize=7.2, fontweight="bold", color="#047857",
+        bbox={"boxstyle": "round,pad=0.25", "fc": "#ECFDF5", "ec": COLORS["green"], "lw": 0.85},
+        arrowprops={"arrowstyle": "->", "color": COLORS["green"], "lw": 1.0},
+    )
+    ax2.set_ylim(0, 7.6)
+    ax2.set_xticks(x2)
+    ax2.set_xticklabels(x_lbls, fontsize=6.9)
+    ax2.set_ylabel("Ground-Contact Vertical Error |v_pred - v_gt| (px)")
+    ax2.set_title("(b) 9-Image Real Mask Contact vs BBox Error (9/9 Matched)")
+    ax2.grid(axis="y", linestyle=":", alpha=0.45)
+    ax2.legend(loc="upper right", fontsize=6.9, frameon=True, framealpha=0.95)
+    ax2.spines["top"].set_visible(False)
+    ax2.spines["right"].set_visible(False)
+
+    fig.tight_layout(w_pad=2.0)
+    return _save_both(fig, out_dir, "fig6_dart_ablation_and_mask")
+
+
 def main():
     ap = argparse.ArgumentParser(description="生成 EPCare 300 DPI 论文级图表")
     ap.add_argument("--out-dir", default=os.path.join(ROOT, "docs", "paper_figures"))
@@ -595,6 +703,10 @@ def main():
         os.path.join(ROOT, "results", "vram_mutex_5070_bench.json")
     ):
         out_files.extend(plot_fig5_robustness_and_vram(args.out_dir))
+    if os.path.exists(os.path.join(ROOT, "results", "dart_5070_ablation_summary.json")) and os.path.exists(
+        os.path.join(ROOT, "results", "mask_ranging_ablation_dart_5070.json")
+    ):
+        out_files.extend(plot_fig6_dart_ablation(args.out_dir))
     print(f"论文级 300 DPI 图表生成完成 ({len(out_files)} 个文件) -> {args.out_dir}")
     for p in out_files:
         print(f"  - {os.path.relpath(p, ROOT)} ({os.path.getsize(p):,} bytes)")
