@@ -19,6 +19,9 @@
 | 2026-12-02 (Antigravity-5070) | 62 | 4 | 5 | 28 | `2026-12-02/antigravity-epcare-5070-2026-12-02.md` |
 | 2026-12-05 (Antigravity-5070) | 143 | 2 | 11 | 49 | `2026-12-05/antigravity-epcare-5070-2026-12-05.md` |
 | 2026-12-08 (Antigravity-5070) | 130 | 2 | 14 | 56 | `2026-12-08/antigravity-epcare-5070-2026-12-08.md` |
+| 2026-12-13 (Antigravity-5070) | 231 | 1 | 3 | 126 | `2026-12-13/antigravity-epcare-5070-2026-12-13.md` |
+| 2026-12-14 (Antigravity-5070) | 80 | 3 | 3 | 33 | `2026-12-14/antigravity-epcare-5070-2026-12-14.md` |
+| 2026-12-15 (Antigravity-5070) | 454 | 4 | 23 | 201 | `2026-12-15/antigravity-epcare-5070-2026-12-15.md` |
 
 > 说明：
 > - `2026-11-30 (5070)` 为 Windows RTX 5070 主机侧 ZCode 完整会话 `session_295102c697a4cce9c0ad6cd0e503d1a7`（涵盖 11/16–12/01）；

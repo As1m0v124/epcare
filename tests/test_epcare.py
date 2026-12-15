@@ -1835,6 +1835,98 @@ def test_eval_tidybot_openai_compat_client_and_think_strip(monkeypatch):
     assert out2 == "Put clothes in hamper."
 
 
+def test_assess_frame_illumination_redline():
+    """验证基于 5070 162 帧暗光消融标定的照度安全红线（luma < 20 触发 very_dark_stop 告警）。"""
+    import io
+    from PIL import Image
+    from backend import ml
+
+    def _make_jpg(val: int) -> bytes:
+        buf = io.BytesIO()
+        Image.new("RGB", (64, 48), (val, val, val)).save(buf, format="JPEG")
+        return buf.getvalue()
+
+    dark = ml.assess_frame_illumination(_make_jpg(8))
+    assert dark["low_light_warning"] is True
+    assert dark["status"] == "very_dark_stop"
+    assert dark["mean_luma"] < ml.LOW_LIGHT_LUMA_REDLINE
+
+    dim = ml.assess_frame_illumination(_make_jpg(35))
+    assert dim["low_light_warning"] is False
+    assert dim["status"] == "dim"
+
+    ok = ml.assess_frame_illumination(_make_jpg(140))
+    assert ok["low_light_warning"] is False
+    assert ok["status"] == "ok"
+
+
+def test_tidy_rules_openai_compat_and_fallback(monkeypatch):
+    """验证 backend/ml.py tidy_rules 优先接入 LLM_API_BASE（Qwen4-35B），异常时安全回退规则归纳。"""
+    import io
+    import json as _json
+    import urllib.request
+    from backend import ml
+
+    examples = [("矿泉水瓶", "餐桌"), ("药盒", "床头柜")]
+    monkeypatch.setenv("LLM_API_BASE", "http://127.0.0.1:8088/v1")
+    monkeypatch.setenv("LLM_MODEL_NAME", "qwen4-35b-a3b")
+    monkeypatch.delenv("ENABLE_LLM", raising=False)
+
+    class _FakeResp:
+        def __init__(self, payload: dict):
+            self._buf = _json.dumps(payload, ensure_ascii=False).encode("utf-8")
+
+        def read(self):
+            return self._buf
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+    seen_urls = []
+
+    def fake_urlopen(req, timeout=30.0):
+        seen_urls.append(req.full_url)
+        return _FakeResp({
+            "choices": [{"message": {"content": "<think>归纳中</think>\n饮品放餐桌，常用药品放床头柜。"}}]
+        })
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    res = ml.tidy_rules(examples)
+    assert seen_urls == ["http://127.0.0.1:8088/v1/chat/completions"]
+    assert res["rules"] == "饮品放餐桌，常用药品放床头柜。"
+    assert "qwen4-35b-a3b" in res["model"]
+
+    # 远端断开时优雅回退至规则归纳
+    def fake_fail(req, timeout=30.0):
+        raise OSError("connection refused")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_fail)
+    fb = ml.tidy_rules(examples)
+    assert fb["model"] == "规则回退"
+    assert "餐桌" in fb["rules"] and "床头柜" in fb["rules"]
+
+
+def test_api_eval_surfaces_qwen4_and_5070_benchmarks(tmp_path, monkeypatch):
+    """验证 /api/eval 接口透出最新 Qwen4-35B F3 全量实测与 5070 专项评测结果（仅隔离 DB，读取真实 results/）。"""
+    monkeypatch.setattr(backend_db, "DB_PATH", str(tmp_path / "eval_api_test.db"))
+    backend_db.init()
+    client = TestClient(backend_app.app)
+    _login(client, "admin", "admin123")
+    r = client.get("/api/eval")
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert "F3 TidyBot(96 · Qwen4-35B)" in data
+    assert data["F3 TidyBot(96 · Qwen4-35B)"]["summarization_acc"] == 91.5
+    assert "F3 中文场景(40 · Qwen4-35B)" in data
+    assert data["F3 中文场景(40 · Qwen4-35B)"]["summarization_acc"] == 99.2
+    assert "5070 12GB 显存互斥" in data
+    assert "5070 暗光/模糊消融" in data
+
+
+
 
 
 

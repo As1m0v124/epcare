@@ -1,6 +1,6 @@
 {
   "harness_version": "sim2real_stress_v1",
-  "ts": "2026-12-15T04:04:38",
+  "ts": "2026-12-15T12:49:23",
   "control_mode": "sim_replay",
   "z3_strict": true,
   "z3_available": true,
@@ -9,7 +9,7 @@
     "wood",
     "carpet"
   ],
-  "elapsed_s": 0.192,
+  "elapsed_s": 0.168,
   "summary": {
     "scenarios_total": 20,
     "scenarios_passed": 20,

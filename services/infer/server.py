@@ -268,6 +268,7 @@ async def find(request: Request, image: UploadFile = File(...), query: str = For
             depth_b64 = base64.b64encode(png).decode()
 
     vram = dart_mod.cuda_vram_stats()
+    illum = ml.assess_frame_illumination(raw)
     record = {
         "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "client": request.client.host if request.client else None,
@@ -275,6 +276,7 @@ async def find(request: Request, image: UploadFile = File(...), query: str = For
         "image_bytes": len(raw), "image_sha256": digest,
         "n_boxes": len(items), "latency_ms": latency_ms, "with_depth": bool(with_depth),
         "model": model_tag, "device": ml.DEVICE, "vram_peak_gb": vram.get("peak_gb"),
+        "mean_luma": illum["mean_luma"], "low_light_warning": illum["low_light_warning"],
     }
     LOG.write(record)
     return {
@@ -282,6 +284,7 @@ async def find(request: Request, image: UploadFile = File(...), query: str = For
         "count": len(items), "items": items,
         "latency_ms": latency_ms, "model": model_tag, "device": ml.DEVICE,
         "vram": vram,
+        "illumination": illum,
         "annotated_jpg_base64": annotated,
         "annotated_path": os.path.relpath(out_path, ROOT),
         "depth_png_base64": depth_b64,

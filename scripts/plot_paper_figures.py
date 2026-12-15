@@ -4,6 +4,8 @@
   - fig1_ranging_residuals.{png,pdf}: F1 跨材质单目测距残差箱线图与 Method A/B/C 对比
   - fig2_f2_pareto_frontier.{png,pdf}: F2 开放词汇检测延迟-mAP 帕累托前沿 + 按类阈值消融
   - fig3_return_and_ledger_map.{png,pdf}: 19m 自动返航误差收敛轨迹 + LEDGER 3D 物体记忆平面图
+  - fig4_f3_tidybot_qwen4.{png,pdf}: F3 TidyBot 96 英文 + 40 中文场景（Qwen2.5-3B vs Qwen4-35B-A3B vs 论文云端基线）
+  - fig5_5070_robustness_vram.{png,pdf}: RTX 5070 162 帧暗光/模糊消融 + 12GB 单槽位显存互斥周期曲线
 
 用法：
   python scripts/plot_paper_figures.py --out-dir docs/paper_figures
@@ -376,6 +378,194 @@ def plot_fig3_return_and_ledger(out_dir: str) -> list[str]:
     return _save_both(fig, out_dir, "fig3_return_and_ledger_map")
 
 
+def plot_fig4_f3_qwen4(out_dir: str) -> list[str]:
+    """Fig 4: F3 TidyBot Scaling (Qwen2.5-3B vs Local Qwen4-35B-A3B vs Paper Cloud Baseline)."""
+    en3 = json.load(open(os.path.join(ROOT, "results", "tidybot_f3_96.json"), encoding="utf-8"))
+    en4 = json.load(open(os.path.join(ROOT, "results", "tidybot_f3_96_qwen4_35b.json"), encoding="utf-8"))
+    zh3 = json.load(open(os.path.join(ROOT, "results", "tidybot_f3_40_zh.json"), encoding="utf-8"))
+    zh4 = json.load(open(os.path.join(ROOT, "results", "tidybot_f3_40_zh_qwen4_35b.json"), encoding="utf-8"))
+
+    # Count exact 100% scenarios from Qwen4 CSVs
+    def _perfect_count(csv_name: str) -> tuple[int, int]:
+        p = os.path.join(ROOT, "results", csv_name)
+        if not os.path.exists(p):
+            return 0, 0
+        rows = list(csv.DictReader(open(p, encoding="utf-8")))
+        perf = sum(1 for r in rows if float(r["accuracy"]) >= 0.999)
+        return perf, len(rows)
+
+    en4_perf, en4_tot = _perfect_count("tidybot_summarization_96_qwen4_35b.csv")
+    zh4_perf, zh4_tot = _perfect_count("tidybot_summarization_40_zh_qwen4_35b.csv")
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.2, 4.1), gridspec_kw={"width_ratios": [1.3, 1.0]})
+
+    # Panel A: 96 English Scenarios
+    models_en = [
+        "Qwen2.5-3B\n(Local FP16)",
+        "Qwen4-35B-A3B\n(Local 12GB + DFlash2)",
+        "text-davinci-003\n(TidyBot Paper Cloud)",
+    ]
+    ex_en = [en3["examples_only_acc"], en4["examples_only_acc"], en4["paper"]["examples_only"]]
+    sm_en = [en3["summarization_acc"], en4["summarization_acc"], en4["paper"]["summarization"]]
+    x = np.arange(len(models_en))
+    w = 0.34
+    b1 = ax1.bar(x - w / 2, ex_en, width=w, color=COLORS["slate"], alpha=0.80, edgecolor="#1E293B", label="Examples Only")
+    b2 = ax1.bar(x + w / 2, sm_en, width=w, color=[COLORS["sky"], COLORS["green"], COLORS["orange"]], alpha=0.92, edgecolor="#1E293B", label="Summarize -> Infer")
+    ax1.axhline(91.2, color=COLORS["orange"], linestyle="--", linewidth=1.3, alpha=0.85, label="Paper Summarization (91.2%)")
+
+    for bars in (b1, b2):
+        for bar in bars:
+            h = bar.get_height()
+            ax1.text(bar.get_x() + bar.get_width() / 2.0, h + 1.4, f"{h:.1f}%",
+                     ha="center", va="bottom", fontsize=8.0, fontweight="bold")
+
+    ax1.annotate(
+        f"+27.2 pp vs 3B\n(+0.3 pp vs Paper)\n{en4_perf}/{en4_tot} exact 100%",
+        xy=(1 + w / 2, sm_en[1] + 5.0), xytext=(0.32, 102.0),
+        fontsize=7.6, fontweight="bold", color="#047857",
+        bbox={"boxstyle": "round,pad=0.3", "fc": "#ECFDF5", "ec": COLORS["green"], "lw": 0.9},
+        arrowprops={"arrowstyle": "->", "color": COLORS["green"], "lw": 1.1},
+    )
+    ax1.set_ylim(0, 118)
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(models_en, fontsize=8.3)
+    ax1.set_ylabel("Unseen Object Placement Accuracy (%)")
+    ax1.set_title("(a) TidyBot 96 English Scenarios (Offline 12GB Beats Paper)")
+    ax1.grid(axis="y", linestyle=":", alpha=0.45)
+    ax1.legend(loc="lower right", fontsize=7.6, frameon=True, framealpha=0.93)
+    ax1.spines["top"].set_visible(False)
+    ax1.spines["right"].set_visible(False)
+
+    # Panel B: 40 Chinese Home Scenarios
+    models_zh = ["Qwen2.5-3B\n(Local FP16)", "Qwen4-35B-A3B\n(Local 12GB + DFlash2)"]
+    ex_zh = [zh3["examples_only_acc"], zh4["examples_only_acc"]]
+    sm_zh = [zh3["summarization_acc"], zh4["summarization_acc"]]
+    x2 = np.arange(len(models_zh))
+    b3 = ax2.bar(x2 - w / 2, ex_zh, width=w, color=COLORS["slate"], alpha=0.80, edgecolor="#1E293B", label="Examples Only")
+    b4 = ax2.bar(x2 + w / 2, sm_zh, width=w, color=[COLORS["sky"], COLORS["green"]], alpha=0.92, edgecolor="#1E293B", label="Summarize -> Infer")
+    for bars in (b3, b4):
+        for bar in bars:
+            h = bar.get_height()
+            ax2.text(bar.get_x() + bar.get_width() / 2.0, h + 1.0, f"{h:.1f}%",
+                     ha="center", va="bottom", fontsize=8.2, fontweight="bold")
+    ax2.text(
+        0.5, 0.36,
+        f"Qwen4-35B-A3B ZH40 Highlights:\n"
+        f"- Examples Only: +9.2 pp (88.3% -> 97.5%)\n"
+        f"- Summarization: {zh4_perf}/{zh4_tot} scenarios 100%\n"
+        f"  (119/120 unseen objects correct = 99.2%)\n"
+        f"- Latency: {zh4['mean_req_ms']/1000:.2f} s/req, DFlash2 86-91%",
+        transform=ax2.transAxes, ha="center", va="center", fontsize=7.5,
+        bbox={"boxstyle": "round,pad=0.35", "fc": "#F8FAFC", "ec": "#94A3B8", "lw": 0.85},
+    )
+    ax2.set_ylim(50, 114)
+    ax2.set_xticks(x2)
+    ax2.set_xticklabels(models_zh, fontsize=8.3)
+    ax2.set_ylabel("Unseen Object Placement Accuracy (%)")
+    ax2.set_title("(b) Self-Built 40 Chinese Elder-Care Scenarios")
+    ax2.grid(axis="y", linestyle=":", alpha=0.45)
+    ax2.legend(loc="lower center", ncol=2, fontsize=7.5, frameon=True, framealpha=0.95)
+    ax2.spines["top"].set_visible(False)
+    ax2.spines["right"].set_visible(False)
+
+    fig.tight_layout(w_pad=2.0)
+    return _save_both(fig, out_dir, "fig4_f3_tidybot_qwen4")
+
+
+def plot_fig5_robustness_and_vram(out_dir: str) -> list[str]:
+    """Fig 5: RTX 5070 162-Frame Low-Light/Blur Robustness & 12GB VRAM Single-Slot Mutex."""
+    rob = json.load(open(os.path.join(ROOT, "results", "lowlight_blur_robustness_5070.json"), encoding="utf-8"))
+    vram = json.load(open(os.path.join(ROOT, "results", "vram_mutex_5070_bench.json"), encoding="utf-8"))
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 4.1), gridspec_kw={"width_ratios": [1.15, 1.05]})
+
+    # Panel A: 6-Tier Low-Light & Motion Blur (GT9 recall + DA-V2 Depth Drift %)
+    modes = ["clean", "motion_blur_k9", "dim_indoor", "dark_plus_blur", "low_light", "very_dark"]
+    m_lbls = ["Clean\n(L=116)", "Blur k=9\n(L=116)", "Dim\n(L=39)", "Dim+Blur\n(L=39)", "LowLight\n(L=16)", "VeryDark\n(L=9)"]
+    gt9 = rob["ranging_gt9_ablation"]
+    rec_fix = [gt9[m]["fixed_0.30_recall"] * 100.0 for m in modes]
+    rec_cls = [gt9[m]["per_class_thr_recall"] * 100.0 for m in modes]
+    drift = [gt9[m]["depth_rel_drift_vs_clean"] * 100.0 for m in modes]
+
+    x = np.arange(len(modes))
+    w = 0.35
+    ax1.axvspan(3.55, 5.5, color=COLORS["red"], alpha=0.09, zorder=0)
+    ax1.bar(x - w / 2, rec_fix, width=w, color=COLORS["slate"], alpha=0.78, edgecolor="#1E293B", label="Recall @0.30")
+    ax1.bar(x + w / 2, rec_cls, width=w, color=COLORS["blue"], alpha=0.88, edgecolor="#1E293B", label="Recall Per-Class")
+    ax1.set_ylim(0, 130)
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(m_lbls, fontsize=7.6)
+    ax1.set_ylabel("Target Detection Recall (%)")
+    ax1.set_title("(a) 6-Tier Degradation & DA-V2 Depth Drift (5070)")
+    ax1.grid(axis="y", linestyle=":", alpha=0.45)
+
+    ax1r = ax1.twinx()
+    ax1r.plot(x, drift, color=COLORS["red"], marker="o", linewidth=2.0, markersize=5.5, label="DA-V2 Depth Drift (%)")
+    ax1r.set_ylim(0, 96)
+    ax1r.set_ylabel("DA-V2 Relative Depth Drift (%)", color=COLORS["red"])
+    ax1r.tick_params(axis="y", labelcolor=COLORS["red"])
+    ax1r.annotate(
+        "Safety Redline (L < 20)\nDepth drift 70.8% -> Stop",
+        xy=(5, drift[5]), xytext=(1.85, 65),
+        fontsize=7.3, fontweight="bold", color="#9A3412",
+        bbox={"boxstyle": "round,pad=0.28", "fc": "#FEF2F2", "ec": COLORS["red"], "lw": 0.9},
+        arrowprops={"arrowstyle": "->", "color": COLORS["red"], "lw": 1.1},
+    )
+    h1, l1 = ax1.get_legend_handles_labels()
+    h2, l2 = ax1r.get_legend_handles_labels()
+    ax1.legend(h1 + h2, l1 + l2, loc="upper left", ncol=2, fontsize=7.1, frameon=True, framealpha=0.95)
+    ax1.spines["top"].set_visible(False)
+    ax1r.spines["top"].set_visible(False)
+
+    # Panel B: 12GB Single-Slot VRAM Mutex Lifecycle (2 full gdino <-> Qwen2.5-3B cycles)
+    tl = vram["timeline"]
+    step_lbls = [
+        "Init", "DA-V2", "C1\nGDINO", "C1\nQwen3B", "C1\nUnload",
+        "C2\nGDINO", "C2\nQwen3B", "C2\nUnload", "Restore\nGDINO",
+    ]
+    alloc_gb = [float(t["process_vram"]["allocated_gb"]) for t in tl]
+    res_gb = [float(t["process_vram"]["reserved_gb"]) for t in tl]
+    xs = np.arange(len(tl))
+    ax2.plot(xs, res_gb, color=COLORS["sky"], marker="s", linestyle="--", linewidth=1.5, markersize=4.5, label="CUDA Reserved")
+    ax2.plot(xs, alloc_gb, color=COLORS["blue"], marker="o", linewidth=2.2, markersize=5.5, label="CUDA Allocated")
+    ax2.fill_between(xs, 0, alloc_gb, color=COLORS["blue"], alpha=0.12)
+    ax2.axhline(10.5, color=COLORS["red"], linestyle="--", linewidth=1.4, label="Mutex Cap (10.5 GB)")
+
+    for idx_peak in (3, 6):
+        ax2.text(idx_peak, res_gb[idx_peak] + 0.35, f"{alloc_gb[idx_peak]:.2f} GB",
+                 ha="center", va="bottom", fontsize=7.5, fontweight="bold", color=COLORS["blue"])
+    for idx_low in (4, 7):
+        ax2.annotate(
+            "0.10", xy=(idx_low, alloc_gb[idx_low]), xytext=(0, 14),
+            textcoords="offset points", ha="center", va="bottom",
+            fontsize=6.9, fontweight="bold", color="#047857",
+            bbox={"boxstyle": "round,pad=0.12", "fc": "white", "ec": "none", "alpha": 0.85},
+        )
+
+    s = vram["summary"]
+    ax2.text(
+        0.50, 0.67,
+        f"Process Peak: {s['process_peak_allocated_gb']:.3f} GB (Res: {s['process_peak_reserved_gb']:.3f} GB)  |  "
+        f"Reclaimed: {s['min_reclaimed_after_qwen_gb']:.3f} GB\n"
+        f"Leak Across Cycles: {s['leak_delta_across_cycles_gb']:.4f} GB  |  "
+        f"Hot-restore GDINO: {s['final_gdino_restore_load_ms']:.0f} ms (Infer: {s['final_gdino_infer_ms']:.0f} ms)",
+        transform=ax2.transAxes, ha="center", va="center", fontsize=7.1,
+        bbox={"boxstyle": "round,pad=0.3", "fc": "#ECFDF5", "ec": COLORS["green"], "lw": 0.85},
+    )
+    ax2.set_ylim(0, 13.6)
+    ax2.set_xticks(xs)
+    ax2.set_xticklabels(step_lbls, fontsize=7.2)
+    ax2.set_ylabel("Process GPU VRAM (GB)")
+    ax2.set_title("(b) RTX 5070 12GB Single-Slot VRAM Mutex (2 Cycles)")
+    ax2.grid(axis="y", linestyle=":", alpha=0.45)
+    ax2.legend(loc="upper center", ncol=3, fontsize=7.0, frameon=True, framealpha=0.95)
+    ax2.spines["top"].set_visible(False)
+    ax2.spines["right"].set_visible(False)
+
+    fig.tight_layout(w_pad=2.2)
+    return _save_both(fig, out_dir, "fig5_5070_robustness_vram")
+
+
 def main():
     ap = argparse.ArgumentParser(description="生成 EPCare 300 DPI 论文级图表")
     ap.add_argument("--out-dir", default=os.path.join(ROOT, "docs", "paper_figures"))
@@ -394,6 +584,12 @@ def main():
     out_files.extend(plot_fig1_ranging(args.out_dir))
     out_files.extend(plot_fig2_pareto(args.out_dir, repro_summary))
     out_files.extend(plot_fig3_return_and_ledger(args.out_dir))
+    if os.path.exists(os.path.join(ROOT, "results", "tidybot_f3_96_qwen4_35b.json")):
+        out_files.extend(plot_fig4_f3_qwen4(args.out_dir))
+    if os.path.exists(os.path.join(ROOT, "results", "lowlight_blur_robustness_5070.json")) and os.path.exists(
+        os.path.join(ROOT, "results", "vram_mutex_5070_bench.json")
+    ):
+        out_files.extend(plot_fig5_robustness_and_vram(args.out_dir))
     print(f"论文级 300 DPI 图表生成完成 ({len(out_files)} 个文件) -> {args.out_dir}")
     for p in out_files:
         print(f"  - {os.path.relpath(p, ROOT)} ({os.path.getsize(p):,} bytes)")

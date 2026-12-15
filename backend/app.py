@@ -2633,9 +2633,16 @@ def eval_results(request: Request):
         "coco_f2_full.json": "F2 COCO(全量)",
         "tidybot_f3.json": "F3 TidyBot(20)",
         "tidybot_f3_96.json": "F3 TidyBot(96)",
+        "tidybot_f3_96_qwen4_35b.json": "F3 TidyBot(96 · Qwen4-35B)",
         "tidybot_f3_40_zh.json": "F3 中文场景(40)",
+        "tidybot_f3_40_zh_qwen4_35b.json": "F3 中文场景(40 · Qwen4-35B)",
         "da2k.json": "F1 DA-2K",
         "refcoco.json": "F2 RefCOCO",
+        "ledger_3d_eval.json": "LEDGER 3D 记忆评测",
+        "ledger_real_frames_5070.json": "LEDGER 真实巡检序列(5070)",
+        "sim2real_stress_report.json": "Sim2Real 20场景压测",
+        "vram_mutex_5070_bench.json": "5070 12GB 显存互斥",
+        "lowlight_blur_robustness_5070.json": "5070 暗光/模糊消融",
     }
     for fn, name in mapping.items():
         p = os.path.join(res_dir, fn)

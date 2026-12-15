@@ -1,6 +1,6 @@
 {
   "repro_version": "reprobridge_epcare_v1",
-  "ts": "2026-12-15T04:04:38",
+  "ts": "2026-12-15T12:49:23",
   "elapsed_s": 0.84,
   "all_checks_ok": true,
   "z3_mutants": {
@@ -280,7 +280,7 @@
       "fn": 0
     },
     "query_latency_mean_ms": 0.34,
-    "query_latency_max_ms": 0.47,
+    "query_latency_max_ms": 0.46,
     "recheck_mean_dist_m": 1.64,
     "route_saved_ratio_vs_19m": 0.9139
   },

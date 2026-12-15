@@ -679,3 +679,7 @@ NYU `.mat` 的图像与深度是转置存储（旋转+镜像），还原后 AbsR
     - **TidyBot 96 英文场景**：只看示例 **`46.9% → 66.9%`（`+20.0 pp`）**，先归纳再推断 **`64.3% → 91.5%`（`+27.2 pp`）**，在纯离线消费级 12GB 显卡上首次超越原论文云端 `text-davinci-003` 的 **`91.2%`（`+0.3 pp`）**；总耗时 `2775.4 s`（单请求均值 `9.64 s`），且归纳策略较仅示例净增 **`+24.6 pp`**。
     - **自建 40 中文场景**：只看示例 **`88.3% → 97.5%`（`+9.2 pp`）**，先归纳再推断 **`98.3% → 99.2%`（`+0.9 pp`，39/40 场景满分，120 个未见物品仅错 1 项）**；总耗时 `727.0 s`（单请求均值 `6.06 s`）。
   - `tests/test_epcare.py` 新增单测，全量回归验收 **60/60 PASSED** + **真 Z3 10/10 全击杀** + ReproBridge 复算全绿。
+- **在线工程闭环、顶会图表 v2、护膝真机手册与会话归档**：
+  - **在线闭环接通**：`backend/ml.py` 的 `tidy_rules()` 新增 `LLM_API_BASE`（默认对接 Betelgeuse `:8088` `Qwen4-35B-A3B` 并自动剥离 `<think>`，异常优雅回退至本地 3B / 规则归纳）；将 162 帧暗光消融暴露的诚实安全边界沉淀为 `ml.assess_frame_illumination()`（`luma < 20` 触发 `very_dark_stop` 照度告警）并注入 `services/infer/server.py` `/find` 响应与推理日志；`backend/app.py` `GET /api/eval` 同步透出 `Qwen4-35B` F3、显存互斥、暗光消融与真拍 LEDGER 评测结果；
+  - **顶会 300 DPI 出图扩展至 5 组（10 文件）**：`scripts/plot_paper_figures.py` 新增 `fig4_f3_tidybot_qwen4.{png,pdf}`（展示离线 12GB 首超论文 `91.5% vs 91.2%` 与中文 `99.2%`）与 `fig5_5070_robustness_vram.{png,pdf}`（6 档退化 + `70.8%` 深度红线 + 2 轮显存互斥零泄漏曲线），全部逐图人工核验无重叠遮挡；
+  - **护膝单次验收手册 & 会话归档**：新增 `docs/real_robot_validation_checklist.md`（收口 DART 权重解锁 5 分钟流程 + 护膝单次 25 分钟真机受控 5 项验收），并脱敏归档 `2026-12-13` 至 `2026-12-15` Antigravity 会话至 `agent-sessions/`（0 泄露，索引同步更新）；新增 3 项单测，全量验收 **63/63 PASSED** + **真 Z3 10/10**。
