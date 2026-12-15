@@ -2643,6 +2643,8 @@ def eval_results(request: Request):
         "sim2real_stress_report.json": "Sim2Real 20场景压测",
         "vram_mutex_5070_bench.json": "5070 12GB 显存互斥",
         "lowlight_blur_robustness_5070.json": "5070 暗光/模糊消融",
+        "dart_5070_ablation_summary.json": "F2 DART(SAM3) 5070 全消融",
+        "mask_ranging_ablation_dart_5070.json": "F1 DART 像素掩码接触点消融",
     }
     for fn, name in mapping.items():
         p = os.path.join(res_dir, fn)

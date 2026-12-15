@@ -2,40 +2,22 @@
 
 > 所有无小车/离线任务（前置收口、DART `.venv-dart` 环境、LEDGER 3D 账本、Action Witness 幂等回滚、Sim2Real 20 场景压测、ReproBridge + 5 组 300 DPI 论文图、5070 显存互斥 / 162 帧暗光模糊消融 / 18 图真拍 LEDGER / Qwen4-35B F3 96-EN `91.5%` & 40-ZH `99.2%`）均已完成并推送至分支 `feat/tech-integration-202612`。
 >
-> 当前仅剩 **2 项需人工/真机参与的闭环项**，按本手册可做到 **2 分钟电脑操作 + 1 次 25 分钟低弯腰真机验收** 一次性收口。
+> 当前仅剩 **1 项需真机参与的闭环项**（DART 真权重 `sam3.pt` 与 RTX 5070 全消融已于 2026-12-15 18:06 全部完成并入库），按本手册可做到 **1 次 25 分钟低弯腰真机验收** 一次性收口。
 
 ---
 
-## 一、DART 第三臂权重解锁与一键实测（纯电脑，约 5 分钟，无需真机）
+## 一、DART 第三臂权重解锁与实测（✅ 已完成 · 2026-12-15 18:06 闭环）
 
-Windows RTX 5070 的独立 `.venv-dart`（PyTorch `2.11.0+cu128` + `triton-windows` + `decord` + `mkturkcan/DART`）已安装并通过实卡冒烟验证，唯一卡点为 Hugging Face `facebook/sam3` 人工审批。
-
-1. **申请与下载权重**：
-   - 登录 Hugging Face 访问 `https://huggingface.co/facebook/sam3` 提交访问申请，获批后下载 `sam3.pt` 放至：
-     `models\sam3\sam3.pt`
-2. **确认 5070 显存互斥**（先关闭 `bel-server.exe` 或 `:8010` 中其它重模型，确保空余显存 `>= 9 GB`）。
-3. **一条命令跑通 GT30 实测 + 同集对比 + 掩码测距消融 + 自动刷新论文 Fig 2**：
-   ```powershell
-   # 1) DART 640px 实测 30 帧 GT（含延迟与显存峰值）
-   .\.venv-dart\Scripts\python.exe scripts\det_run.py `
-     --model dart --input-size 640 `
-     --images submission\2026-11-17\evidence\gt30_frames `
-     --out results\det_dart_5070_gt30.jsonl `
-     --labels "水瓶,纸箱,收纳包,拖鞋,电线,药盒"
-
-   # 2) 三臂同集 --by-class 帕累托对比
-   .\ai312\Scripts\python.exe scripts\eval_det_gt.py `
-     --gt submission\2026-12-01\evidence\gt30_gt.jsonl `
-     --det results\det_gdino_gt30.jsonl results\det_gdino_joint_5070_gt30.jsonl results\det_la_30.jsonl results\det_dart_5070_gt30.jsonl `
-     --by-class --ignore-label 其他
-
-   # 3) 掩码底边接触点 vs 框底中点单目测距消融
-   .\.venv-dart\Scripts\python.exe scripts\eval_mask_ranging_ablation.py --use-dart
-
-   # 4) ReproBridge 复算并自动把 Fig 2 目标虚线框升级为 DART 真实星标点
-   .\ai312\Scripts\python.exe scripts\repro_all_metrics.py
-   .\ai312\Scripts\python.exe scripts\plot_paper_figures.py --out-dir docs\paper_figures
-   ```
+- 官方 `models/sam3/sam3.pt`（`3.45 GB`）已在 RTX 5070 `.venv-dart` 完成全部 8 组分辨率/提示词/模式消融与 9 图实拍掩码底边接触点消融：
+  - GT30 实测 JSONL：[det_dart_5070_gt30.jsonl](../results/det_dart_5070_gt30.jsonl)（`1008px` 基准词 `mAP@0.5=0.3075`, `397.1 ms`, `3.90 GB`，全面超越 `LocateAnything-3B`）；
+  - 全消融汇总与掩码接触点消融：[dart_5070_ablation_summary.json](../results/dart_5070_ablation_summary.json)、[mask_ranging_ablation_dart_5070.json](../results/mask_ranging_ablation_dart_5070.json)；
+  - Fig 2 帕累托图已自动刷新为真实 DART 绿星标点（零占位符）。
+- 复现命令保留供审计：
+  ```powershell
+  .\.venv-dart\Scripts\python.exe scripts\det_run.py --model dart --input-size 1008 --images submission\2026-11-17\evidence\gt30_frames --out results\det_dart_5070_gt30.jsonl --labels "水瓶,收纳包,纸箱" --box-thr 0.16 --nms-iou 0.5
+  .\ai312\Scripts\python.exe scripts\repro_all_metrics.py
+  .\ai312\Scripts\python.exe scripts\plot_paper_figures.py --out-dir docs\paper_figures
+  ```
 
 ---
 

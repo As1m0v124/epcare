@@ -158,10 +158,10 @@ def plot_fig2_pareto(out_dir: str, repro_summary: dict) -> list[str]:
 
     # Panel A: Latency vs mAP@0.5 Pareto Frontier
     plot_specs = [
-        ("la", "LocateAnything-3B\n(RTX 5070)", COLORS["red"], "s", (-132, -16)),
-        ("gdino", "GDINO Single-Loop\n(Mac M6)", COLORS["slate"], "^", (-112, 18)),
-        ("gdino_joint", "GDINO Joint+NMS\n(Mac M6)", COLORS["orange"], "D", (12, -26)),
-        ("gdino_joint_5070", "GDINO Joint+NMS\n(RTX 5070)", COLORS["blue"], "o", (-10, -44)),
+        ("la", "LocateAnything-3B\n(RTX 5070)", COLORS["red"], "s", (-142, -12)),
+        ("gdino", "GDINO Single-Loop\n(Mac M6)", COLORS["slate"], "^", (-38, 30)),
+        ("gdino_joint", "GDINO Joint+NMS\n(Mac M6)", COLORS["orange"], "D", (14, 14)),
+        ("gdino_joint_5070", "GDINO Joint+NMS\n(RTX 5070)", COLORS["blue"], "o", (-98, 22)),
     ]
     for key, lbl, col, mk, offset in plot_specs:
         d = arms.get(key) or {}
@@ -187,9 +187,14 @@ def plot_fig2_pareto(out_dir: str, repro_summary: dict) -> list[str]:
     dart_arm = arms.get("dart_5070") or {}
     if dart_arm.get("available"):
         dx, dy = float(dart_arm["steady_ms"]), float(dart_arm["mAP_50"])
-        ax1.scatter([dx], [dy], color=COLORS["green"], marker="*", s=190, edgecolor="#0F172A", linewidth=0.9, zorder=6)
-        ax1.annotate(f"DART (RTX 5070)\n({dx:.1f} ms, {dy:.3f})", xy=(dx, dy), xytext=(10, -14),
-                     textcoords="offset points", fontsize=8.0, fontweight="bold", color=COLORS["green"])
+        ax1.scatter([dx], [dy], color=COLORS["green"], marker="*", s=220, edgecolor="#0F172A", linewidth=0.9, zorder=6)
+        ax1.annotate(
+            f"DART (SAM3 1008px)\nRTX 5070 · 3.90 GB\n({dx:.0f} ms, {dy:.3f})",
+            xy=(dx, dy), xytext=(-142, -16),
+            textcoords="offset points", fontsize=7.6, fontweight="bold", color="#047857",
+            bbox={"boxstyle": "round,pad=0.25", "fc": "#ECFDF5", "ec": COLORS["green"], "lw": 0.85},
+            arrowprops={"arrowstyle": "->", "color": COLORS["green"], "lw": 1.0},
+        )
     else:
         rect = patches.FancyBboxPatch(
             (25, 0.50), 55, 0.16, boxstyle="round,pad=0.02",
@@ -201,7 +206,7 @@ def plot_fig2_pareto(out_dir: str, repro_summary: dict) -> list[str]:
                  ha="center", va="center", fontsize=7.5, color="#047857", fontweight="bold")
 
     ax1.set_xscale("log")
-    ax1.set_xlim(18, 6200)
+    ax1.set_xlim(32, 6800)
     ax1.set_ylim(0.0, 0.72)
     ax1.set_xlabel("Steady-State Latency per Frame (ms, log scale; lower is better)")
     ax1.set_ylabel("Class-Aware mAP@0.5 (GT30)")
