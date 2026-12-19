@@ -1,0 +1,2 @@
+-keep class fi.iki.elonen.** { *; }
+-keep class com.epcare.robot.ui.MainActivity$EpCareJsBridge { *; }

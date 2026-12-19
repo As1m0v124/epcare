@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-store">
+<title>EPCare · 居家地面巡检整理机器人</title>
+<link rel="stylesheet" href="/static/app.css?v=20261205g">
+  <meta name="epcare-web-version" content="1.0.0">
+</head>
+<body>
+
+<div id="login">
+  <div class="card">
+    <div class="login-brand"><span class="brand-dot"></span><h1>EPCare 巡检整理机器人</h1></div>
+    <p class="small" style="margin:6px 0 14px">RoboMaster EP · 单目深度 + 开放词汇定位 + 收纳偏好归纳</p>
+    <input id="lu" placeholder="用户名" autocomplete="username" style="width:100%;margin:5px 0">
+    <input id="lp" type="password" placeholder="密码" autocomplete="current-password" style="width:100%;margin:5px 0" onkeydown="if(event.key==='Enter')login()">
+    <button class="btn-acc" style="width:100%;margin-top:10px;padding:9px" onclick="login()">登录工作台</button>
+    <p class="small" style="margin:12px 0 0">演示账号：admin/admin123 · caregiver1/care123 · family1/family123</p>
+  </div>
+</div>
+
+<div id="app">
+<header>
+  <div class="header-left">
+    <span class="brand-dot"></span>
+    <b>EPCare</b>
+    <span class="small">居家地面巡检整理机器人</span>
+  </div>
+  <div class="header-right">
+    <span id="who" class="chip"></span>
+    <span id="robotChip" class="chip">机器人：未连接</span>
+    <span id="batChip" class="chip" style="display:none">电量 —</span>
+    <button class="btn-bad" onclick="estop()">⛔ 急停</button>
+    <span id="estopChip" class="chip bad" style="display:none">急停中</span>
+    <button id="clearEstopBtn" class="btn-ok btn-sm" style="display:none" onclick="clearEstop()">解除急停</button>
+    <button class="btn-ghost btn-sm" id="asideToggleBtn" onclick="toggleAside()">💬 助手</button>
+    <button class="btn-ghost btn-sm" onclick="logout()">退出</button>
+  </div>
+</header>
+
+<div class="layout" id="appLayout">
+<nav id="nav">
+  <div class="nav-group">控制与巡检</div>
+  <a data-v="dashboard" class="on">📊 数据看板</a>
+  <a data-v="cockpit">🕹 实时驾驶舱</a>
+  <a data-v="patrol">🧭 巡检与返航</a>
+  <a data-v="find">🔎 找东西</a>
+  <div class="nav-group">家庭与规则</div>
+  <a data-v="rules">🏠 家庭收纳习惯</a>
+  <a data-v="rooms">📍 房间与地标</a>
+  <a data-v="alerts">🚨 告警中心</a>
+  <div class="nav-group">数据与评测</div>
+  <a data-v="datahub">🧪 数据中台</a>
+  <a data-v="evalhub">⚔️ 评估中台</a>
+  <a data-v="eval">📈 复现评测</a>
+  <div class="nav-group">系统</div>
+  <a data-v="device">🔧 设备与安全</a>
+  <a data-v="audit">🧾 审计日志</a>
+</nav>
+
+<main>
+  <!-- 1. 数据看板 -->
+  <section class="view on" id="v-dashboard">
+    <h2>数据看板</h2>
+    <div class="grid g3" id="dashCards"></div>
+    <div class="panel" style="margin-top:12px">
+      <h3>核心能力评测总览</h3>
+      <div class="table-wrap" id="dashMetrics"><div class="small">加载中…</div></div>
+    </div>
+  </section>
+
+  <!-- 2. 实时驾驶舱 -->
+  <section class="view" id="v-cockpit">
+    <h2>实时驾驶舱 <span class="chip acc" id="cockpitMode" style="display:none"></span></h2>
+    <div id="estopBanner" class="estop-banner">
+      <span>⛔ 急停已触发：所有移动/机械臂/爪子动作都会被拒绝（423）。</span>
+      <button class="btn-ok btn-sm" onclick="clearEstop()">解除急停</button>
+    </div>
+
+    <div class="hud-bar">
+      <div class="hud-item"><div class="hud-k">电量</div><div class="hud-v" id="hudBat">—</div></div>
+      <div class="hud-item"><div class="hud-k">航向 Yaw</div><div class="hud-v" id="hudYaw">—</div></div>
+      <div class="hud-item"><div class="hud-k">机械臂 (x,y)</div><div class="hud-v" id="hudArm">—</div></div>
+      <div class="hud-item"><div class="hud-k">机械爪</div><div class="hud-v" id="hudGrip">—</div></div>
+      <div class="hud-item"><div class="hud-k">距基准点</div><div class="hud-v" id="hudHome">—</div></div>
+      <div class="hud-item"><div class="hud-k">遥测延迟</div><div class="hud-v" id="hudAge">—</div></div>
+    </div>
+
+    <div class="grid g-cockpit">
+      <div class="panel">
+        <div id="frameWrap" onclick="document.activeElement&&document.activeElement.blur()">
+          <img id="frame" src="" alt="等待图传画面">
+          <canvas id="overlay"></canvas>
+          <span class="frame-badge" id="frameBadge">MJPEG · 待连接</span>
+        </div>
+        <div class="row between" style="margin-top:10px">
+          <div class="row row-tight">
+            <button class="btn-sm" onclick="refreshFrame(true)">🔄 重连图传</button>
+            <button class="btn-sm" onclick="toggleDepth()" id="depthBtn">🌈 深度图</button>
+            <button class="btn-sm" onclick="captureRangingShot()">📸 抓拍存测距图</button>
+            <button class="btn-sm" onclick="setAnchorHere('驾驶舱设定基准点')">📍 设为基准点</button>
+          </div>
+          <div class="small" id="keyState" style="color:#6ee7b7">等待输入（点击画面激活键盘）</div>
+        </div>
+        <div class="row">
+          <input id="cq" placeholder="输入要检测的物体（如：水瓶 纸箱 收纳包 拖鞋）" style="flex:1" onkeydown="if(event.key==='Enter')runDetect()">
+          <label class="small"><input type="checkbox" id="cqFilterBg" checked> 🎯 过滤背景(≤2.2m)</label>
+          <button class="btn-acc" onclick="runDetect()">🔍 检测当前画面</button>
+        </div>
+        <div class="small">
+          键盘快捷键：底盘 <span class="kbd">W/A/S/D</span> 移动、<span class="kbd">Q/E</span> 转向（按住走/松手停） ·
+          机械臂 <span class="kbd">PgUp/PgDn</span> 前后、<span class="kbd">↑/↓</span> 上下 ·
+          爪子 <span class="kbd">Enter</span> 闭合、<span class="kbd">Backspace</span> 张开
+        </div>
+      </div>
+
+      <div>
+        <div class="panel">
+          <div class="row between row-tight">
+            <h3>底盘遥控</h3>
+            <div class="seg" id="gearSeg">
+              <button data-gear="slow" onclick="setGear('slow')">慢 0.2</button>
+              <button data-gear="mid" class="on" onclick="setGear('mid')">中 0.35</button>
+              <button data-gear="fast" onclick="setGear('fast')">快 0.5</button>
+            </div>
+          </div>
+          <div class="ctrl-grid" id="dpad" style="margin-top:8px" onclick="document.activeElement&&document.activeElement.blur()">
+            <button class="key-btn" data-dir="q">↺ 左转<span class="sub">Q</span></button>
+            <button class="key-btn" data-dir="w">▲ 前进<span class="sub">W</span></button>
+            <button class="key-btn" data-dir="e">右转 ↻<span class="sub">E</span></button>
+            <button class="key-btn" data-dir="a">◀ 左移<span class="sub">A</span></button>
+            <button class="key-btn" data-dir="s">▼ 后退<span class="sub">S</span></button>
+            <button class="key-btn" data-dir="d">右移 ▶<span class="sub">D</span></button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>机械臂 & 机械爪</h3>
+          <div class="row row-tight" id="armpad" onclick="document.activeElement&&document.activeElement.blur()">
+            <button class="key-btn" style="flex:1" data-arm="xm">◀ 后收<span class="sub">PgDn</span></button>
+            <button class="key-btn" style="flex:1" data-arm="xp">前伸 ▶<span class="sub">PgUp</span></button>
+            <button class="key-btn" style="flex:1" data-arm="ym">▼ 下降<span class="sub">↓</span></button>
+            <button class="key-btn" style="flex:1" data-arm="yp">▲ 上升<span class="sub">↑</span></button>
+          </div>
+          <div class="row" id="grabpad" style="margin-top:8px">
+            <button class="btn-ok" style="flex:1" data-grab="open">👐 张开 (BS)</button>
+            <button class="btn-acc" style="flex:1" data-grab="close">✊ 闭合 (Enter)</button>
+            <button style="flex:0.8" data-grab="pause">⏸ 停爪</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>检测结果 & 详细状态</h3>
+          <div id="detBox" class="small" style="margin-bottom:8px">还没有检测结果</div>
+          <div id="stateBox" class="small subpanel">…</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. 巡检与基准点返航 -->
+  <section class="view" id="v-patrol">
+    <h2>巡检任务 · 基准点与自动倒推返航</h2>
+
+    <!-- 基准点与一键返航 -->
+    <div class="panel anchor-card">
+      <div class="row between row-tight">
+        <div>
+          <h3 style="color:#93c5fd;margin-bottom:4px">📍 巡检基准点（HOME ANCHOR）与一键原路返航</h3>
+          <div id="anchorInfo" class="small">正在读取基准点…</div>
+        </div>
+        <div class="row row-tight">
+          <button class="btn-acc" onclick="setAnchorHere('巡检页设定基准点')">📍 设当前位置为基准点</button>
+          <button class="btn-ok" id="btnReturnRev" onclick="runReturnHome('reverse')">🏠 原路倒推返航（倒退）</button>
+          <button class="btn-sm" id="btnReturnTurn" onclick="runReturnHome('turn_back')">🔄 掉头正开返航</button>
+          <button class="btn-ghost btn-sm" onclick="clearAnchor()">清除</button>
+        </div>
+      </div>
+      <div id="anchorPending" class="small" style="margin-top:6px"></div>
+      <div id="returnHomeResult" class="small" style="margin-top:6px"></div>
+    </div>
+
+    <!-- 自定义单程路线 + 自动返航 + 2D 轨迹预览 -->
+    <div class="panel">
+      <div class="row between row-tight">
+        <h3>🧭 自定义单程路线编辑（支持完成后自动原路倒推返回基准点）</h3>
+        <div class="row row-tight">
+          <button class="btn-sm" onclick="rtLoadPreset('oneway1m')">模板：单程 1m</button>
+          <button class="btn-sm" onclick="rtLoadPreset('lshape')">模板：L 形单程</button>
+          <button class="btn-sm" onclick="rtLoadPreset('square')">模板：方形一圈</button>
+          <button class="btn-sm" onclick="rtAddStep()">＋ 添加步骤</button>
+          <button class="btn-ghost btn-sm" onclick="rtClear()">清空</button>
+        </div>
+      </div>
+
+      <div class="grid g-patrol" style="margin-top:8px">
+        <div>
+          <div class="row row-tight">
+            <input id="rtName" placeholder="路线名称（如：客厅单程巡检）" style="flex:1">
+            <button class="btn-sm" onclick="rtSave()">💾 保存路线</button>
+            <select id="rtSaved" onchange="rtPickSaved()"><option value="">载入已存路线…</option></select>
+          </div>
+          <div id="rtSteps" style="margin:8px 0;max-height:280px;overflow-y:auto"></div>
+          <div class="subpanel">
+            <div class="row row-tight">
+              <label class="small"><input type="checkbox" id="rtAutoReturn" checked onchange="rtDrawPreview()"> <b>单程完成后自动倒推返回基准点</b></label>
+              <select id="rtReturnMode" onchange="rtDrawPreview()" style="padding:4px 8px;font-size:12px">
+                <option value="reverse" selected>模式：原路倒退（推荐，最稳零掉头误差）</option>
+                <option value="turn_back">模式：掉头 180° 正开返航（摄像头朝前）</option>
+              </select>
+            </div>
+            <div class="row row-tight">
+              <label class="small"><input type="checkbox" id="rtSetAnchor" checked> 出发前自动锁定当前点为基准点</label>
+              <span class="small">速度</span>
+              <input id="rtFwd" type="number" value="0.35" step="0.05" min="0.1" max="1" style="width:68px" onchange="rtDrawPreview()">
+              <span class="small">m/s · 转向</span>
+              <input id="rtTurn" type="number" value="60" step="5" min="10" max="120" style="width:64px" onchange="rtDrawPreview()">
+              <span class="small">°/s</span>
+            </div>
+            <div class="row row-tight">
+              <label class="small"><input type="checkbox" id="rtAutoSnap" checked> <b>📸 巡检中自动定时抓拍</b></label>
+              <span class="small">每</span>
+              <input id="rtSnapInterval" type="number" value="2.0" step="0.5" min="0.5" max="30" style="width:64px">
+              <span class="small">秒一张（存至 results/patrol/）</span>
+              <label class="small"><input type="checkbox" id="rtSnapToRanging"> 同步入测距图库</label>
+            </div>
+            <div class="row row-tight">
+              <label class="small"><input type="checkbox" id="rtAvoidObs"> <b>🛡️ 开启前向自主避障</b></label>
+              <span class="small">触发距离</span>
+              <input id="rtAvoidDist" type="number" value="0.95" step="0.05" min="0.45" max="2.0" style="width:64px">
+              <span class="small">m · 最大侧移</span>
+              <input id="rtAvoidLat" type="number" value="0.75" step="0.05" min="0.30" max="0.85" style="width:64px">
+              <span class="small">m</span>
+              <select id="rtAvoidSurface" style="padding:3px 6px;font-size:12px">
+                <option value="tile" selected>瓷砖</option>
+                <option value="wood">木地板</option>
+                <option value="carpet">地毯</option>
+              </select>
+            </div>
+            <div class="row row-tight">
+              <span class="small">转向补偿系数</span>
+              <input id="rtYawScale" type="number" value="1.00" step="0.01" min="0.80" max="1.35" style="width:74px" title="实测转角偏小就调大（如实测85°填90/85=1.06）">
+              <button class="btn-sm" onclick="saveYawScaleFromPatrol()">应用补偿</button>
+              <button class="btn-sm" onclick="testTurn90('left')">↺ 测左转90°</button>
+              <button class="btn-sm" onclick="testTurn90('right')">↻ 测右转90°</button>
+              <span class="small">（若比90°小，可调大至 1.04–1.10）</span>
+            </div>
+            <div class="row" style="margin-bottom:0">
+              <button class="btn-acc" onclick="rtRun()">▶ 运行真机路线</button>
+              <button onclick="rtPreview()">🧪 校验并推演返航步骤</button>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="row between row-tight">
+            <span class="small"><b>2D 路线与 LEDGER 3D 物体账本</b>（<span style="color:#60a5fa">━━ 去程</span> · <span style="color:#34d399">┅┅ 返航</span> · <span style="color:#f87171">● 基准点</span> · <span style="color:#22c55e">◆ 在位</span> · <span style="color:#94a3b8">◌ 已移走</span> · <span style="color:#f59e0b">◆ 超时</span>）</span>
+          </div>
+          <canvas id="routeCanvas" width="460" height="300"></canvas>
+          <div id="rtCanvasMeta" class="small" style="margin-top:6px">添加步骤后自动渲染轨迹与耗时估算。</div>
+          <div class="subpanel" style="margin-top:8px">
+            <div class="row between row-tight" style="margin-bottom:4px">
+              <span class="small"><b>🧭 LEDGER 3D 持久物体记忆账本</b> <span id="ledgerBadge" class="chip">0 物体</span></span>
+              <span class="row row-tight" style="margin-bottom:0">
+                <select id="ledgerStatusFilter" onchange="loadLedgerObjects()" style="width:105px">
+                  <option value="">全部状态</option>
+                  <option value="present">在位</option>
+                  <option value="moved_or_cleared">已移走</option>
+                  <option value="stale">超时未复核</option>
+                </select>
+                <button class="btn-sm" onclick="loadLedgerObjects()">刷新</button>
+              </span>
+            </div>
+            <div id="ledgerList" class="small">暂无 3D 物体观测记录（开启 ENABLE_LEDGER_3D=1 巡检/找物后自动沉淀）。</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="rtResult" class="subpanel small" style="margin-top:10px">还没有执行记录。可先点上方「模板：L 形单程」查看自动倒推返航效果。</div>
+    </div>
+
+    <!-- 大型障碍物感知与自主避障独立调试面板 -->
+    <div class="panel" style="margin-top:12px">
+      <div class="panel-head">
+        <h3>🛡️ 大型障碍物感知与自主麦轮避障（F2 大件检测 + F1 三扇区净空 + Z3 门控）</h3>
+        <span class="chip" id="oaBadge">待扫描</span>
+      </div>
+      <div class="row row-tight">
+        <label class="small">前行距离(m) <input id="oaDist" type="number" value="1.5" step="0.1" min="0.2" max="6.0" style="width:66px"></label>
+        <label class="small">速度(m/s) <input id="oaSpeed" type="number" value="0.30" step="0.05" min="0.15" max="0.60" style="width:64px"></label>
+        <label class="small">触发距离(m) <input id="oaStopDist" type="number" value="0.95" step="0.05" min="0.45" max="2.0" style="width:66px"></label>
+        <label class="small">最大侧移(m) <input id="oaMaxLat" type="number" value="0.75" step="0.05" min="0.30" max="0.85" style="width:66px"></label>
+        <label class="small">地面
+          <select id="oaSurface">
+            <option value="tile" selected>瓷砖</option>
+            <option value="wood">木地板</option>
+            <option value="carpet">地毯</option>
+          </select>
+        </label>
+        <label class="small"><input type="checkbox" id="oaRejoin" checked> 绕后回中轴线</label>
+        <label class="small"><input type="checkbox" id="oaDryRun"> 演练 (dry-run)</label>
+        <label class="small"><input type="checkbox" id="oaConfirmReal"> 真机确认</label>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <button class="btn-acc" onclick="scanObstacleNow()">👁️ 扫描当前前方障碍与绕行方案</button>
+        <button class="btn-ok" onclick="runAvoidForward()">🛡️ 启动向前自主避障行驶</button>
+        <span id="oaMsg" class="small">可先点「扫描当前前方障碍」在不移动底盘的情况下查看左/中/右扇区净空与绕障方向。</span>
+      </div>
+      <div class="grid g2" style="margin-top:10px">
+        <div class="subpanel">
+          <h3>三扇区净空、绕障决策与执行轨迹</h3>
+          <div id="oaResult" class="small">尚未扫描</div>
+        </div>
+        <div class="subpanel">
+          <h3>避障视觉标注帧（红框阻塞 · 绿色箭头绕行）</h3>
+          <img id="oaShot" style="width:100%;border-radius:8px;display:none">
+        </div>
+      </div>
+    </div>
+
+    <!-- 方形快速巡检 + 房间计划 -->
+    <div class="grid g2" style="margin-top:12px">
+      <div class="panel">
+        <h3>真机快速方形巡检</h3>
+        <div class="row">
+          <span class="small">每边</span><input id="loopSide" type="number" value="0.3" step="0.1" min="0.1" max="0.6" style="width:74px"><span class="small">m</span>
+          <span class="small">前进</span><input id="loopFwd" type="number" value="0.35" step="0.05" min="0.1" max="1" style="width:68px">
+          <span class="small">转向</span><input id="loopTurn" type="number" value="60" step="5" min="10" max="120" style="width:64px">
+          <button class="btn-acc btn-sm" onclick="runPatrolLoop()">跑方形一圈</button>
+        </div>
+        <div class="small" id="loopResult">未运行。开始前确认周围 1.5m 无障碍、电量 &gt;25%。</div>
+      </div>
+      <div class="panel">
+        <h3>房间地标巡检计划</h3>
+        <div class="row">
+          <select id="patrolRoom"></select>
+          <label class="small"><input type="checkbox" id="patrolRehearse"> replay 演练</label>
+          <button class="btn-sm" onclick="makePatrol()">生成计划</button>
+        </div>
+        <div id="patrolResult" class="small">还没有计划</div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:12px">
+      <div class="row between row-tight">
+        <h3>📸 巡检相册（按任务时间文件夹分类，点击查看大图）</h3>
+        <div class="row row-tight">
+          <select id="patrolShotFolder" onchange="loadPatrolShots()" style="padding:4px 8px;font-size:12px">
+            <option value="">全部巡检文件夹</option>
+          </select>
+          <button class="btn-sm" onclick="loadPatrolShots()">🔄 刷新相册</button>
+        </div>
+      </div>
+      <div id="patrolShotMeta" class="small" style="margin-bottom:8px">加载中…</div>
+      <div id="patrolShotGallery" class="shot-grid"></div>
+    </div>
+
+    <div class="panel" style="margin-top:12px">
+      <h3>历史巡检与返航任务</h3>
+      <div class="table-wrap">
+        <table id="taskTable"><thead><tr><th>ID</th><th>类型</th><th>状态</th><th>创建人</th><th>时间</th><th>操作</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. 找东西 -->
+  <section class="view" id="v-find">
+    <h2>找东西 · 开放词汇定位</h2>
+    <div class="panel">
+      <div class="row row-tight">
+        <input id="findQ" placeholder="例如：水瓶 / 纸箱 / 收纳包 / 蓝色的药盒" style="flex:1" onkeydown="if(event.key==='Enter')taskFind()">
+        <label class="small"><input type="checkbox" id="findFilterBg" checked> 🎯 过滤背景(≤2.2m)</label>
+        <button class="btn-acc" onclick="taskFind()">🔎 机器人当前视角寻找</button>
+      </div>
+      <div class="grid g2" style="margin-top:10px">
+        <div class="subpanel"><h3>检测结果</h3><div id="findResult" class="small">还没找过</div></div>
+        <div class="subpanel"><h3>标注截图</h3><img id="findShot" style="width:100%;border-radius:8px;display:none"></div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:12px">
+      <div class="panel-head">
+        <h3>🦾 自主识别 → 视觉伺服对准 → 安全夹取闭环</h3>
+        <span class="chip" id="agPhaseBadge">IDLE</span>
+      </div>
+      <div class="row row-tight">
+        <label class="small">地面
+          <select id="agSurface">
+            <option value="tile" selected>瓷砖 (tile)</option>
+            <option value="wood">木地板 (wood)</option>
+            <option value="carpet">地毯 (carpet)</option>
+          </select>
+        </label>
+        <label class="small">最大距离(m) <input id="agMaxDist" type="number" step="0.1" min="0.5" max="4.0" value="2.2" style="width:68px"></label>
+        <label class="small">最大轮数 <input id="agMaxIters" type="number" min="1" max="15" value="8" style="width:58px"></label>
+        <label class="small"><input type="checkbox" id="agScan" checked> 未见目标扫视</label>
+        <label class="small"><input type="checkbox" id="agDryRun"> 演练 (dry-run)</label>
+        <label class="small"><input type="checkbox" id="agDropAfter"> 夹后放下</label>
+        <label class="small"><input type="checkbox" id="agConfirmReal"> 真机现场安全确认</label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn-ok" id="btnAgStart" onclick="startAutoGrasp()">🦾 启动自主识别夹取</button>
+        <button class="btn-danger" id="btnAgCancel" onclick="cancelAutoGrasp()">⏹ 安全中止并停车</button>
+        <button onclick="releaseAutoGrasp()">📤 放下并回巡检姿态</button>
+        <span id="agMsg" class="small">复用上方查询词：先 5 层前景门控锁定目标 → 转向/横移/缓速逼近 → Z3 C0-C5 门控 → 分段伸臂夹取抬升。</span>
+      </div>
+      <div class="grid g2" style="margin-top:10px">
+        <div class="subpanel">
+          <h3>实时步骤与 Z3 安全门控</h3>
+          <div id="agSummary" class="small" style="margin-bottom:6px">尚未运行</div>
+          <div id="agLog" class="small" style="max-height:240px;overflow-y:auto;line-height:1.55"></div>
+        </div>
+        <div class="subpanel">
+          <h3>视觉伺服实时帧（中心准星 + 目标偏差）</h3>
+          <img id="agShot" style="width:100%;border-radius:8px;display:none">
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:12px">
+      <h3>上传照片找东西（5070 远程推理）</h3>
+      <div class="row">
+        <input id="rfFile" type="file" accept="image/*" style="flex:1">
+        <input id="rfQuery" placeholder="要找什么，例如：水瓶 / 老花镜" style="flex:1">
+        <label class="small"><input type="checkbox" id="rfDepth"> 同时出深度图</label>
+        <button class="btn-acc" onclick="remoteFind()">上传并找</button>
+        <button onclick="remoteFindStatus()">检查服务</button>
+      </div>
+      <div id="rfMsg" class="small">不依赖机器人画面，实验室/宿舍/任意照片都能测。</div>
+      <div class="grid g2" style="margin-top:10px">
+        <div><h3>标注图</h3><img id="rfShot" style="width:100%;border-radius:8px;display:none"><img id="rfDepthImg" style="width:100%;border-radius:8px;display:none;margin-top:8px"></div>
+        <div><h3>结果</h3><div id="rfResult" class="small">还没有上传</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. 家庭收纳习惯 -->
+  <section class="view" id="v-rules">
+    <h2>家庭收纳习惯 · TidyBot 纠偏进化闭环</h2>
+    <div class="grid g2">
+      <div class="panel">
+        <h3>家属示例（每行一条：物品:位置）</h3>
+        <textarea id="ruleEx" style="width:100%;height:120px">白袜子:脏衣篮
+降压药:床头柜
+遥控器:茶几
+拖鞋:门口</textarea>
+        <div class="row"><input id="ruleHouse" value="默认家庭" placeholder="家庭名称" style="flex:1"><button class="btn-acc" onclick="induceRules()">归纳规则</button></div>
+        <div id="ruleResult" class="small">…</div>
+      </div>
+      <div class="panel">
+        <h3>纠偏样本录入（Seen ≥ 3 自动升级硬规则）</h3>
+        <div class="row">
+          <input id="corrItem" placeholder="物品名（如 老花镜）" style="flex:1">
+          <input id="corrPred" placeholder="原预测位置（可选）" style="width:130px">
+          <input id="corrPlace" placeholder="纠正目标位置" style="flex:1">
+        </div>
+        <div class="row row-tight">
+          <span class="small">快捷选位：</span>
+          <button class="btn-sm" onclick="$('#corrPlace').value='床头柜'">床头柜</button>
+          <button class="btn-sm" onclick="$('#corrPlace').value='茶几'">茶几</button>
+          <button class="btn-sm" onclick="$('#corrPlace').value='脏衣篮'">脏衣篮</button>
+          <button class="btn-sm" onclick="$('#corrPlace').value='门口'">门口</button>
+          <button class="btn-sm" onclick="$('#corrPlace').value='书桌'">书桌</button>
+        </div>
+        <div class="row">
+          <button class="btn-acc" onclick="submitCorrection()">提交纠偏</button>
+          <button class="btn-ok" onclick="evolveRules()">影子金丝雀进化</button>
+          <button onclick="loadRules()">刷新</button>
+        </div>
+        <div id="corrMsg" class="small" style="margin-top:6px"></div>
+        <div id="corrList" class="small" style="margin-top:8px">暂无纠偏样本</div>
+      </div>
+    </div>
+    <div class="grid g2" style="margin-top:12px">
+      <div class="panel"><h3>规则版本与一键回滚</h3><div id="ruleVersions" class="small">暂无版本</div></div>
+      <div class="panel"><h3>历史归纳记录</h3><div id="ruleList" class="small">…</div></div>
+    </div>
+  </section>
+
+  <!-- 6. 房间与地标 -->
+  <section class="view" id="v-rooms">
+    <h2>房间与地标</h2>
+    <div class="grid g2">
+      <div class="panel">
+        <h3>添加房间（管理员）</h3>
+        <div class="row"><input id="roomName" placeholder="房间名" style="flex:1"><input id="roomNote" placeholder="备注" style="flex:1"><button onclick="addRoom()">添加</button></div>
+        <h3 style="margin-top:14px">添加地标（管理员）</h3>
+        <div class="row"><select id="lmRoom"></select><input id="lmName" placeholder="地标名" style="flex:1"><input id="lmTag" placeholder="EP 视觉标签 ID" style="flex:1"><button onclick="addLandmark()">添加</button></div>
+      </div>
+      <div class="panel"><h3>现有房间与地标</h3><div id="roomList" class="small">…</div></div>
+    </div>
+  </section>
+
+  <!-- 7. 告警中心 -->
+  <section class="view" id="v-alerts">
+    <h2>告警中心</h2>
+    <div class="panel">
+      <div class="row row-tight">
+        <select id="alertRoom"></select>
+        <select id="alertKind"><option value="cable">电线</option><option value="liquid">水渍</option><option value="big">大件</option><option value="fragile">易碎品</option><option value="other">其他</option></select>
+        <input id="alertDesc" placeholder="说明" style="flex:1"><button class="btn-bad" onclick="addAlert()">拍照告警</button>
+      </div>
+      <div class="table-wrap" style="margin-top:8px">
+        <table id="alertTable"><thead><tr><th>ID</th><th>类型</th><th>说明</th><th>状态</th><th>时间</th><th>操作</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. 评测与数据 -->
+  <section class="view" id="v-eval">
+    <h2>复现评测与数据</h2>
+    <div class="panel">
+      <div class="table-wrap"><table id="evalTable"><thead><tr><th>功能</th><th>指标</th><th>结果</th><th>论文</th></tr></thead><tbody></tbody></table></div>
+      <p class="small" style="margin:8px 0 0">数据来源：results/*.json（由评测脚本实测生成）。</p>
+    </div>
+  </section>
+
+  <!-- 9. 数据中台 -->
+  <section class="view" id="v-datahub">
+    <h2>数据中台 · 多材质测距标定</h2>
+    <div class="grid g3">
+      <div class="panel"><h3>当前锁文件</h3><div id="dhLock" class="small">…</div></div>
+      <div class="panel"><h3>采集配额（目标 ≥30 点）</h3><div id="dhQuota" class="small">…</div></div>
+      <div class="panel"><h3>方法 A / B / C 残差对比</h3><div id="dhABC" class="small">…</div></div>
+    </div>
+    <div class="panel" style="margin-top:12px">
+      <h3>B 地平面标定滑块（预览）</h3>
+      <div class="row">
+        <label class="small">a <input id="dhA" type="range" min="50" max="150" step="0.1" oninput="dhRecalc()"> <span id="dhAV" class="mono">—</span></label>
+        <label class="small">y_h <input id="dhYh" type="range" min="-60" max="140" step="1" oninput="dhRecalc()"> <span id="dhYhV" class="mono">—</span></label>
+        <button class="btn-sm" onclick="dhReset()">恢复锁文件</button>
+      </div>
+      <div id="dhSummary" class="small" style="margin:8px 0">…</div>
+      <div class="row">
+        <button class="btn-acc" onclick="dhCommit(false)">提交重拟合（金丝雀门禁）</button>
+        <button onclick="dhCommit(true)">强制提交</button>
+        <button onclick="loadDataHub()">刷新</button>
+      </div>
+      <div id="dhMsg" class="small"></div>
+    </div>
+    <div class="panel" style="margin-top:12px">
+      <h3>网页标注（抓拍/上传实拍图 + 点击物体底部接触点）</h3>
+      <div class="row">
+        <button class="btn-ok" onclick="captureRangingShot(true)">📸 从机器人当前画面抓拍入库</button>
+        <input id="dhUploadFile" type="file" accept=".jpg,.jpeg,.png">
+        <button onclick="dhUploadImage()">上传本地图</button>
+        <span id="dhUploadMsg" class="small"></span>
+      </div>
+      <div class="row">
+        <select id="dhImg" onchange="dhPickImage()"></select>
+        <label class="small">物体 <input id="dhObj" value="水瓶" style="width:90px"></label>
+        <label class="small">真值 m <input id="dhDist" type="number" step="0.1" value="0.6" style="width:80px"></label>
+        <label class="small">地面 <select id="dhSurface"><option>瓷砖</option><option>木地板</option><option>地垫</option></select></label>
+        <label class="small">光照 <select id="dhLight"><option>白天</option><option>夜晚</option></select></label>
+      </div>
+      <div style="position:relative;display:inline-block;margin-top:8px;max-width:100%">
+        <img id="dhPic" style="max-width:100%;border-radius:8px;cursor:crosshair" onclick="dhClick(event)">
+        <span id="dhDot" style="display:none;position:absolute;width:10px;height:10px;border:2px solid lime;border-radius:50%;transform:translate(-5px,-5px);pointer-events:none"></span>
+      </div>
+      <div id="dhPoint" class="small" style="margin-top:4px">未选点</div>
+      <div class="row"><button class="btn-acc" onclick="dhSavePoint()">保存标注</button><button onclick="dhPickImage()">重置选点</button></div>
+      <div id="dhSaveMsg" class="small"></div>
+    </div>
+    <div class="panel" style="margin-top:12px">
+      <h3>标定点（方法 A 针孔 vs 方法 B 标定 vs 真值）</h3>
+      <div class="table-wrap">
+        <table id="dhTable"><thead><tr><th>文件</th><th>物体</th><th>材质/光照</th><th>v_px</th><th>GT(m)</th><th>A 针孔(m)</th><th>A 误差</th><th>B 预测(m)</th><th>B 误差</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 10. 评估中台 -->
+  <section class="view" id="v-evalhub">
+    <h2>评估中台 · 双模型竞技场 & Z3 安全契约沙盒</h2>
+    <div class="panel">
+      <div class="row between row-tight">
+        <h3>30 帧人工 GT 双模型对比（类别无关定位 AP vs 类别感知 mAP）</h3>
+        <button class="btn-sm" onclick="loadEvalHub()">刷新</button>
+      </div>
+      <div id="ehMeta" class="small" style="margin-bottom:8px">加载中…</div>
+      <div class="table-wrap">
+        <table id="ehSummaryTable">
+          <thead><tr><th>模型</th><th>定位 AP@0.5</th><th>类别感知 mAP@0.5</th><th>类别宏平均 F1</th><th>跨类误命中</th><th>平均耗时</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <span class="small">查看按类别明细：</span>
+        <select id="ehDetailModel" onchange="ehRenderDetail()"></select>
+      </div>
+      <div class="table-wrap">
+        <table id="ehClassTable">
+          <thead><tr><th>类别</th><th>GT</th><th>预测框</th><th>AP@0.5</th><th>最佳 F1（阈值）</th><th>@0.3 TP/FP</th><th>@0.3 R / F1</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:12px">
+      <h3>逐帧三方画框竞技场（GT vs 模型 A vs 模型 B）</h3>
+      <div class="row">
+        <button class="btn-sm" onclick="ehStepFrame(-1)">◀ 上一帧</button>
+        <select id="ehFrame" onchange="ehDrawArena()"></select>
+        <button class="btn-sm" onclick="ehStepFrame(1)">下一帧 ▶</button>
+        <label class="small">模型 A <select id="ehModelA" onchange="ehDrawArena()"></select></label>
+        <label class="small">模型 B <select id="ehModelB" onchange="ehDrawArena()"></select></label>
+        <label class="small">置信度 ≥ <input id="ehThr" type="range" min="0.10" max="0.80" step="0.02" value="0.25" oninput="ehDrawArena()"> <span id="ehThrV" class="mono">0.25</span></label>
+      </div>
+      <div class="small" style="margin:4px 0">配色：<span style="color:#ef4444">■ 水瓶</span> · <span style="color:#22c55e">■ 收纳包</span> · <span style="color:#f59e0b">■ 纸箱</span> · <span style="color:#94a3b8">■ 其他（忽略）</span></div>
+      <div class="grid g3" style="margin-top:8px">
+        <div><div class="small" id="ehCapGT">人工 GT</div><canvas id="ehCanvGT" style="width:100%;border-radius:8px;background:#0a0f1a"></canvas></div>
+        <div><div class="small" id="ehCapA">模型 A</div><canvas id="ehCanvA" style="width:100%;border-radius:8px;background:#0a0f1a"></canvas></div>
+        <div><div class="small" id="ehCapB">模型 B</div><canvas id="ehCanvB" style="width:100%;border-radius:8px;background:#0a0f1a"></canvas></div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:12px">
+      <h3>Z3 动作前安全契约沙盒（C0–C5 实时校验）</h3>
+      <div class="row row-tight">
+        <button class="btn-sm" onclick="ehZ3Preset('safe')">✅ 安全基线</button>
+        <button class="btn-sm" onclick="ehZ3Preset('m01')">M01 测距空</button>
+        <button class="btn-sm" onclick="ehZ3Preset('m02')">M02 贴墙 0.2m</button>
+        <button class="btn-sm" onclick="ehZ3Preset('m03')">M03 刹车超限</button>
+        <button class="btn-sm" onclick="ehZ3Preset('m04')">M04 抓取过远</button>
+        <button class="btn-sm" onclick="ehZ3Preset('m07')">M07 急停中</button>
+      </div>
+      <div class="row">
+        <label class="small">动作 <select id="z3Act"><option value="move">move</option><option value="grab">grab</option></select></label>
+        <label class="small">地面 <select id="z3Surf"><option value="tile">tile</option><option value="wood">wood</option><option value="carpet">carpet</option></select></label>
+        <label class="small">d_pred(m) <input id="z3D" value="0.62" style="width:68px"></label>
+        <label class="small">速度(m/s) <input id="z3V" type="number" step="0.05" value="0.35" style="width:68px"></label>
+        <label class="small">延迟(s) <input id="z3Tau" type="number" step="0.05" value="0.25" style="width:68px"></label>
+        <label class="small">电量(%) <input id="z3Bat" type="number" value="82" style="width:62px"></label>
+        <label class="small">队列 <input id="z3Q" type="number" value="0" style="width:52px"></label>
+        <label class="small">步长x(m) <input id="z3X" type="number" step="0.1" value="0.3" style="width:62px"></label>
+        <label class="small">arm_dx(mm) <input id="z3Arm" type="number" value="40" style="width:62px"></label>
+        <label class="small">du_px <input id="z3Du" type="number" step="0.02" value="0.04" style="width:62px"></label>
+        <label class="small"><input id="z3Estop" type="checkbox"> 急停</label>
+        <button class="btn-acc btn-sm" onclick="ehRunZ3()">校验契约</button>
+      </div>
+      <div id="ehZ3Out" class="small" style="margin-top:8px">点击「校验契约」或预设按钮查看 Z3 判定结果。</div>
+    </div>
+  </section>
+
+  <!-- 11. 设备与安全 -->
+  <section class="view" id="v-device">
+    <h2>设备与安全</h2>
+    <div class="grid g2">
+      <div class="panel">
+        <h3>机器人连接</h3>
+        <div class="row">
+          <button class="btn-acc" onclick="connectRobot('real')">真机（STA）</button>
+          <button onclick="connectRobot('replay')">回放模式（开发）</button>
+          <button class="btn-ghost" onclick="disconnectRobot()">断开</button>
+        </div>
+        <pre id="deviceState" class="small subpanel mono" style="overflow:auto;max-height:240px">…</pre>
+      </div>
+      <div class="panel">
+        <h3>安全限幅参数（管理员）</h3>
+        <div class="row">
+          <label class="small">限速 m/s <input id="limSpeed" type="number" step="0.1" style="width:76px"></label>
+          <label class="small">单次位移 m <input id="limMove" type="number" step="0.1" style="width:76px"></label>
+          <label class="small">机械臂 mm <input id="limArm" type="number" step="5" style="width:76px"></label>
+          <label class="small">转向补偿 <input id="limYawScale" type="number" step="0.01" min="0.80" max="1.35" style="width:76px"></label>
+          <button class="btn-acc btn-sm" onclick="setLimits()">保存</button>
+        </div>
+        <p class="small">急停由服务端强制执行：任何角色均可随时触发；解除急停仅管理员可用。</p>
+      </div>
+    </div>
+    <div class="panel" style="margin-top:12px"><h3>控制审计（最近 20 条）</h3><div id="ctrlAudit" class="small mono">…</div></div>
+  </section>
+
+  <!-- 12. 审计日志 -->
+  <section class="view" id="v-audit">
+    <h2>后端审计日志</h2>
+    <div class="panel"><div id="backendAudit" class="small mono">…</div></div>
+  </section>
+</main>
+
+<aside class="panel" id="asidePanel">
+  <div class="row between row-tight">
+    <h3 style="margin:0">💬 侧边栏助手</h3>
+    <button class="btn-ghost btn-sm" onclick="toggleAside()">收起</button>
+  </div>
+  <div id="assistLog"><div class="msg">你好，我是 EPCare 助手。可以问我：找东西 / 巡检 / 收纳规则 / 机器人状态。</div></div>
+  <div class="row" style="margin:0">
+    <input id="assistQ" placeholder="说点什么…" style="flex:1" onkeydown="if(event.key==='Enter')askAssist()">
+    <button class="btn-acc btn-sm" onclick="askAssist()">发送</button>
+  </div>
+</aside>
+</div>
+</div>
+
+<div id="toast"></div>
+<script src="/static/app.js?v=20261205g"></script>
+</body>
+</html>

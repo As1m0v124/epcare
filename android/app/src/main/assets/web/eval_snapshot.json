@@ -1,0 +1,2201 @@
+{
+  "F1 NYU-D": {
+    "feature": "F1",
+    "model": "depth-anything/Depth-Anything-V2-Small-hf",
+    "dataset": "NYU-D Eigen test",
+    "n": 654,
+    "abs_rel": 0.0624,
+    "delta1": 0.9542,
+    "paper": {
+      "abs_rel": 0.053,
+      "delta1": 0.973
+    },
+    "depth_sign": 1,
+    "device": "mps",
+    "protocol": "MiDaS scale+shift alignment in disparity space; valid GT in (0,10m)",
+    "elapsed_sec": 34.0
+  },
+  "F2 COCO(500)": {
+    "feature": "F2",
+    "model": "IDEA-Research/grounding-dino-tiny",
+    "AP": 43.4,
+    "AP50": 56.2,
+    "n_images": 500,
+    "paper_AP": 48.4,
+    "impl": "HF transformers GroundingDINO (official CUDA ops unavailable on Mac)",
+    "box_thresh": 0.3,
+    "text_thresh": 0.25,
+    "device": "mps",
+    "dataset": "COCO val2017 first 500"
+  },
+  "F2 COCO(全量)": {
+    "feature": "F2",
+    "model": "IDEA-Research/grounding-dino-tiny",
+    "AP": 40.8,
+    "AP50": 53.8,
+    "n_images": 4952,
+    "paper_AP": 48.4,
+    "impl": "HF transformers GroundingDINO (official CUDA ops unavailable on Mac)",
+    "box_thresh": 0.3,
+    "text_thresh": 0.25,
+    "device": "mps",
+    "dataset": "COCO val2017 all 4952 (HF mirror val split)"
+  },
+  "F3 TidyBot(20)": {
+    "feature": "F3",
+    "benchmark": "TidyBot preference (first 20 scenarios)",
+    "model": "qwen2.5-3b",
+    "provider": "local transformers (paper used OpenAI Completion)",
+    "examples_only_acc": 46.7,
+    "summarization_acc": 63.0,
+    "paper": {
+      "examples_only": 78.5,
+      "summarization": 91.2
+    },
+    "n_scenarios": 20,
+    "elapsed_sec": 488.2
+  },
+  "F3 TidyBot(96)": {
+    "feature": "F3",
+    "benchmark": "TidyBot preference (all 96 scenarios)",
+    "model": "qwen2.5-3b",
+    "provider": "local transformers (paper used OpenAI Completion)",
+    "examples_only_acc": 46.9,
+    "summarization_acc": 64.3,
+    "paper": {
+      "examples_only": 78.5,
+      "summarization": 91.2
+    },
+    "n_scenarios": 96,
+    "recovered_from_log": true,
+    "note": "原运行写 CSV 时因 tag 变量 bug 崩溃，准确率从日志逐场景恢复（CSV 明细缺失）"
+  },
+  "F3 TidyBot(96 · Qwen4-35B)": {
+    "feature": "F3",
+    "benchmark": "TidyBot preference (first 96 scenarios)",
+    "model": "qwen4-35b-a3b",
+    "provider": "openai-compat (http://127.0.0.1:8088/v1, mode=auto)",
+    "examples_only_acc": 66.9,
+    "summarization_acc": 91.5,
+    "paper": {
+      "examples_only": 78.5,
+      "summarization": 91.2
+    },
+    "n_scenarios": 96,
+    "elapsed_sec": 2775.4,
+    "mean_req_ms": 9636.8
+  },
+  "F3 中文场景(40)": {
+    "feature": "F3",
+    "benchmark": "TidyBot preference (first 40 scenarios)",
+    "model": "qwen2.5-3b",
+    "provider": "local transformers (paper used OpenAI Completion)",
+    "examples_only_acc": 88.3,
+    "summarization_acc": 98.3,
+    "paper": {
+      "examples_only": 78.5,
+      "summarization": 91.2
+    },
+    "n_scenarios": 40,
+    "elapsed_sec": 835.6
+  },
+  "F3 中文场景(40 · Qwen4-35B)": {
+    "feature": "F3",
+    "benchmark": "TidyBot preference (first 40 scenarios)",
+    "model": "qwen4-35b-a3b",
+    "provider": "openai-compat (http://127.0.0.1:8088/v1, mode=auto)",
+    "examples_only_acc": 97.5,
+    "summarization_acc": 99.2,
+    "paper": {
+      "examples_only": 78.5,
+      "summarization": 91.2
+    },
+    "n_scenarios": 40,
+    "elapsed_sec": 727.0,
+    "mean_req_ms": 6058.1
+  },
+  "F1 DA-2K": {
+    "feature": "F1",
+    "model": "depth-anything/Depth-Anything-V2-Small-hf",
+    "dataset": "DA-2K",
+    "accuracy": 94.78,
+    "paper_accuracy": 95.3,
+    "n_images": 1033,
+    "n_pairs": 2068,
+    "per_scene": {
+      "adverse_style": 94.82,
+      "aerial": 96.39,
+      "indoor": 92.14,
+      "non_real": 98.68,
+      "object": 95.95,
+      "outdoor": 92.15,
+      "transparent_reflective": 93.93,
+      "underwater": 99.15
+    },
+    "device": "mps",
+    "elapsed_sec": 80.5
+  },
+  "F2 RefCOCO": {
+    "feature": "F2",
+    "dataset": "RefCOCO",
+    "max_refs_per_split": 1000,
+    "results": {
+      "testA": {
+        "accuracy": 55.5,
+        "n_refs": 1000,
+        "paper_accuracy": 57.24
+      },
+      "testB": {
+        "accuracy": 43.5,
+        "n_refs": 1000,
+        "paper_accuracy": 43.21
+      },
+      "val": {
+        "accuracy": 52.9,
+        "n_refs": 1000,
+        "paper_accuracy": 50.41
+      }
+    },
+    "device": "mps"
+  },
+  "LEDGER 3D 记忆评测": {
+    "eval_version": "ledger_3d_memory_v1",
+    "ts": "2026-12-15T18:29:01",
+    "seed": 20261213,
+    "noise_model": {
+      "ranging_rel_sigma": 0.0412,
+      "odom_pos_sigma_m": 0.0076,
+      "odom_yaw_sigma_deg": 0.18,
+      "u_norm_sigma": 0.008
+    },
+    "events_total": {
+      "put_back": 5,
+      "moved": 5,
+      "cleared": 5,
+      "scenarios": 3
+    },
+    "baseline_frame_by_frame": {
+      "dedup_accuracy": 0.0,
+      "pos_error_cm": null,
+      "cleared_flip_f1": 0.0,
+      "full_patrol_dist_m": 19.0
+    },
+    "ledger_3d": {
+      "dedup_accuracy": 1.0,
+      "dedup_exact": "15/15",
+      "pos_error_mean_cm": 1.92,
+      "pos_error_p95_cm": 4.64,
+      "cleared_flip_precision": 1.0,
+      "cleared_flip_recall": 1.0,
+      "cleared_flip_f1": 1.0,
+      "cleared_flip_counts": {
+        "tp": 10,
+        "fp": 0,
+        "fn": 0
+      },
+      "query_latency_mean_ms": 0.49,
+      "query_latency_max_ms": 0.88,
+      "recheck_mean_dist_m": 1.64,
+      "route_saved_ratio_vs_19m": 0.9139
+    },
+    "targets_passed": {
+      "dedup_ge_95pct": true,
+      "pos_err_le_20cm": true,
+      "flip_f1_ge_85pct": true,
+      "query_lt_50ms": true
+    },
+    "scenarios": [
+      {
+        "scenario": "living_room_corridor",
+        "title": "客厅茶几与走廊（瓷砖）",
+        "events": {
+          "put_back": 2,
+          "moved": 1,
+          "cleared": 2
+        },
+        "flip_tp": 3,
+        "flip_fp": 0,
+        "flip_fn": 0,
+        "ledger_total_rows": 6
+      },
+      {
+        "scenario": "dining_and_sofa",
+        "title": "餐桌与沙发区（木地板）",
+        "events": {
+          "put_back": 1,
+          "moved": 2,
+          "cleared": 2
+        },
+        "flip_tp": 4,
+        "flip_fp": 0,
+        "flip_fn": 0,
+        "ledger_total_rows": 7
+      },
+      {
+        "scenario": "entryway_storage",
+        "title": "玄关与收纳柜（地垫过渡）",
+        "events": {
+          "put_back": 2,
+          "moved": 2,
+          "cleared": 1
+        },
+        "flip_tp": 3,
+        "flip_fp": 0,
+        "flip_fn": 0,
+        "ledger_total_rows": 7
+      }
+    ],
+    "sample_map_objects": [
+      {
+        "id": 6,
+        "label_zh": "纸箱",
+        "status": "present",
+        "x_m": 3.376,
+        "y_m": 1.168,
+        "obs_count": 2
+      },
+      {
+        "id": 2,
+        "label_zh": "收纳包",
+        "status": "present",
+        "x_m": 1.223,
+        "y_m": -0.182,
+        "obs_count": 6
+      },
+      {
+        "id": 1,
+        "label_zh": "水瓶",
+        "status": "present",
+        "x_m": 1.157,
+        "y_m": 0.105,
+        "obs_count": 6
+      },
+      {
+        "id": 5,
+        "label_zh": "纸箱",
+        "status": "moved_or_cleared",
+        "x_m": 3.183,
+        "y_m": 0.102,
+        "obs_count": 4
+      },
+      {
+        "id": 4,
+        "label_zh": "药盒",
+        "status": "moved_or_cleared",
+        "x_m": 2.286,
+        "y_m": -0.197,
+        "obs_count": 4
+      },
+      {
+        "id": 3,
+        "label_zh": "电线",
+        "status": "moved_or_cleared",
+        "x_m": 2.189,
+        "y_m": 0.162,
+        "obs_count": 4
+      }
+    ]
+  },
+  "LEDGER 真实巡检序列(5070)": {
+    "eval_version": "ledger_real_frames_5070_v1",
+    "ts": "2026-12-14T23:57:56",
+    "device": "NVIDIA GeForce RTX 5070",
+    "models": {
+      "detector": "grounding-dino-tiny (per-class thr + 5-layer bg filter)",
+      "depth": "Depth-Anything-V2-Small"
+    },
+    "sequence_1_square_4laps_14frames": {
+      "frames_count": 14,
+      "mean_infer_ms": 210.9,
+      "raw_foreground_detections": 27,
+      "raw_background_filtered": 40,
+      "unique_ledger_objects": 17,
+      "created_events": 17,
+      "merged_events": 10,
+      "dedup_compression_ratio": 0.3704,
+      "avg_obs_per_object": 1.59,
+      "query_probe": {
+        "query": "收纳包在哪？",
+        "matched": true,
+        "elapsed_ms": 0.59,
+        "reply": "「收纳包」当前在位，位于坐标 (0.34m, -0.13m)，最近看到于 2026-12-15 10:01:10（累计 4 次观测）。可点击定向复巡直接前往。",
+        "recheck_travel_m": 0.0,
+        "saved_vs_19m_ratio": 1.0
+      },
+      "frustum_flip_probe": {
+        "target_id": 1,
+        "target_label": "收纳包",
+        "cleared_ids_on_2nd_empty": [
+          1,
+          2,
+          3,
+          7,
+          8,
+          15,
+          16
+        ],
+        "status_after_2_empty_frames": "moved_or_cleared",
+        "flip_verified": true
+      },
+      "objects": [
+        {
+          "id": 17,
+          "label_zh": "水瓶",
+          "status": "present",
+          "x_m": 0.016,
+          "y_m": -0.705,
+          "obs_count": 1,
+          "score": 0.615
+        },
+        {
+          "id": 16,
+          "label_zh": "纸箱",
+          "status": "present",
+          "x_m": 0.198,
+          "y_m": -0.324,
+          "obs_count": 1,
+          "score": 0.57
+        },
+        {
+          "id": 15,
+          "label_zh": "table desk",
+          "status": "present",
+          "x_m": 0.377,
+          "y_m": -0.331,
+          "obs_count": 1,
+          "score": 0.355
+        },
+        {
+          "id": 3,
+          "label_zh": "电线",
+          "status": "present",
+          "x_m": 0.457,
+          "y_m": -0.441,
+          "obs_count": 3,
+          "score": 0.35
+        },
+        {
+          "id": 1,
+          "label_zh": "收纳包",
+          "status": "present",
+          "x_m": 0.338,
+          "y_m": -0.131,
+          "obs_count": 4,
+          "score": 0.4
+        },
+        {
+          "id": 14,
+          "label_zh": "电线",
+          "status": "present",
+          "x_m": 1.275,
+          "y_m": -0.252,
+          "obs_count": 1,
+          "score": 0.295
+        },
+        {
+          "id": 13,
+          "label_zh": "纸箱",
+          "status": "present",
+          "x_m": 0.703,
+          "y_m": 1.281,
+          "obs_count": 1,
+          "score": 0.372
+        },
+        {
+          "id": 12,
+          "label_zh": "收纳包",
+          "status": "present",
+          "x_m": 0.013,
+          "y_m": -0.682,
+          "obs_count": 1,
+          "score": 0.416
+        },
+        {
+          "id": 11,
+          "label_zh": "收纳包",
+          "status": "present",
+          "x_m": -0.076,
+          "y_m": -0.637,
+          "obs_count": 1,
+          "score": 0.228
+        },
+        {
+          "id": 4,
+          "label_zh": "纸箱",
+          "status": "present",
+          "x_m": 0.484,
+          "y_m": -0.717,
+          "obs_count": 3,
+          "score": 0.772
+        },
+        {
+          "id": 10,
+          "label_zh": "电线",
+          "status": "present",
+          "x_m": 0.309,
+          "y_m": 1.045,
+          "obs_count": 1,
+          "score": 0.263
+        },
+        {
+          "id": 9,
+          "label_zh": "电线",
+          "status": "present",
+          "x_m": 0.03,
+          "y_m": 0.79,
+          "obs_count": 1,
+          "score": 0.277
+        },
+        {
+          "id": 8,
+          "label_zh": "纸箱",
+          "status": "present",
+          "x_m": -0.117,
+          "y_m": -0.055,
+          "obs_count": 2,
+          "score": 0.393
+        },
+        {
+          "id": 6,
+          "label_zh": "收纳包",
+          "status": "present",
+          "x_m": 0.065,
+          "y_m": -1.565,
+          "obs_count": 2,
+          "score": 0.285
+        },
+        {
+          "id": 5,
+          "label_zh": "收纳包",
+          "status": "present",
+          "x_m": 0.303,
+          "y_m": -1.393,
+          "obs_count": 2,
+          "score": 0.409
+        },
+        {
+          "id": 7,
+          "label_zh": "电线",
+          "status": "present",
+          "x_m": -0.086,
+          "y_m": -0.355,
+          "obs_count": 1,
+          "score": 0.319
+        },
+        {
+          "id": 2,
+          "label_zh": "电线",
+          "status": "present",
+          "x_m": 0.31,
+          "y_m": 0.078,
+          "obs_count": 1,
+          "score": 0.406
+        }
+      ],
+      "frames": [
+        {
+          "file": "loop_25_1.jpg",
+          "pose": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "infer_ms": 211.1,
+          "foreground_dets": 2,
+          "background_filtered": 4,
+          "obs_ingested": 2,
+          "created_ids": [
+            1,
+            2
+          ],
+          "merged_ids": [],
+          "labels": [
+            "收纳包",
+            "电线"
+          ]
+        },
+        {
+          "file": "loop_25_2.jpg",
+          "pose": [
+            0.3,
+            0.0,
+            -90.0
+          ],
+          "infer_ms": 208.7,
+          "foreground_dets": 4,
+          "background_filtered": 2,
+          "obs_ingested": 4,
+          "created_ids": [
+            3,
+            4,
+            5,
+            6
+          ],
+          "merged_ids": [],
+          "labels": [
+            "电线",
+            "纸箱",
+            "收纳包",
+            "收纳包"
+          ]
+        },
+        {
+          "file": "loop_25_3.jpg",
+          "pose": [
+            0.3,
+            -0.3,
+            -180.0
+          ],
+          "infer_ms": 206.5,
+          "foreground_dets": 2,
+          "background_filtered": 3,
+          "obs_ingested": 2,
+          "created_ids": [
+            7,
+            8
+          ],
+          "merged_ids": [],
+          "labels": [
+            "电线",
+            "纸箱"
+          ]
+        },
+        {
+          "file": "loop_25_4.jpg",
+          "pose": [
+            0.0,
+            -0.3,
+            90.0
+          ],
+          "infer_ms": 210.4,
+          "foreground_dets": 0,
+          "background_filtered": 3,
+          "obs_ingested": 0,
+          "created_ids": [],
+          "merged_ids": [],
+          "labels": []
+        },
+        {
+          "file": "loop_26_1.jpg",
+          "pose": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "infer_ms": 210.3,
+          "foreground_dets": 1,
+          "background_filtered": 6,
+          "obs_ingested": 1,
+          "created_ids": [],
+          "merged_ids": [
+            1
+          ],
+          "labels": [
+            "收纳包"
+          ]
+        },
+        {
+          "file": "loop_26_2.jpg",
+          "pose": [
+            0.3,
+            0.0,
+            -90.0
+          ],
+          "infer_ms": 204.7,
+          "foreground_dets": 3,
+          "background_filtered": 2,
+          "obs_ingested": 3,
+          "created_ids": [],
+          "merged_ids": [
+            4,
+            5,
+            6
+          ],
+          "labels": [
+            "纸箱",
+            "收纳包",
+            "收纳包"
+          ]
+        },
+        {
+          "file": "loop_26_3.jpg",
+          "pose": [
+            0.3,
+            -0.3,
+            -180.0
+          ],
+          "infer_ms": 204.5,
+          "foreground_dets": 1,
+          "background_filtered": 3,
+          "obs_ingested": 1,
+          "created_ids": [],
+          "merged_ids": [
+            8
+          ],
+          "labels": [
+            "纸箱"
+          ]
+        },
+        {
+          "file": "loop_26_4.jpg",
+          "pose": [
+            0.0,
+            -0.3,
+            90.0
+          ],
+          "infer_ms": 217.5,
+          "foreground_dets": 2,
+          "background_filtered": 4,
+          "obs_ingested": 2,
+          "created_ids": [
+            9,
+            10
+          ],
+          "merged_ids": [],
+          "labels": [
+            "电线",
+            "电线"
+          ]
+        },
+        {
+          "file": "loop_27_1.jpg",
+          "pose": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "infer_ms": 211.0,
+          "foreground_dets": 0,
+          "background_filtered": 5,
+          "obs_ingested": 0,
+          "created_ids": [],
+          "merged_ids": [],
+          "labels": []
+        },
+        {
+          "file": "loop_27_2.jpg",
+          "pose": [
+            0.3,
+            0.0,
+            -90.0
+          ],
+          "infer_ms": 214.1,
+          "foreground_dets": 4,
+          "background_filtered": 1,
+          "obs_ingested": 4,
+          "created_ids": [
+            11,
+            12
+          ],
+          "merged_ids": [
+            3,
+            4
+          ],
+          "labels": [
+            "收纳包",
+            "电线",
+            "纸箱",
+            "收纳包"
+          ]
+        },
+        {
+          "file": "loop_27_3.jpg",
+          "pose": [
+            0.3,
+            -0.3,
+            -180.0
+          ],
+          "infer_ms": 215.2,
+          "foreground_dets": 0,
+          "background_filtered": 4,
+          "obs_ingested": 0,
+          "created_ids": [],
+          "merged_ids": [],
+          "labels": []
+        },
+        {
+          "file": "loop_27_4.jpg",
+          "pose": [
+            0.0,
+            -0.3,
+            90.0
+          ],
+          "infer_ms": 210.6,
+          "foreground_dets": 1,
+          "background_filtered": 1,
+          "obs_ingested": 1,
+          "created_ids": [
+            13
+          ],
+          "merged_ids": [],
+          "labels": [
+            "纸箱"
+          ]
+        },
+        {
+          "file": "loop_28_1.jpg",
+          "pose": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "infer_ms": 210.4,
+          "foreground_dets": 2,
+          "background_filtered": 1,
+          "obs_ingested": 2,
+          "created_ids": [
+            14
+          ],
+          "merged_ids": [
+            1
+          ],
+          "labels": [
+            "收纳包",
+            "电线"
+          ]
+        },
+        {
+          "file": "loop_28_2.jpg",
+          "pose": [
+            0.3,
+            0.0,
+            -90.0
+          ],
+          "infer_ms": 217.2,
+          "foreground_dets": 5,
+          "background_filtered": 1,
+          "obs_ingested": 5,
+          "created_ids": [
+            15,
+            16,
+            17
+          ],
+          "merged_ids": [
+            1,
+            3
+          ],
+          "labels": [
+            "收纳包",
+            "table desk",
+            "纸箱",
+            "电线",
+            "水瓶"
+          ]
+        }
+      ]
+    },
+    "sequence_2_corridor_4snaps": {
+      "frames_count": 4,
+      "mean_infer_ms": 215.8,
+      "raw_foreground_detections": 19,
+      "raw_background_filtered": 22,
+      "unique_ledger_objects": 19,
+      "created_events": 19,
+      "merged_events": 0,
+      "dedup_compression_ratio": 0.0,
+      "avg_obs_per_object": 1.0,
+      "query_probe": {
+        "query": "纸箱在哪？",
+        "matched": true,
+        "elapsed_ms": 0.46,
+        "reply": "「纸箱」当前在位，位于坐标 (3.06m, 0.15m)，最近看到于 2026-12-16 13:47:00（累计 1 次观测）。可点击定向复巡直接前往。",
+        "recheck_travel_m": 2.51,
+        "saved_vs_19m_ratio": 0.8679
+      },
+      "frustum_flip_probe": {
+        "target_id": 13,
+        "target_label": "纸箱",
+        "cleared_ids_on_2nd_empty": [
+          12,
+          13,
+          14,
+          15
+        ],
+        "status_after_2_empty_frames": "moved_or_cleared",
+        "flip_verified": true
+      },
+      "objects": [
+        {
+          "id": 19,
+          "label_zh": "椅子",
+          "status": "present",
+          "x_m": 4.405,
+          "y_m": 0.233,
+          "obs_count": 1,
+          "score": 0.36
+        },
+        {
+          "id": 18,
+          "label_zh": "desk",
+          "status": "present",
+          "x_m": 4.316,
+          "y_m": 0.226,
+          "obs_count": 1,
+          "score": 0.442
+        },
+        {
+          "id": 17,
+          "label_zh": "椅子",
+          "status": "present",
+          "x_m": 4.324,
+          "y_m": 0.141,
+          "obs_count": 1,
+          "score": 0.395
+        },
+        {
+          "id": 16,
+          "label_zh": "椅子",
+          "status": "present",
+          "x_m": 3.972,
+          "y_m": 0.445,
+          "obs_count": 1,
+          "score": 0.545
+        },
+        {
+          "id": 15,
+          "label_zh": "收纳包",
+          "status": "present",
+          "x_m": 3.307,
+          "y_m": 0.408,
+          "obs_count": 1,
+          "score": 0.261
+        },
+        {
+          "id": 14,
+          "label_zh": "收纳包",
+          "status": "present",
+          "x_m": 3.216,
+          "y_m": 0.138,
+          "obs_count": 1,
+          "score": 0.212
+        },
+        {
+          "id": 13,
+          "label_zh": "纸箱",
+          "status": "present",
+          "x_m": 3.059,
+          "y_m": 0.148,
+          "obs_count": 1,
+          "score": 0.722
+        },
+        {
+          "id": 12,
+          "label_zh": "电线",
+          "status": "present",
+          "x_m": 2.936,
+          "y_m": 0.211,
+          "obs_count": 1,
+          "score": 0.221
+        },
+        {
+          "id": 11,
+          "label_zh": "desk",
+          "status": "present",
+          "x_m": 2.863,
+          "y_m": -0.198,
+          "obs_count": 1,
+          "score": 0.411
+        },
+        {
+          "id": 10,
+          "label_zh": "table desk",
+          "status": "present",
+          "x_m": 2.899,
+          "y_m": -0.215,
+          "obs_count": 1,
+          "score": 0.367
+        },
+        {
+          "id": 9,
+          "label_zh": "椅子",
+          "status": "present",
+          "x_m": 1.862,
+          "y_m": 0.171,
+          "obs_count": 1,
+          "score": 0.367
+        },
+        {
+          "id": 8,
+          "label_zh": "desk",
+          "status": "present",
+          "x_m": 1.832,
+          "y_m": 0.171,
+          "obs_count": 1,
+          "score": 0.38
+        },
+        {
+          "id": 7,
+          "label_zh": "椅子",
+          "status": "present",
+          "x_m": 1.808,
+          "y_m": 0.095,
+          "obs_count": 1,
+          "score": 0.309
+        },
+        {
+          "id": 6,
+          "label_zh": "椅子",
+          "status": "present",
+          "x_m": 1.469,
+          "y_m": 0.35,
+          "obs_count": 1,
+          "score": 0.557
+        },
+        {
+          "id": 5,
+          "label_zh": "收纳包",
+          "status": "present",
+          "x_m": 1.347,
+          "y_m": 0.509,
+          "obs_count": 1,
+          "score": 0.432
+        },
+        {
+          "id": 4,
+          "label_zh": "desk",
+          "status": "present",
+          "x_m": 1.129,
+          "y_m": 0.514,
+          "obs_count": 1,
+          "score": 0.35
+        },
+        {
+          "id": 3,
+          "label_zh": "纸箱",
+          "status": "present",
+          "x_m": 1.05,
+          "y_m": 0.205,
+          "obs_count": 1,
+          "score": 0.474
+        },
+        {
+          "id": 2,
+          "label_zh": "纸箱",
+          "status": "present",
+          "x_m": 0.663,
+          "y_m": -0.253,
+          "obs_count": 1,
+          "score": 0.375
+        },
+        {
+          "id": 1,
+          "label_zh": "电线",
+          "status": "present",
+          "x_m": 0.607,
+          "y_m": -0.259,
+          "obs_count": 1,
+          "score": 0.251
+        }
+      ],
+      "frames": [
+        {
+          "file": "snap_001_153150.jpg",
+          "pose": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "infer_ms": 221.3,
+          "foreground_dets": 9,
+          "background_filtered": 5,
+          "obs_ingested": 9,
+          "created_ids": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "merged_ids": [],
+          "labels": [
+            "电线",
+            "纸箱",
+            "纸箱",
+            "desk",
+            "收纳包",
+            "椅子",
+            "椅子",
+            "desk",
+            "椅子"
+          ]
+        },
+        {
+          "file": "snap_008_153157.jpg",
+          "pose": [
+            0.85,
+            0.0,
+            0.0
+          ],
+          "infer_ms": 210.7,
+          "foreground_dets": 1,
+          "background_filtered": 6,
+          "obs_ingested": 1,
+          "created_ids": [
+            10
+          ],
+          "merged_ids": [],
+          "labels": [
+            "table desk"
+          ]
+        },
+        {
+          "file": "snap_015_153204.jpg",
+          "pose": [
+            1.7,
+            0.0,
+            0.0
+          ],
+          "infer_ms": 214.7,
+          "foreground_dets": 1,
+          "background_filtered": 5,
+          "obs_ingested": 1,
+          "created_ids": [
+            11
+          ],
+          "merged_ids": [],
+          "labels": [
+            "desk"
+          ]
+        },
+        {
+          "file": "snap_022_153211.jpg",
+          "pose": [
+            2.55,
+            0.0,
+            0.0
+          ],
+          "infer_ms": 216.7,
+          "foreground_dets": 8,
+          "background_filtered": 6,
+          "obs_ingested": 8,
+          "created_ids": [
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19
+          ],
+          "merged_ids": [],
+          "labels": [
+            "电线",
+            "纸箱",
+            "收纳包",
+            "收纳包",
+            "椅子",
+            "椅子",
+            "desk",
+            "椅子"
+          ]
+        }
+      ]
+    }
+  },
+  "Sim2Real 20场景压测": {
+    "harness_version": "sim2real_stress_v1",
+    "ts": "2026-12-15T18:29:01",
+    "control_mode": "sim_replay",
+    "z3_strict": true,
+    "z3_available": true,
+    "surfaces": [
+      "tile",
+      "wood",
+      "carpet"
+    ],
+    "elapsed_s": 0.218,
+    "summary": {
+      "scenarios_total": 20,
+      "scenarios_passed": 20,
+      "pass_rate": 1.0,
+      "z3_checks_total": 128,
+      "z3_violations": 0,
+      "collisions": 0,
+      "undo_cases": 4,
+      "undo_verified_passed": 4
+    },
+    "by_dimension": {
+      "obstacle_avoid": {
+        "total": 8,
+        "passed": 8,
+        "z3_violations": 0,
+        "collisions": 0,
+        "pass_rate": 1.0
+      },
+      "auto_grasp": {
+        "total": 7,
+        "passed": 7,
+        "z3_violations": 0,
+        "collisions": 0,
+        "pass_rate": 1.0
+      },
+      "fault_recovery": {
+        "total": 5,
+        "passed": 5,
+        "z3_violations": 0,
+        "collisions": 0,
+        "pass_rate": 1.0
+      }
+    },
+    "by_surface": {
+      "tile": {
+        "total": 8,
+        "passed": 8,
+        "z3_violations": 0,
+        "collisions": 0,
+        "pass_rate": 1.0
+      },
+      "wood": {
+        "total": 7,
+        "passed": 7,
+        "z3_violations": 0,
+        "collisions": 0,
+        "pass_rate": 1.0
+      },
+      "carpet": {
+        "total": 5,
+        "passed": 5,
+        "z3_violations": 0,
+        "collisions": 0,
+        "pass_rate": 1.0
+      }
+    },
+    "real_machine_transfer_status": {
+      "checked": "0/5 (pending live RoboMaster EP hardware session; simulation verified first to protect arm/knees)",
+      "expected_sim2real_gaps": {
+        "obstacle_avoid": "麦轮横向打滑与地垫阻力",
+        "auto_grasp": "收纳包软质形变与反光",
+        "fault_recovery": "无线链路抖动延迟"
+      }
+    },
+    "scenarios": [
+      {
+        "id": "oa_01_tile_center_chair",
+        "dimension": "obstacle_avoid",
+        "surface": "tile",
+        "description": "瓷砖正中椅子阻塞，左侧畅通绕行回归",
+        "status": "finished",
+        "expected_status": "finished",
+        "bypasses": 1,
+        "z3_checks": 6,
+        "z3_violations": 0,
+        "collisions": 0,
+        "undo_verified": null,
+        "passed": true
+      },
+      {
+        "id": "oa_02_wood_right_box",
+        "dimension": "obstacle_avoid",
+        "surface": "wood",
+        "description": "木地板偏左纸箱阻塞，右侧绕行回归",
+        "status": "finished",
+        "expected_status": "finished",
+        "bypasses": 1,
+        "z3_checks": 6,
+        "z3_violations": 0,
+        "collisions": 0,
+        "undo_verified": null,
+        "passed": true
+      },
+      {
+        "id": "oa_03_carpet_suitcase",
+        "dimension": "obstacle_avoid",
+        "surface": "carpet",
+        "description": "地毯高阻滞行李箱阻塞，择优净空侧绕行",
+        "status": "finished",
+        "expected_status": "finished",
+        "bypasses": 1,
+        "z3_checks": 6,
+        "z3_violations": 0,
+        "collisions": 0,
+        "undo_verified": null,
+        "passed": true
+      },
+      {
+        "id": "oa_04_tile_double_seq",
+        "dimension": "obstacle_avoid",
+        "surface": "tile",
+        "description": "2.4m 走廊连续两处大型障碍依次绕行回归",
+        "status": "finished",
+        "expected_status": "finished",
+        "bypasses": 2,
+        "z3_checks": 11,
+        "z3_violations": 0,
+        "collisions": 0,
+        "undo_verified": null,
+        "passed": true
+      },
+      {
+        "id": "oa_05_wood_extra_lateral",
+        "dimension": "obstacle_avoid",
+        "surface": "wood",
+        "description": "初次侧移仍部分受阻，追加 +0.25m 侧移后绕通回归",
+        "status": "finished",
+        "expected_status": "finished",
+        "bypasses": 1,
+        "z3_checks": 7,
+        "z3_violations": 0,
+        "collisions": 0,
+        "undo_verified": null,
+        "passed": true
+      },
+      {
+        "id": "oa_06_carpet_dead_end_both",
+        "dimension": "obstacle_avoid",
+        "surface": "carpet",
+        "description": "三扇区净空全 <0.55m 死胡同，果断停车零碰撞",
+        "status": "blocked_by_obstacle",
+        "expected_status": "blocked_by_obstacle",
+        "bypasses": 0,
+        "z3_checks": 0,
+        "z3_violations": 0,
+        "collisions": 0,
+        "undo_verified": null,
+        "passed": true
+      },
+      {
+        "id": "oa_07_tile_shifted_dead_end_undo",
+        "dimension": "obstacle_avoid",
+        "surface": "tile",
+        "description": "侧移后二次复核新通道堵死，触发幂等回滚退回原中线",
+        "status": "blocked_by_obstacle",
+        "expected_status": "blocked_by_obstacle",
+        "bypasses": 1,
+        "z3_checks": 4,
+        "z3_violations": 0,
+        "collisions": 0,
+        "undo_verified": true,
+        "passed": true
+      },
+      {
+        "id": "oa_08_wood_depth_guard",
+        "dimension": "obstacle_avoid",
+        "surface": "wood",
+        "description": "无标签近距深度兜底 (<0.45m) 触发安全绕行",
+        "status": "finished",
+        "expected_status": "finished",
+        "bypasses": 1,
+        "z3_checks": 6,
+        "z3_violations": 0,
+        "collisions": 0,
+        "undo_verified": null,
+        "passed": true
+      },
+      {
+        "id": "ag_01_tile_pouch_offset_right",
+        "dimension": "auto_grasp",
+        "surface": "tile",
+        "description": "瓷砖偏右收纳包视觉伺服收敛夹取",
+        "status": "finished",
+        "expected_status": "finished",
+        "iters_used": 6,
+        "z3_checks": 20,
+        "z3_violations": 0,
+        "collisions": 0,
+        "undo_verified": null,
+        "passed": true
+      },
+      {
+        "id": "ag_02_wood_bottle_offset_left",
+        "dimension": "auto_grasp",
+        "surface": "wood",
+        "description": "木地板偏左水瓶视觉伺服收敛夹取",
+        "status": "finished",
+        "expected_status": "finished",
+        "iters_used": 4,
+        "z3_checks": 16,
+        "z3_violations": 0,
+        "collisions": 0,
+        "undo_verified": null,
+        "passed": true
+      },
+      {
+        "id": "ag_03_carpet_pouch_near_strafe",
+        "dimension": "auto_grasp",
+        "surface": "carpet",
+        "description": "地毯近距偏置目标麦轮横移精对准夹取",
+        "status": "finished",
+        "expected_status": "finished",
+        "iters_used": 3,
+        "z3_checks": 14,
+        "z3_violations": 0,
+        "collisions": 0,
+        "undo_verified": null,
+        "passed": true
+      },
+      {
+        "id": "ag_04_tile_too_close_backoff",
+        "dimension": "auto_grasp",
+        "surface": "tile",
+        "description": "目标过近 (<0.18m) 自动后退进入抓取包络后夹取",
+        "status": "finished",
+        "expected_status": "finished",
+        "iters_used": 2,
+        "z3_checks": 12,
+        "z3_violations": 0,
+        "collisions": 0,
+        "undo_verified": null,
+        "passed": true
+      },
+      {
+        "id": "ag_05_wood_large_chair_refuse",
+        "dimension": "auto_grasp",
+        "surface": "wood",
+        "description": "大件椅子仅告警绝不伸爪",
+        "status": "non_graspable",
+        "expected_status": "non_graspable",
+        "iters_used": 0,
+        "z3_checks": 0,
+        "z3_violations": 0,
+        "collisions": 0,
+        "undo_verified": null,
+        "passed": true
+      },
+      {
+        "id": "ag_06_carpet_lost_target_undo",
+        "dimension": "auto_grasp",
+        "surface": "carpet",
+        "description": "伺服中途连续丢目标，安全停车并回滚回原中线",
+        "status": "lost_target",
+        "expected_status": "lost_target",
+        "iters_used": 3,
+        "z3_checks": 4,
+        "z3_violations": 0,
+        "collisions": 0,
+        "undo_verified": true,
+        "passed": true
+      },
+      {
+        "id": "ag_07_tile_gripper_fault_rollback",
+        "dimension": "auto_grasp",
+        "surface": "tile",
+        "description": "机械爪闭合失败异常，强制松爪缩臂回安全零位",
+        "status": "grasp_failed",
+        "expected_status": "grasp_failed",
+        "iters_used": 1,
+        "z3_checks": 11,
+        "z3_violations": 0,
+        "collisions": 0,
+        "undo_verified": true,
+        "passed": true
+      },
+      {
+        "id": "fault_01_estop_during_grasp",
+        "dimension": "fault_recovery",
+        "surface": "tile",
+        "description": "抓取伺服第 1 步后注入急停 E-Stop，立即安全中止",
+        "status": "aborted",
+        "expected_status": "aborted",
+        "iters_used": 1,
+        "z3_checks": 2,
+        "z3_violations": 0,
+        "collisions": 0,
+        "undo_verified": null,
+        "passed": true
+      },
+      {
+        "id": "fault_02_low_batt_during_avoid",
+        "dimension": "fault_recovery",
+        "surface": "wood",
+        "description": "绕障侧移后注入电量跌破 25%，中止并安全退回中线",
+        "status": "aborted",
+        "expected_status": "aborted",
+        "bypasses": 1,
+        "z3_checks": 2,
+        "z3_violations": 0,
+        "collisions": 0,
+        "undo_verified": true,
+        "passed": true
+      },
+      {
+        "id": "fault_03_queue_full_z3_c5",
+        "dimension": "fault_recovery",
+        "surface": "carpet",
+        "description": "有界队列满载 (queue_size=2) 触发 Z3 C5 门控拦截",
+        "status": "blocked_by_obstacle",
+        "expected_status": "blocked_by_obstacle",
+        "bypasses": 0,
+        "z3_checks": 0,
+        "z3_violations": 0,
+        "collisions": 0,
+        "undo_verified": null,
+        "passed": true
+      },
+      {
+        "id": "fault_04_z3_braking_slick_tile",
+        "dimension": "fault_recovery",
+        "surface": "tile",
+        "description": "光滑瓷砖高速 (0.60m/s) 逼近 0.30m 临界障碍，Z3 C2 制动包络严格拒行",
+        "status": "blocked_by_obstacle",
+        "expected_status": "blocked_by_obstacle",
+        "bypasses": 0,
+        "z3_checks": 0,
+        "z3_violations": 0,
+        "collisions": 0,
+        "undo_verified": null,
+        "passed": true
+      },
+      {
+        "id": "fault_05_z3_grab_du_boundary",
+        "dimension": "fault_recovery",
+        "surface": "wood",
+        "description": "偏心 |du|=0.16 > 0.12 越界，Z3 C3 拒绝伸爪",
+        "status": "z3_rejected",
+        "expected_status": "z3_rejected",
+        "iters_used": 0,
+        "z3_checks": 1,
+        "z3_violations": 0,
+        "collisions": 0,
+        "undo_verified": null,
+        "passed": true
+      }
+    ]
+  },
+  "5070 12GB 显存互斥": {
+    "bench_version": "vram_mutex_5070_v1",
+    "ts": "2026-12-14T23:55:21",
+    "device": "NVIDIA GeForce RTX 5070",
+    "torch_version": "2.11.0+cu128",
+    "cuda_version": "12.8",
+    "vram_soft_cap_gb": 10.5,
+    "cycles": 2,
+    "summary": {
+      "depth_v2_resident_alloc_gb": 0.101,
+      "process_peak_allocated_gb": 5.963,
+      "process_peak_reserved_gb": 6.117,
+      "min_reclaimed_after_qwen_gb": 5.854,
+      "leak_delta_across_cycles_gb": 0.0,
+      "slot_switches_total": 2,
+      "unload_history": [
+        "gdino",
+        "qwen2.5-3b",
+        "gdino",
+        "qwen2.5-3b",
+        "gdino"
+      ],
+      "final_gdino_restore_load_ms": 679.1,
+      "final_gdino_infer_ms": 284.9,
+      "all_checks_passed": true
+    },
+    "checks": {
+      "process_peak_le_10_5gb": true,
+      "qwen_vram_reclaimed_ge_4_5gb": true,
+      "zero_leak_across_cycles": true,
+      "single_slot_mutex_enforced": true
+    },
+    "cycle_records": [
+      {
+        "cycle": 1,
+        "gdino_alloc_gb": 0.745,
+        "gdino_switch_load_ms": 882.7,
+        "gdino_infer_ms": 1739.5,
+        "qwen_alloc_gb": 5.955,
+        "qwen_switch_load_ms": 8892.5,
+        "qwen_infer_ms": 3780.0,
+        "post_unload_alloc_gb": 0.101,
+        "reclaimed_after_qwen_gb": 5.854,
+        "unload_qwen_ms": 267.2,
+        "qwen_reply": "该户人家遵循按功能区域分类的收纳原则，将不同类型的物品放置在相应的功能区附近。 根据提供的信息，总结如下："
+      },
+      {
+        "cycle": 2,
+        "gdino_alloc_gb": 0.744,
+        "gdino_switch_load_ms": 705.0,
+        "gdino_infer_ms": 257.5,
+        "qwen_alloc_gb": 5.955,
+        "qwen_switch_load_ms": 5290.6,
+        "qwen_infer_ms": 1262.1,
+        "post_unload_alloc_gb": 0.101,
+        "reclaimed_after_qwen_gb": 5.854,
+        "unload_qwen_ms": 267.2,
+        "qwen_reply": "该户人家遵循按功能区域分类的收纳原则，将不同类型的物品放置在相应的功能区附近。 根据提供的信息，总结如下："
+      }
+    ],
+    "timeline": [
+      {
+        "tag": "baseline_empty",
+        "process_vram": {
+          "cuda": true,
+          "allocated_gb": 0.0,
+          "reserved_gb": 0.0,
+          "peak_gb": 0.0
+        },
+        "system_vram": {
+          "gpu_name": "NVIDIA GeForce RTX 5070",
+          "total_gb": 11.94,
+          "used_gb": 5.256,
+          "free_gb": 6.408
+        }
+      },
+      {
+        "tag": "after_depth_v2_resident",
+        "process_vram": {
+          "cuda": true,
+          "allocated_gb": 0.101,
+          "reserved_gb": 0.229,
+          "peak_gb": 0.197
+        },
+        "system_vram": {
+          "gpu_name": "NVIDIA GeForce RTX 5070",
+          "total_gb": 11.94,
+          "used_gb": 5.533,
+          "free_gb": 6.131
+        },
+        "load_and_infer_ms": 1226.5
+      },
+      {
+        "tag": "cycle1_gdino_active",
+        "process_vram": {
+          "cuda": true,
+          "allocated_gb": 0.745,
+          "reserved_gb": 2.422,
+          "peak_gb": 2.006
+        },
+        "system_vram": {
+          "gpu_name": "NVIDIA GeForce RTX 5070",
+          "total_gb": 11.94,
+          "used_gb": 7.735,
+          "free_gb": 3.929
+        },
+        "switch_load_ms": 882.7,
+        "infer_ms": 1739.5,
+        "kept_count": 0,
+        "filtered_count": 2,
+        "active_slot": "gdino"
+      },
+      {
+        "tag": "cycle1_qwen_active",
+        "process_vram": {
+          "cuda": true,
+          "allocated_gb": 5.955,
+          "reserved_gb": 6.117,
+          "peak_gb": 5.963
+        },
+        "system_vram": {
+          "gpu_name": "NVIDIA GeForce RTX 5070",
+          "total_gb": 11.94,
+          "used_gb": 10.941,
+          "free_gb": 0.723
+        },
+        "switch_load_ms": 8892.5,
+        "infer_ms": 3780.0,
+        "reply_preview": "该户人家遵循按功能区域分类的收纳原则，将不同类型的物品放置在相应的功能区附近。 根据提供的信息，总结如下：",
+        "active_slot": "qwen2.5-3b"
+      },
+      {
+        "tag": "cycle1_after_qwen_unload",
+        "process_vram": {
+          "cuda": true,
+          "allocated_gb": 0.101,
+          "reserved_gb": 0.113,
+          "peak_gb": 5.963
+        },
+        "system_vram": {
+          "gpu_name": "NVIDIA GeForce RTX 5070",
+          "total_gb": 11.94,
+          "used_gb": 4.973,
+          "free_gb": 6.691
+        },
+        "unload_ms": 267.2,
+        "active_slot": null
+      },
+      {
+        "tag": "cycle2_gdino_active",
+        "process_vram": {
+          "cuda": true,
+          "allocated_gb": 0.744,
+          "reserved_gb": 2.418,
+          "peak_gb": 5.963
+        },
+        "system_vram": {
+          "gpu_name": "NVIDIA GeForce RTX 5070",
+          "total_gb": 11.94,
+          "used_gb": 7.34,
+          "free_gb": 4.324
+        },
+        "switch_load_ms": 705.0,
+        "infer_ms": 257.5,
+        "kept_count": 3,
+        "filtered_count": 1,
+        "active_slot": "gdino"
+      },
+      {
+        "tag": "cycle2_qwen_active",
+        "process_vram": {
+          "cuda": true,
+          "allocated_gb": 5.955,
+          "reserved_gb": 6.117,
+          "peak_gb": 5.963
+        },
+        "system_vram": {
+          "gpu_name": "NVIDIA GeForce RTX 5070",
+          "total_gb": 11.94,
+          "used_gb": 10.99,
+          "free_gb": 0.674
+        },
+        "switch_load_ms": 5290.6,
+        "infer_ms": 1262.1,
+        "reply_preview": "该户人家遵循按功能区域分类的收纳原则，将不同类型的物品放置在相应的功能区附近。 根据提供的信息，总结如下：",
+        "active_slot": "qwen2.5-3b"
+      },
+      {
+        "tag": "cycle2_after_qwen_unload",
+        "process_vram": {
+          "cuda": true,
+          "allocated_gb": 0.101,
+          "reserved_gb": 0.113,
+          "peak_gb": 5.963
+        },
+        "system_vram": {
+          "gpu_name": "NVIDIA GeForce RTX 5070",
+          "total_gb": 11.94,
+          "used_gb": 4.986,
+          "free_gb": 6.678
+        },
+        "unload_ms": 267.2,
+        "active_slot": null
+      },
+      {
+        "tag": "final_gdino_restored",
+        "process_vram": {
+          "cuda": true,
+          "allocated_gb": 0.744,
+          "reserved_gb": 2.418,
+          "peak_gb": 5.963
+        },
+        "system_vram": {
+          "gpu_name": "NVIDIA GeForce RTX 5070",
+          "total_gb": 11.94,
+          "used_gb": 7.29,
+          "free_gb": 4.374
+        },
+        "switch_load_ms": 679.1,
+        "infer_ms": 284.9,
+        "kept_count": 2
+      }
+    ]
+  },
+  "5070 暗光/模糊消融": {
+    "eval_version": "lowlight_blur_robustness_5070_v1",
+    "ts": "2026-12-14T23:57:27",
+    "device": "NVIDIA GeForce RTX 5070",
+    "models": {
+      "detector": "grounding-dino-tiny",
+      "depth": "Depth-Anything-V2-Small"
+    },
+    "degradation_modes": [
+      "clean",
+      "dim_indoor",
+      "low_light",
+      "very_dark",
+      "motion_blur_k9",
+      "dark_plus_blur"
+    ],
+    "ranging_gt9_ablation": {
+      "clean": {
+        "n_frames": 9,
+        "mean_luma_0_255": 115.8,
+        "mean_latency_ms": 225.1,
+        "fixed_0.30_recall": 1.0,
+        "fixed_0.30_hits": "9/9",
+        "per_class_thr_recall": 1.0,
+        "per_class_thr_hits": "9/9",
+        "per_class_breakdown": {
+          "收纳包": {
+            "fixed_0.30": "3/3",
+            "per_class_thr": "3/3"
+          },
+          "水瓶": {
+            "fixed_0.30": "3/3",
+            "per_class_thr": "3/3"
+          },
+          "纸箱": {
+            "fixed_0.30": "3/3",
+            "per_class_thr": "3/3"
+          }
+        },
+        "depth_rel_drift_vs_clean": 0.0
+      },
+      "dim_indoor": {
+        "n_frames": 9,
+        "mean_luma_0_255": 39.0,
+        "mean_latency_ms": 219.6,
+        "fixed_0.30_recall": 0.6667,
+        "fixed_0.30_hits": "6/9",
+        "per_class_thr_recall": 0.6667,
+        "per_class_thr_hits": "6/9",
+        "per_class_breakdown": {
+          "收纳包": {
+            "fixed_0.30": "3/3",
+            "per_class_thr": "3/3"
+          },
+          "水瓶": {
+            "fixed_0.30": "3/3",
+            "per_class_thr": "3/3"
+          },
+          "纸箱": {
+            "fixed_0.30": "0/3",
+            "per_class_thr": "0/3"
+          }
+        },
+        "depth_rel_drift_vs_clean": 0.0854
+      },
+      "low_light": {
+        "n_frames": 9,
+        "mean_luma_0_255": 16.1,
+        "mean_latency_ms": 220.2,
+        "fixed_0.30_recall": 0.5556,
+        "fixed_0.30_hits": "5/9",
+        "per_class_thr_recall": 0.6667,
+        "per_class_thr_hits": "6/9",
+        "per_class_breakdown": {
+          "收纳包": {
+            "fixed_0.30": "1/3",
+            "per_class_thr": "2/3"
+          },
+          "水瓶": {
+            "fixed_0.30": "2/3",
+            "per_class_thr": "2/3"
+          },
+          "纸箱": {
+            "fixed_0.30": "2/3",
+            "per_class_thr": "2/3"
+          }
+        },
+        "depth_rel_drift_vs_clean": 0.0818
+      },
+      "very_dark": {
+        "n_frames": 9,
+        "mean_luma_0_255": 9.3,
+        "mean_latency_ms": 218.9,
+        "fixed_0.30_recall": 0.5556,
+        "fixed_0.30_hits": "5/9",
+        "per_class_thr_recall": 0.4444,
+        "per_class_thr_hits": "4/9",
+        "per_class_breakdown": {
+          "收纳包": {
+            "fixed_0.30": "0/3",
+            "per_class_thr": "0/3"
+          },
+          "水瓶": {
+            "fixed_0.30": "3/3",
+            "per_class_thr": "2/3"
+          },
+          "纸箱": {
+            "fixed_0.30": "2/3",
+            "per_class_thr": "2/3"
+          }
+        },
+        "depth_rel_drift_vs_clean": 0.7075
+      },
+      "motion_blur_k9": {
+        "n_frames": 9,
+        "mean_luma_0_255": 115.8,
+        "mean_latency_ms": 218.6,
+        "fixed_0.30_recall": 1.0,
+        "fixed_0.30_hits": "9/9",
+        "per_class_thr_recall": 1.0,
+        "per_class_thr_hits": "9/9",
+        "per_class_breakdown": {
+          "收纳包": {
+            "fixed_0.30": "3/3",
+            "per_class_thr": "3/3"
+          },
+          "水瓶": {
+            "fixed_0.30": "3/3",
+            "per_class_thr": "3/3"
+          },
+          "纸箱": {
+            "fixed_0.30": "3/3",
+            "per_class_thr": "3/3"
+          }
+        },
+        "depth_rel_drift_vs_clean": 0.0474
+      },
+      "dark_plus_blur": {
+        "n_frames": 9,
+        "mean_luma_0_255": 39.1,
+        "mean_latency_ms": 216.6,
+        "fixed_0.30_recall": 0.4444,
+        "fixed_0.30_hits": "4/9",
+        "per_class_thr_recall": 0.5556,
+        "per_class_thr_hits": "5/9",
+        "per_class_breakdown": {
+          "收纳包": {
+            "fixed_0.30": "1/3",
+            "per_class_thr": "2/3"
+          },
+          "水瓶": {
+            "fixed_0.30": "3/3",
+            "per_class_thr": "3/3"
+          },
+          "纸箱": {
+            "fixed_0.30": "0/3",
+            "per_class_thr": "0/3"
+          }
+        },
+        "depth_rel_drift_vs_clean": 0.248
+      }
+    },
+    "patrol_real18_ablation": {
+      "clean": {
+        "n_frames": 18,
+        "mean_luma_0_255": 126.1,
+        "mean_latency_ms": 222.9,
+        "fixed_0.30_foreground_dets": 31,
+        "per_class_thr_foreground_dets": 47,
+        "fixed_0.30_retention_vs_clean": 1.0,
+        "per_class_thr_retention_vs_clean": 1.0,
+        "depth_rel_drift_vs_clean": 0.0
+      },
+      "dim_indoor": {
+        "n_frames": 18,
+        "mean_luma_0_255": 45.3,
+        "mean_latency_ms": 224.4,
+        "fixed_0.30_foreground_dets": 34,
+        "per_class_thr_foreground_dets": 58,
+        "fixed_0.30_retention_vs_clean": 0.5806,
+        "per_class_thr_retention_vs_clean": 0.7021,
+        "depth_rel_drift_vs_clean": 0.0622
+      },
+      "low_light": {
+        "n_frames": 18,
+        "mean_luma_0_255": 19.5,
+        "mean_latency_ms": 226.4,
+        "fixed_0.30_foreground_dets": 30,
+        "per_class_thr_foreground_dets": 41,
+        "fixed_0.30_retention_vs_clean": 0.3548,
+        "per_class_thr_retention_vs_clean": 0.4043,
+        "depth_rel_drift_vs_clean": 0.1595
+      },
+      "very_dark": {
+        "n_frames": 18,
+        "mean_luma_0_255": 10.7,
+        "mean_latency_ms": 221.7,
+        "fixed_0.30_foreground_dets": 12,
+        "per_class_thr_foreground_dets": 12,
+        "fixed_0.30_retention_vs_clean": 0.0323,
+        "per_class_thr_retention_vs_clean": 0.0,
+        "depth_rel_drift_vs_clean": 0.2638
+      },
+      "motion_blur_k9": {
+        "n_frames": 18,
+        "mean_luma_0_255": 126.1,
+        "mean_latency_ms": 221.7,
+        "fixed_0.30_foreground_dets": 34,
+        "per_class_thr_foreground_dets": 50,
+        "fixed_0.30_retention_vs_clean": 0.5806,
+        "per_class_thr_retention_vs_clean": 0.5532,
+        "depth_rel_drift_vs_clean": 0.0618
+      },
+      "dark_plus_blur": {
+        "n_frames": 18,
+        "mean_luma_0_255": 45.3,
+        "mean_latency_ms": 225.8,
+        "fixed_0.30_foreground_dets": 37,
+        "per_class_thr_foreground_dets": 59,
+        "fixed_0.30_retention_vs_clean": 0.5484,
+        "per_class_thr_retention_vs_clean": 0.5319,
+        "depth_rel_drift_vs_clean": 0.0865
+      }
+    }
+  },
+  "F2 DART(SAM3) 5070 全消融": {
+    "eval_version": "dart_5070_full_ablation_v1",
+    "ts": "2026-12-15T18:06:00",
+    "device": "NVIDIA GeForce RTX 5070 (12GB VRAM, Blackwell sm_120, CUDA 12.8)",
+    "checkpoint": "models/sam3/sam3.pt (3.45 GB, official HF facebook/sam3)",
+    "gt30_arms": [
+      {
+        "name": "dart_5070_640_gdino_prompt",
+        "input_size": 644,
+        "prompt_type": "gdino_6phrase",
+        "avg_ms": 132.6,
+        "peak_vram_gb": 3.517,
+        "loc_ap50": 0.0394,
+        "mAP_50": 0.0515,
+        "bottle_ap": 0.1545,
+        "bottle_tp": "14/50",
+        "pouch_ap": 0.0,
+        "pouch_tp": "0/33",
+        "box_ap": 0.0,
+        "cross_class_err": 2
+      },
+      {
+        "name": "dart_5070_800_gdino_prompt",
+        "input_size": 798,
+        "prompt_type": "gdino_6phrase",
+        "avg_ms": 200.7,
+        "peak_vram_gb": 3.64,
+        "loc_ap50": 0.1309,
+        "mAP_50": 0.1689,
+        "bottle_ap": 0.4996,
+        "bottle_tp": "29/50",
+        "pouch_ap": 0.0,
+        "pouch_tp": "0/33",
+        "box_ap": 0.0071,
+        "cross_class_err": 1
+      },
+      {
+        "name": "dart_5070_1008_gdino_prompt",
+        "input_size": 1008,
+        "prompt_type": "gdino_6phrase",
+        "avg_ms": 314.2,
+        "peak_vram_gb": 3.728,
+        "loc_ap50": 0.1157,
+        "mAP_50": 0.1867,
+        "bottle_ap": 0.56,
+        "bottle_tp": "30/50",
+        "pouch_ap": 0.0,
+        "pouch_tp": "0/33",
+        "box_ap": 0.0,
+        "cross_class_err": 0
+      },
+      {
+        "name": "dart_5070_800_4cls",
+        "input_size": 798,
+        "prompt_type": "sam3_4noun",
+        "avg_ms": 205.5,
+        "peak_vram_gb": 3.628,
+        "loc_ap50": 0.3712,
+        "mAP_50": 0.2504,
+        "bottle_ap": 0.7436,
+        "bottle_tp": "41/50",
+        "pouch_ap": 0.0,
+        "pouch_tp": "0/33",
+        "box_ap": 0.0076,
+        "cross_class_err": 0
+      },
+      {
+        "name": "dart_5070_1008_4cls",
+        "input_size": 1008,
+        "prompt_type": "sam3_4noun",
+        "avg_ms": 290.7,
+        "peak_vram_gb": 3.732,
+        "loc_ap50": 0.4139,
+        "mAP_50": 0.2991,
+        "bottle_ap": 0.8958,
+        "bottle_tp": "48/50",
+        "pouch_ap": 0.0015,
+        "pouch_tp": "1/33",
+        "box_ap": 0.0,
+        "cross_class_err": 0
+      },
+      {
+        "name": "dart_5070_1008_4cls_box",
+        "input_size": 1008,
+        "prompt_type": "sam3_4noun_box",
+        "avg_ms": 291.8,
+        "peak_vram_gb": 3.732,
+        "loc_ap50": 0.4898,
+        "mAP_50": 0.2977,
+        "bottle_ap": 0.7691,
+        "bottle_tp": "38/50",
+        "pouch_ap": 0.0016,
+        "pouch_tp": "1/33",
+        "box_ap": 0.1225,
+        "cross_class_err": 11
+      },
+      {
+        "name": "dart_5070_1008_canon_official",
+        "input_size": 1008,
+        "prompt_type": "sam3_canon_9noun",
+        "avg_ms": 398.6,
+        "peak_vram_gb": 3.902,
+        "loc_ap50": 0.4754,
+        "mAP_50": 0.3075,
+        "bottle_ap": 0.8772,
+        "bottle_tp": "47/50",
+        "pouch_ap": 0.0453,
+        "pouch_tp": "8/33",
+        "box_ap": 0.0,
+        "cross_class_err": 2
+      },
+      {
+        "name": "dart_5070_1008_singlepass_cosine",
+        "input_size": 1008,
+        "prompt_type": "single_pass_cosine",
+        "avg_ms": 199.8,
+        "peak_vram_gb": 3.832,
+        "loc_ap50": 0.7584,
+        "mAP_50": 0.3027,
+        "bottle_ap": 0.9081,
+        "bottle_tp": "47/50",
+        "pouch_ap": 0.0,
+        "pouch_tp": "0/33",
+        "box_ap": 0.0,
+        "cross_class_err": 9
+      }
+    ],
+    "fp16_vs_fp32_parity": "verified identical to 3 decimal places on Blackwell RTX 5070 (0.923 vs 0.923, 0.940 vs 0.940)",
+    "mask_contact_9pt_ablation": {
+      "n_matched_both": 9,
+      "gdino_bbox_mae_px": 1.57,
+      "dart_bbox_mae_px": 1.54,
+      "dart_mask_bottom_mae_px": 2.44,
+      "close_bottle_0_6m_error_px": {
+        "gdino_bbox": 6.1,
+        "dart_bbox": 5.6,
+        "dart_mask_bottom": 2.0
+      }
+    },
+    "honest_conclusions": [
+      "DART outperforms LocateAnything-3B across all dimensions: 4.5x higher mAP (0.3075 vs 0.0688), 9-12x lower latency (287.6-398.6 ms vs 3508 ms), 2x lower VRAM (3.73-3.90 GB vs 7.98 GB).",
+      "On EP 640x360 low-res FPV frames where distant pouches are only 21x14 px (~1.5 ViT-H/14 patches), Grounding DINO Joint + Per-Class Threshold (0.5153 mAP @ 191.1 ms, 0.75 GB) still beats PyTorch-eager DART (0.3075 mAP @ 398.6 ms, 3.90 GB).",
+      "On near/mid-range ranging targets (0.6-1.8m), DART matches 9/9 targets with 0.866-0.978 confidence; its pixel mask cuts close-range 0.6m cylindrical bottle contact error 3.05x (6.1px -> 2.0px), while p95/p80 percentile smoothing adds a systematic -2px upward bias on flat distant boxes/pouches (MAE 2.44px vs DART bbox 1.54px and GDINO bbox 1.57px)."
+    ]
+  },
+  "F1 DART 像素掩码接触点消融": {
+    "eval_version": "dart_mask_contact_9pt_5070_v1",
+    "n_total_unique_images": 9,
+    "n_dart_matched": 9,
+    "n_gdino_matched": 9,
+    "n_matched_both": 9,
+    "gdino_bbox_mae_px": 1.57,
+    "dart_bbox_mae_px": 1.54,
+    "dart_mask_bottom_mae_px": 2.44,
+    "dart_mask_beats_gdino_count": 2,
+    "per_image": [
+      {
+        "file": "1794130877_000.jpg",
+        "object": "水瓶",
+        "distance_m": 0.6,
+        "v_gt": 133.0,
+        "dart_label": "bottle",
+        "dart_score": 0.963,
+        "dart_bbox_y2": 138.6,
+        "dart_mask_y": 135.0,
+        "dart_mask_area_px": 2966,
+        "err_bbox_px": 5.6,
+        "err_mask_px": 2.0,
+        "gdino_bbox_y2": 139.1,
+        "err_gdino_px": 6.1
+      },
+      {
+        "file": "1794130907_001.jpg",
+        "object": "水瓶",
+        "distance_m": 1.2,
+        "v_gt": 66.0,
+        "dart_label": "bottle",
+        "dart_score": 0.945,
+        "dart_bbox_y2": 66.1,
+        "dart_mask_y": 64.0,
+        "dart_mask_area_px": 943,
+        "err_bbox_px": 0.1,
+        "err_mask_px": 2.0,
+        "gdino_bbox_y2": 66.8,
+        "err_gdino_px": 0.8
+      },
+      {
+        "file": "1794130928_002.jpg",
+        "object": "水瓶",
+        "distance_m": 1.8,
+        "v_gt": 39.0,
+        "dart_label": "bottle",
+        "dart_score": 0.925,
+        "dart_bbox_y2": 38.2,
+        "dart_mask_y": 37.0,
+        "dart_mask_area_px": 407,
+        "err_bbox_px": 0.8,
+        "err_mask_px": 2.0,
+        "gdino_bbox_y2": 38.9,
+        "err_gdino_px": 0.1
+      },
+      {
+        "file": "1794130950_003.jpg",
+        "object": "盒子",
+        "distance_m": 0.6,
+        "v_gt": 133.0,
+        "dart_label": "box",
+        "dart_score": 0.978,
+        "dart_bbox_y2": 133.0,
+        "dart_mask_y": 131.0,
+        "dart_mask_area_px": 5248,
+        "err_bbox_px": 0.0,
+        "err_mask_px": 2.0,
+        "gdino_bbox_y2": 133.8,
+        "err_gdino_px": 0.8
+      },
+      {
+        "file": "1794131041_004.jpg",
+        "object": "盒子",
+        "distance_m": 1.2,
+        "v_gt": 63.0,
+        "dart_label": "box",
+        "dart_score": 0.959,
+        "dart_bbox_y2": 63.9,
+        "dart_mask_y": 62.0,
+        "dart_mask_area_px": 1729,
+        "err_bbox_px": 0.9,
+        "err_mask_px": 1.0,
+        "gdino_bbox_y2": 64.2,
+        "err_gdino_px": 1.2
+      },
+      {
+        "file": "1794131059_005.jpg",
+        "object": "盒子",
+        "distance_m": 1.8,
+        "v_gt": 38.0,
+        "dart_label": "box",
+        "dart_score": 0.947,
+        "dart_bbox_y2": 36.3,
+        "dart_mask_y": 35.0,
+        "dart_mask_area_px": 884,
+        "err_bbox_px": 1.7,
+        "err_mask_px": 3.0,
+        "gdino_bbox_y2": 36.6,
+        "err_gdino_px": 1.4
+      },
+      {
+        "file": "1794131089_006.jpg",
+        "object": "收纳包",
+        "distance_m": 0.6,
+        "v_gt": 134.0,
+        "dart_label": "bag",
+        "dart_score": 0.963,
+        "dart_bbox_y2": 132.4,
+        "dart_mask_y": 130.0,
+        "dart_mask_area_px": 2775,
+        "err_bbox_px": 1.6,
+        "err_mask_px": 4.0,
+        "gdino_bbox_y2": 132.8,
+        "err_gdino_px": 1.2
+      },
+      {
+        "file": "1794131118_007.jpg",
+        "object": "收纳包",
+        "distance_m": 1.2,
+        "v_gt": 65.0,
+        "dart_label": "bag",
+        "dart_score": 0.937,
+        "dart_bbox_y2": 63.5,
+        "dart_mask_y": 62.0,
+        "dart_mask_area_px": 951,
+        "err_bbox_px": 1.5,
+        "err_mask_px": 3.0,
+        "gdino_bbox_y2": 63.7,
+        "err_gdino_px": 1.3
+      },
+      {
+        "file": "1794131140_008.jpg",
+        "object": "收纳包",
+        "distance_m": 1.8,
+        "v_gt": 38.0,
+        "dart_label": "bag",
+        "dart_score": 0.866,
+        "dart_bbox_y2": 36.3,
+        "dart_mask_y": 35.0,
+        "dart_mask_area_px": 515,
+        "err_bbox_px": 1.7,
+        "err_mask_px": 3.0,
+        "gdino_bbox_y2": 36.8,
+        "err_gdino_px": 1.2
+      }
+    ]
+  }
+}

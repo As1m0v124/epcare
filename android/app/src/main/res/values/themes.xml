@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.EPCare" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/ep_accent</item>
+        <item name="colorPrimaryVariant">@color/ep_surface</item>
+        <item name="colorOnPrimary">@color/ep_text</item>
+        <item name="android:statusBarColor">@color/ep_bg</item>
+        <item name="android:navigationBarColor">@color/ep_bg</item>
+        <item name="android:windowBackground">@color/ep_bg</item>
+    </style>
+</resources>

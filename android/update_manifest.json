@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-19T15:03:50",
+  "web_bundle": {
+    "version": "1.0.0",
+    "min_app_version_code": 1,
+    "url": "https://raw.githubusercontent.com/As1m0v124/epcare/feat/android-app/android/dist/web_bundle_v1.0.0.zip",
+    "sha256": "966832cffb105f7383d54eafe58e61f982ab021c72cf35366f7a6c394d02fb0d",
+    "notes": "移动端同步前端热更新包 v1.0.0"
+  },
+  "apk": {
+    "version_code": 1,
+    "version_name": "1.0.0",
+    "url": "https://github.com/As1m0v124/epcare/releases/download/android-v1.0.0/epcare-v1.0.0.apk",
+    "sha256": "",
+    "notes": "EPCare Android v1.0.0（手机热点独立直连 + H.264 图传 + 双层 OTA）"
+  }
+}

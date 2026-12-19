@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">EPCare 机器管家</string>
+    <string name="estop_label">⛔ 急停</string>
+    <string name="mode_standalone">手机直连</string>
+    <string name="mode_remote">远程Hub</string>
+</resources>
