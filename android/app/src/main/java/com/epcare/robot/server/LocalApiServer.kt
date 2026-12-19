@@ -49,7 +49,7 @@ import kotlin.math.sin
 
 /**
  * 手机端内嵌本地 HTTP 后端（127.0.0.1:18000），与 Mac backend/app.py 100% API 契约对齐，
- * 同时扩展 Android 专属热点配网 (/api/app/ep-pair/*) 与双层更新 (/api/app/update/*) 接口。
+ * 同时扩展 Android 专属热点配网 (/api/app/ep-pair/...) 与双层更新 (/api/app/update/...) 接口。
  */
 class LocalApiServer(
     private val context: Context,

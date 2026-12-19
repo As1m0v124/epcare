@@ -169,9 +169,9 @@ class LocalDb(context: Context) : SQLiteOpenHelper(context, "epcare.db", null, 1
             arrayOf(username)
         ).use { c ->
             if (!c.moveToFirst()) return null
-            val salt = c.getString(1)
-            val expected = c.getString(2)
-            val role = c.getString(3)
+            val salt = c.getString(1) ?: return null
+            val expected = c.getString(2) ?: return null
+            val role = c.getString(3) ?: "family"
             return if (hashPwd(salt, pwd) == expected) UserRecord(username, role) else null
         }
     }
@@ -310,7 +310,7 @@ class LocalDb(context: Context) : SQLiteOpenHelper(context, "epcare.db", null, 1
     fun taskCountsByStatus(): JSONObject {
         val obj = JSONObject()
         readableDatabase.rawQuery("SELECT status, COUNT(*) FROM tasks GROUP BY status", null).use { c ->
-            while (c.moveToNext()) obj.put(c.getString(0), c.getInt(1))
+            while (c.moveToNext()) obj.put(c.getString(0) ?: "unknown", c.getInt(1))
         }
         return obj
     }
@@ -425,7 +425,7 @@ class LocalDb(context: Context) : SQLiteOpenHelper(context, "epcare.db", null, 1
             arrayOf(household)
         ).use { c ->
             while (c.moveToNext()) {
-                val mj = c.getString(c.getColumnIndexOrThrow("mapping_json"))
+                val mj = c.getString(c.getColumnIndexOrThrow("mapping_json")) ?: "{}"
                 val obj = JSONObject().apply {
                     put("id", c.getLong(c.getColumnIndexOrThrow("id")))
                     put("household", household)

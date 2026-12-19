@@ -199,8 +199,8 @@ class ObjectLedger(private val localDb: LocalDb) {
                 val id = c.getLong(0)
                 byId[id] = Row(
                     id = id,
-                    labelZh = c.getString(1),
-                    status = c.getString(2),
+                    labelZh = c.getString(1) ?: "",
+                    status = c.getString(2) ?: "present",
                     xM = c.getDouble(3),
                     yM = c.getDouble(4),
                     zM = c.getDouble(5),
