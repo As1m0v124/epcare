@@ -685,7 +685,30 @@ NYU `.mat` 的图像与深度是转置存储（旋转+镜像），还原后 AbsR
   - **护膝单次验收手册 & 会话归档**：新增 `docs/real_robot_validation_checklist.md`（收口 DART 权重解锁 5 分钟流程 + 护膝单次 25 分钟真机受控 5 项验收），并脱敏归档 `2026-12-13` 至 `2026-12-15` Antigravity 会话至 `agent-sessions/`（0 泄露，索引同步更新）；新增 3 项单测，全量验收 **63/63 PASSED** + **真 Z3 10/10**。
 - **DART（SAM3 官方 `sam3.pt`）RTX 5070 实卡全量消融与掩码接触点验证（17:49–18:27）**：
   - 获批 `facebook/sam3` 后将官方 `sam3.pt`（`3.45 GB`）部署至 `models/sam3/sam3.pt`，在 `.venv-dart`（Blackwell RTX 5070 CUDA 12.8）完成 FP16 vs FP32 一致性验证（3 位小数完全一致，0 溢出）与 8 组 GT30 分辨率/提示词/模式消融（`results/det_dart_5070_gt30.jsonl` & `results/dart_5070_ablation_summary.json`）：
-    - `644px` GDINO 词 `mAP=0.0515 (132.1 ms, 3.52 GB)` → `1008px` GDINO 词 `0.1867 (314.2 ms, 3.73 GB)` → **`1008px` SAM3 基准词 `0.3075 (397.1 ms, 3.90 GB，水瓶 AP=0.8772 47/50，收纳包 8/33)`**、`1008px` 4 词精简 `0.2991 (287.6 ms, 3.73 GB，水瓶 AP=0.8958 48/50，0 跨类错)`、`1008px single_pass` `199.8 ms` 定位 `AP=0.7584` / 水瓶 `AP=0.9081`。
+    - `644px` GDINO 词 `mAP=0.0515 (132.6 ms, 3.52 GB)` → `1008px` GDINO 词 `0.1867 (314.2 ms, 3.73 GB)` → **`1008px` SAM3 基准词 `0.3075 (398.6 ms 均时 / 397.1 ms 稳态, 3.90 GB，水瓶 AP=0.8772 47/50，收纳包 8/33)`**、`1008px` 4 词精简 `0.2991 (290.7 ms, 3.73 GB，水瓶 AP=0.8958 48/50，0 跨类错)`、`1008px single_pass` `199.8 ms` 定位 `AP=0.7584` / 水瓶 `AP=0.9081`。
     - 结论：全面碾压 `LocateAnything-3B`（`4.5× mAP / 9× 速度 / 2× 省显存`）；但在 `640×360` 远距 `21×14 px` 小收纳包上仍弱于调优后的 `gdino_joint_5070`（`0.5153 @ 191.1 ms, 0.75 GB`），已诚实记录正负对比。
   - **9 图实拍测距图掩码接触点消融（`results/mask_ranging_ablation_dart_5070.json`，9/9 双模型命中）**：DART 对 `0.6–1.8 m` 近中距全部 9 目标（含 3 收纳包）以 `0.866–0.978` 高置信命中；在 `0.6 m` 圆柱水瓶上像素掩码将接触点误差由 GDINO 框底 `6.1 px` 降至 **`2.0 px`（3.05× 改善）**，但远距扁平盒上 `p95/p80` 截断带来 `-2 px` 上偏（总 MAE：DART 框底 `1.54 px` < GDINO 框底 `1.57 px` < DART `p95/p80` 掩码 `2.44 px`）。
   - 重跑 ReproBridge（`dart_5070.available=True`，`ALL_CHECKS_OK=True`），自动刷新 `docs/paper_figures/fig2_f2_pareto_frontier.{png,pdf}`（真实 DART 绿星标替代目标框，逐图复核零重叠），同步更新 `docs/progress_report_20261215.md`、`docs/feishu_progress_20261213.md` 与 `docs/technical_report_draft.md`。
+
+---
+
+## 2026-12-21（W9 无小车周推进：洁净克隆修复 + 指标口误对齐 + 纯 CPU 去重/12 宫格图鉴 + 局域网安全卫生 + 合并 `main`）
+
+结合 W8 审仓建议与本周无小车约束，集中完成全部离线/工程收口项（严守不伪造真机 5 轮数字、不修改只读 `calibration_lock.json` 与 `gt30_gt.jsonl`）：
+
+### ✅ 1. P0 收口：洁净克隆单测修复 & SAM3 延迟口径全仓对齐
+- **修复 `scripts/eval_tidybot.py` 洁净克隆导入失败**：将顶层 `import benchmark`（位于 gitignored `third_party/tidybot/benchmark`）以及 `torch` / `transformers` 改为按需惰性导入（`_load_benchmark()` 仅在实际执行评测入口时加载），彻底消除无 `third_party/` 洁净克隆下 `tests/test_epcare.py` 报 `ModuleNotFoundError: No module named 'benchmark'`。
+- **对齐 SAM3 延迟口径**：核对 `results/dart_5070_ablation_summary.json` 30 帧均值 `avg_ms = 398.6` 与 29 帧稳态 `397.1`，将 `docs/progress_report_20261215.md`、`docs/feishu_progress_20261213.md`、`docs/real_robot_validation_checklist.md`、`docs/technical_report_draft.md` 与 `docs/worklog.md` 全部统一为 **`398.6 ms` 均时（稳态 `397.1 ms`）**，消除文档与 JSON 账本细微出入。
+
+### ✅ 2. P1 轻量工程演进：纯 CPU 多帧去重 + 12 宫格图鉴 + 局域网安全卫生加固
+- **纯 CPU 多帧去重（`backend/frame_dedup.py`）**：实现 64-bit dHash 感知哈希、汉明距离与照度跳变联合判重（`FrameDeduplicator` 接入 `_AutoCaptureSession` 自动跳过静止重复抓拍，另提供 `deduplicate_image_paths()` 批量去重）。
+- **4×3 12 宫格图鉴（`backend/contact_sheet.py`）**：纯 CPU 自动去重 + 均匀抽样拼装 12 宫格巡检视觉摘要图，每格标注 `#01..#12`、文件名、亮度 `luma` 与 `DARK<20 STOP` 暗光红线徽章；无车/空相册时优雅回退到 `results/find` / `gt30_frames` 实拍证据集。
+- **局域网安全卫生加固（`backend/security_hygiene.py` & `scripts/check_lan_security.py`）**：
+  - `services/infer/server.py` 切换 `hmac.compare_digest` 常量时间鉴权、收敛 CORS 白名单（默认仅本机回环，支持 `EPCARE_CORS_ORIGINS` 显式配置）、添加统一 HTTP 安全头、移除测试页硬编码 `value="epcare-demo-key"` 回显并在 `/health` 暴露 `using_default_key` 提醒；
+  - `backend/app.py` 启用统一 HTTP 安全响应头与 `/api/login` 滑窗防爆破限流（60s 内连续失败 10 次返回 HTTP 429）。
+- **实时控制台 `:8000` 互动增强**：新增 `/api/patrol/contact-sheet`、`/api/patrol/dedup-preview`、`/api/security/hygiene`、`/api/eval-hub/test-illumination`，并在 `/api/detect` 与 `/api/tasks/find` 透出 `illumination` 照度状态；前端新增 12 宫格图鉴一键生成、`luma < 20` 暗光红线在线演练面板与局域网安全卫生自检面板。
+
+### ✅ 3. 返车真机编排与 3 分钟实操录屏脚手架
+- 新增 `scripts/real_robot_w9_runner.py`（支持返车后一键顺序跑 5 轮 `auto_grasp` / 5 轮 `avoid_forward` / 5 轮 `luma<20` 遮光拦截 + 弱光/地毯补采并自动生成 JSON/Markdown 对照表；提供 `--dry-run-sim` 离线编排自检模式，绝不生成假真机文件）。
+- 新增 `docs/w9_live_demo_recording_guide.md`（`:8000` 实时控制台 + 终端一键验真 3 分钟实操录屏分镜与命令清单）。
+- 新增回归测试 `tests/test_w9_features.py`，并在独立洁净克隆（无 `third_party/`、`models/`）上验证 `pytest`、`verify_epcare_z3_mutants.py`、`repro_all_metrics.py`、`check_lan_security.py` 全绿后将 `feat/tech-integration-202612` 合并入 `main`。

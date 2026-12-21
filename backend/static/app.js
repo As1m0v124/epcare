@@ -323,13 +323,25 @@ const ZONE_META = {
   background: { label: '背景', cls: '', color: '#94a3b8' },
 };
 
+function renderIllumBadge(illum) {
+  if (!illum || illum.mean_luma == null) return '';
+  if (illum.low_light_warning || illum.status === 'very_dark_stop') {
+    return ` · <span class="chip bad">⛔ 暗光红线 luma=${illum.mean_luma} &lt; ${illum.redline_luma ?? 20} 停行告警</span>`;
+  }
+  if (illum.status === 'dim') {
+    return ` · <span class="chip warn">🌙 室内弱光 luma=${illum.mean_luma}</span>`;
+  }
+  return ` · <span class="chip ok">☀️ 照度正常 luma=${illum.mean_luma}</span>`;
+}
+
 async function runDetect() {
   const q = $('#cq').value.trim() || '水瓶 纸箱 收纳包';
   const filter_bg = $('#cqFilterBg') ? $('#cqFilterBg').checked : true;
   try {
     const r = await api('/api/detect', { method: 'POST', body: JSON.stringify({ query: q, filter_bg, max_dist_m: 2.2 }) });
     const bgInfo = r.filtered_count ? ` · <span class="chip">已过滤背景 ${r.filtered_count} 个</span>` : '';
-    $('#detBox').innerHTML = `<div class="small">提示词：${r.prompt}${bgInfo}</div>` +
+    const illumInfo = renderIllumBadge(r.illumination);
+    $('#detBox').innerHTML = `<div class="small">提示词：${r.prompt}${bgInfo}${illumInfo}</div>` +
       (r.items.length
         ? r.items.map(i => {
           const zm = ZONE_META[i.zone] || ZONE_META.ground_target;
@@ -728,6 +740,37 @@ async function loadPatrolShots() {
         </a>`).join('')
       : '<div class="small">暂无巡检图片。勾选「巡检中自动定时抓拍」并运行路线即可自动按任务时间建文件夹保存。</div>';
   } catch (e) { setText(meta, '相册加载失败：' + e.message); }
+}
+
+let _sheetObjUrl = null;
+async function generatePatrolContactSheet() {
+  const box = $('#patrolSheetBox'), meta = $('#patrolSheetMeta'), img = $('#patrolSheetImg');
+  if (!box || !meta || !img) return;
+  const folder = $('#patrolShotFolder') ? $('#patrolShotFolder').value : '';
+  box.style.display = 'block';
+  meta.innerHTML = '<span class="chip acc">纯 CPU 64-bit dHash 去重并拼装 12 宫格图鉴中…</span>';
+  try {
+    const [stat, resp] = await Promise.all([
+      api('/api/patrol/dedup-preview', { method: 'POST', body: JSON.stringify({ folder: folder || null, max_hamming: 6 }) }),
+      fetch('/api/patrol/contact-sheet?dedup=true&max_hamming=6' + (folder ? '&folder=' + encodeURIComponent(folder) : ''), { credentials: 'include' }),
+    ]);
+    if (resp.status === 401) { showLogin(); throw new Error('未登录'); }
+    if (!resp.ok) { const t = await resp.text(); throw new Error(t.slice(0, 200)); }
+    const blob = await resp.blob();
+    if (_sheetObjUrl) URL.revokeObjectURL(_sheetObjUrl);
+    _sheetObjUrl = URL.createObjectURL(blob);
+    img.src = _sheetObjUrl;
+    const darkN = Number(resp.headers.get('X-Dark-Frames') || '0');
+    const ratioPct = Math.round((stat.dedup_ratio || 0) * 100);
+    const darkBadge = darkN > 0
+      ? ` · <span class="chip bad">⛔ 含暗光红线帧 ${darkN} 张</span>`
+      : ' · <span class="chip ok">☀️ 无暗光红线帧</span>';
+    meta.innerHTML = `<span class="chip ok">12 宫格图鉴就绪</span> 来源：<b>${stat.source}</b> · 输入 ${stat.total} 帧 → dHash 去重保留 ${stat.kept_count} 帧（剔除重复 ${stat.dropped_count} 帧，压缩率 ${ratioPct}%）· 展示 ${stat.sampled_count} 宫格${darkBadge}`;
+    toast(`已生成 12 宫格图鉴（${stat.total} → ${stat.sampled_count} 关键帧）`);
+  } catch (e) {
+    meta.innerHTML = `<span class="chip bad">生成失败</span> ${e.message}`;
+    toast('生成 12 宫格失败：' + e.message);
+  }
 }
 
 async function runReturnHome(mode) {
@@ -1461,7 +1504,8 @@ async function taskFind() {
   try {
     const r = await api('/api/tasks/find', { method: 'POST', body: JSON.stringify({ query: q, filter_bg, max_dist_m: 2.2 }) });
     const bgInfo = r.filtered_count ? ` · <span class="chip">已过滤背景 ${r.filtered_count} 个</span>` : '';
-    $('#findResult').innerHTML = `<div>查询：${r.query}（任务 #${r.task_id}）${bgInfo}</div>` +
+    const illumInfo = renderIllumBadge(r.illumination);
+    $('#findResult').innerHTML = `<div>查询：${r.query}（任务 #${r.task_id}）${bgInfo}${illumInfo}</div>` +
       (r.items.length ? r.items.map(i => {
         const zm = ZONE_META[i.zone] || ZONE_META.ground_target;
         return `<div style="margin-top:3px"><span class="chip ${zm.cls}">${zm.label}</span> <b>${i.label}</b> · ${i.score} · ${i.dist_m ? i.dist_m + 'm' : '距离—'}</div>`;
@@ -1805,7 +1849,36 @@ async function ehRunZ3() {
   } catch (e) { $('#ehZ3Out').innerHTML = `<span class="chip bad">校验出错</span> ${e.message}`; }
 }
 
+async function ehTestIllum(syntheticLuma) {
+  const out = $('#ehIllumOut');
+  if (!out) return;
+  try {
+    const body = syntheticLuma === null ? {} : { synthetic_luma: syntheticLuma };
+    const r = await api('/api/eval-hub/test-illumination', { method: 'POST', body: JSON.stringify(body) });
+    const cls = r.low_light_warning ? 'bad' : (r.status === 'dim' ? 'warn' : 'ok');
+    out.innerHTML = `<span class="chip ${cls}">${r.status}</span> 来源 <b>${r.source}</b> · 平均亮度 <b>luma=${r.mean_luma}</b>（红线 &lt; ${r.redline_luma}）· ${r.advice}`;
+  } catch (e) {
+    out.innerHTML = `<span class="chip bad">照度检测失败</span> ${e.message}`;
+  }
+}
+
 // ---------- Device, Audit, Assistant ----------
+async function loadSecurityHygiene() {
+  const sum = $('#secHygieneSummary'), list = $('#secHygieneList');
+  if (!sum || !list) return;
+  try {
+    const r = await api('/api/security/hygiene');
+    sum.innerHTML = `<span class="chip ${r.ok ? 'ok' : 'bad'}">${r.ok ? '局域网安全基线通过' : '存在高风险项'}</span> ` +
+      `通过 <b>${r.pass_count}</b> · 提示 <b>${r.warn_count}</b> · 失败 <b>${r.fail_count}</b>`;
+    list.innerHTML = (r.checks || []).map(c => {
+      const cls = c.status === 'pass' ? 'ok' : (c.status === 'warn' ? 'warn' : 'bad');
+      return `<div style="margin:3px 0"><span class="chip ${cls}">${c.status.toUpperCase()}</span> <b>${c.check}</b>：${c.detail}</div>`;
+    }).join('');
+  } catch (e) {
+    sum.innerHTML = `<span class="chip bad">自检加载失败</span> ${e.message}`;
+  }
+}
+
 async function loadDevice() {
   const [st, a] = await Promise.all([api('/api/control/state'), api('/api/audit')]);
   setText($('#deviceState'), JSON.stringify(st, null, 2));
@@ -1813,6 +1886,7 @@ async function loadDevice() {
   if ($('#limYawScale') && st.yaw_scale != null) $('#limYawScale').value = Number(st.yaw_scale).toFixed(2);
   $('#ctrlAudit').innerHTML = (a.control || []).slice(-20).map(e =>
     `<div>${e.ts || ''} · ${e.event} ${JSON.stringify(Object.fromEntries(Object.entries(e).filter(([k]) => !['ts', 'event'].includes(k))))}</div>`).join('') || '暂无';
+  loadSecurityHygiene();
 }
 async function connectRobot(mode) {
   try {

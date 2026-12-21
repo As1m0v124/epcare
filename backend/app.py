@@ -23,7 +23,17 @@ from fastapi.responses import FileResponse, JSONResponse
 from requests.adapters import HTTPAdapter
 
 from logutil import JsonlLogger
-from . import auto_grasp, db, ml, object_ledger, obstacle_avoid, ranging_calib
+from . import (
+    auto_grasp,
+    contact_sheet,
+    db,
+    frame_dedup,
+    ml,
+    object_ledger,
+    obstacle_avoid,
+    ranging_calib,
+    security_hygiene,
+)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -90,6 +100,7 @@ def _query_to_prompt(query: str) -> str:
     return " . ".join(phrases) + " ."
 
 app = FastAPI(title="EPCare Backend")
+LOGIN_LIMITER = security_hygiene.LoginRateLimiter()
 
 # 运行日志：每个请求一行 JSON；前端事件由 /api/client-log 汇总到独立文件
 REQUEST_LOG = JsonlLogger(os.path.join(ROOT, "logs", "backend_requests.jsonl"))
@@ -105,6 +116,8 @@ async def log_requests(request: Request, call_next):
         response = await call_next(request)
         status = response.status_code
         response.headers["X-Request-ID"] = rid
+        for hk, hv in security_hygiene.SECURITY_HEADERS.items():
+            response.headers.setdefault(hk, hv)
         return response
     finally:
         user = read_session(request) or {}
@@ -211,10 +224,16 @@ def client_log(request: Request, payload: dict = Body(...)):
 
 # ---------------- 认证 ----------------
 @app.post("/api/login")
-def login(resp: Response, username: str = Body(...), password: str = Body(...)):
+def login(request: Request, resp: Response, username: str = Body(...), password: str = Body(...)):
+    client_ip = request.client.host if request.client else "local"
+    blocked, retry_after = LOGIN_LIMITER.is_blocked(client_ip)
+    if blocked:
+        raise HTTPException(429, f"登录失败次数过多，请 {retry_after} 秒后再试")
     u = db.check_user(username, password)
     if not u:
+        LOGIN_LIMITER.record_failure(client_ip)
         raise HTTPException(401, "用户名或密码错误")
+    LOGIN_LIMITER.record_success(client_ip)
     resp.set_cookie("epcare_session", make_session(u), httponly=True, samesite="lax", max_age=7 * 86400)
     db.audit(u["username"], "login")
     return {"ok": True, "username": u["username"], "role": u["role"]}
@@ -414,6 +433,13 @@ async def remote_find(request: Request, image: UploadFile = File(...), query: st
     return out
 
 
+def _safe_assess_illumination(jpg: bytes) -> dict | None:
+    try:
+        return ml.assess_frame_illumination(jpg)
+    except Exception:
+        return None
+
+
 @app.post("/api/detect")
 def detect(request: Request, payload: dict = Body(...)):
     u = require(request)
@@ -424,6 +450,7 @@ def detect(request: Request, payload: dict = Body(...)):
     max_dist_m = max(0.5, min(6.0, float(payload.get("max_dist_m", 2.2))))
     text = _query_to_prompt(query)
     jpg = latest_frame()
+    illum = _safe_assess_illumination(jpg)
     items, filtered = ml.detect(
         jpg, text, nms_iou=0.5, filter_bg=filter_bg, max_dist_m=max_dist_m, return_filtered=True
     )
@@ -434,6 +461,7 @@ def detect(request: Request, payload: dict = Body(...)):
         "filtered_out": filtered, "filtered_count": len(filtered),
         "raw_count": len(items) + len(filtered),
         "filter_bg": filter_bg, "max_dist_m": max_dist_m,
+        "illumination": illum,
     }
 
 
@@ -492,6 +520,7 @@ def task_find(request: Request, payload: dict = Body(...)):
     max_dist_m = max(0.5, min(6.0, float(payload.get("max_dist_m", 2.2))))
     text = _query_to_prompt(query)
     jpg = latest_frame()
+    illum = _safe_assess_illumination(jpg)
     items, filtered = ml.detect(
         jpg, text, nms_iou=0.5, filter_bg=filter_bg, max_dist_m=max_dist_m, return_filtered=True
     )
@@ -524,7 +553,8 @@ def task_find(request: Request, payload: dict = Body(...)):
             photo_path=os.path.relpath(shot, ROOT),
         )
     resp = {"task_id": cur.lastrowid, "query": query, "items": items,
-            "count": len(items), "filtered_count": len(filtered), "status": status}
+            "count": len(items), "filtered_count": len(filtered), "status": status,
+            "illumination": illum}
     if ledger_summary is not None:
         resp["ledger"] = ledger_summary
     return resp
@@ -867,7 +897,11 @@ def patrol_loop(request: Request, payload: dict = Body(...)):
         task_id = cur.lastrowid
     task_shot_dir, task_folder = _patrol_task_dir(task_id)
     auto_items = []
-    with _AutoCaptureSession(task_id, cap_interval, task_shot_dir, also_save_ranging=cap_ranging) as cap:
+    with _AutoCaptureSession(
+        task_id, cap_interval, task_shot_dir,
+        also_save_ranging=cap_ranging,
+        dedup_frames=bool(payload.get("auto_capture_dedup", False)),
+    ) as cap:
         try:
             for corner in range(4):
                 if ctrl_json("/state").get("estop"):
@@ -1038,19 +1072,23 @@ def _patrol_task_dir(task_id: int) -> tuple[str, str]:
 
 
 class _AutoCaptureSession:
-    """巡检期间后台定时抓拍：直接读控制服务缓存 JPEG（~2ms），按任务时间文件夹分类保存。"""
+    """巡检期间后台定时抓拍：直接读控制服务缓存 JPEG（~2ms），可选纯 CPU dHash 去重，按任务时间文件夹分类保存。"""
 
     def __init__(self, task_id: int, interval_s: float, task_dir: str,
-                 also_save_ranging: bool = False, max_shots: int = 120):
+                 also_save_ranging: bool = False, max_shots: int = 120,
+                 dedup_frames: bool = False, dedup_max_hamming: int = 6):
         self.task_id = task_id
         self.interval_s = float(interval_s or 0.0)
         self.task_dir = task_dir
         self.also_save_ranging = bool(also_save_ranging)
         self.max_shots = int(max_shots)
+        self.dedup_frames = bool(dedup_frames)
+        self._dedup = frame_dedup.FrameDeduplicator(max_hamming=dedup_max_hamming) if self.dedup_frames else None
         self._stop = threading.Event()
         self._thread = None
         self.items = []
         self.paths = []
+        self.skipped_duplicates = 0
 
     def __enter__(self):
         if self.interval_s > 0:
@@ -1070,6 +1108,14 @@ class _AutoCaptureSession:
         raw, _, _ = ctrl("/frame.jpg", timeout=4)
         if not raw:
             return
+        if self._dedup is not None:
+            try:
+                chk = self._dedup.check(raw)
+                if not chk["keep"]:
+                    self.skipped_duplicates += 1
+                    return
+            except Exception:
+                pass
         ts_tag = time.strftime("%H%M%S")
         fname = f"snap_{idx:03d}_{ts_tag}.jpg"
         out_path = os.path.join(self.task_dir, fname)
@@ -1531,6 +1577,102 @@ def list_patrol_shots(request: Request, folder: str | None = None,
     return {"folders": folders, "shots": rows[:lim], "total": len(rows)}
 
 
+def _collect_contact_sheet_images(folder: str | None = None) -> tuple[list[str], str]:
+    """按优先顺序收集用于 12 宫格图鉴的真实图像路径（巡检目录 -> 找物目录 -> GT30 实拍证据集）。"""
+    patrol_base = os.path.join(ROOT, "results", "patrol")
+    candidates: list[tuple[str, str]] = []
+    if folder:
+        safe_f = os.path.normpath(folder).lstrip("\\/")
+        target = os.path.abspath(os.path.join(patrol_base, safe_f))
+        if target.startswith(os.path.abspath(patrol_base)) and os.path.isdir(target):
+            candidates.append((target, f"Patrol: {safe_f}"))
+    else:
+        if os.path.isdir(patrol_base):
+            candidates.append((patrol_base, "EPCare Patrol Gallery"))
+        candidates.append((os.path.join(ROOT, "results", "find"), "EPCare Find Captures"))
+        candidates.append((os.path.join(ROOT, "submission", "2026-11-17", "evidence", "gt30_frames"), "EP Real GT30 Frames (12-Grid Digest)"))
+
+    for base_dir, label in candidates:
+        if not os.path.isdir(base_dir):
+            continue
+        found = []
+        for dp, _, fns in os.walk(base_dir):
+            for fn in sorted(fns):
+                if fn.lower().endswith((".jpg", ".jpeg", ".png")) and "contact_sheet" not in fn.lower():
+                    found.append(os.path.join(dp, fn))
+        if found:
+            found.sort()
+            return found, label
+    return [], "EPCare 12-Grid Digest"
+
+
+@app.get("/api/patrol/contact-sheet")
+def patrol_contact_sheet(request: Request, folder: str | None = None, dedup: bool = True, max_hamming: int = 6):
+    """纯 CPU 多帧去重 + 4x3 12 宫格图鉴（自动标注编号、文件名、照度与暗光红线徽章）。"""
+    require(request)
+    img_paths, label = _collect_contact_sheet_images(folder)
+    if not img_paths:
+        raise HTTPException(404, "暂无可用于生成 12 宫格图鉴的实拍图片")
+    jpg, meta = contact_sheet.build_12grid_contact_sheet(
+        img_paths, title=label, dedup=bool(dedup), max_hamming=max(0, min(32, int(max_hamming)))
+    )
+    resp = Response(content=jpg, media_type="image/jpeg")
+    resp.headers["X-Dedup-Total"] = str(meta["total_input"])
+    resp.headers["X-Dedup-Kept"] = str(meta["kept_after_dedup"])
+    resp.headers["X-Dedup-Dropped"] = str(meta["dropped_duplicates"])
+    resp.headers["X-Dedup-Ratio"] = str(meta["dedup_ratio"])
+    resp.headers["X-Dark-Frames"] = str(meta["dark_frames"])
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.post("/api/patrol/dedup-preview")
+def patrol_dedup_preview(request: Request, payload: dict | None = Body(default=None)):
+    """纯 CPU 多帧去重统计接口（返回去重前后帧数、压缩率与关键帧列表）。"""
+    require(request)
+    body = payload if isinstance(payload, dict) else {}
+    folder = body.get("folder")
+    max_hamming = max(0, min(32, int(body.get("max_hamming", 6))))
+    img_paths, label = _collect_contact_sheet_images(folder)
+    res = frame_dedup.deduplicate_image_paths(img_paths, max_hamming=max_hamming, max_keep=12)
+    return {
+        "ok": True,
+        "source": label,
+        "total": res["total"],
+        "kept_count": res["kept_count"],
+        "dropped_count": res["dropped_count"],
+        "sampled_count": res["sampled_count"],
+        "dedup_ratio": res["dedup_ratio"],
+        "kept_files": [x["file"] for x in res["kept"]],
+    }
+
+
+@app.get("/api/security/hygiene")
+def security_hygiene_report(request: Request):
+    """局域网安全卫生自检报告（密钥强度、CORS 白名单、安全头、限流与回环绑定）。"""
+    require(request)
+    return security_hygiene.audit_lan_security(ROOT)
+
+
+@app.post("/api/eval-hub/test-illumination")
+def eval_hub_test_illumination(request: Request, payload: dict | None = Body(default=None)):
+    """在线演示照度红线门控（luma < 20 触发 very_dark_stop）：支持测试指定灰度值或实时帧。"""
+    require(request)
+    body = payload if isinstance(payload, dict) else {}
+    if "synthetic_luma" in body and body["synthetic_luma"] is not None:
+        val = max(0, min(255, int(body["synthetic_luma"])))
+        from PIL import Image as _PILImage
+        buf = io.BytesIO()
+        _PILImage.new("RGB", (160, 90), (val, val, val)).save(buf, format="JPEG", quality=92)
+        jpg = buf.getvalue()
+        source = f"synthetic_luma_{val}"
+    else:
+        jpg = latest_frame()
+        source = "live_camera_frame"
+    illum = ml.assess_frame_illumination(jpg)
+    return {"ok": True, "source": source, **illum}
+
+
 @app.get("/api/routes")
 def list_routes(request: Request):
     require(request)
@@ -1666,7 +1808,11 @@ def run_route(request: Request, payload: dict = Body(...)):
 
     shot_dir, task_folder = _patrol_task_dir(task_id)
     init_yaw = float(st["chassis_yaw"]) if st.get("chassis_yaw") is not None else None
-    with _AutoCaptureSession(task_id, cap_interval, shot_dir, also_save_ranging=cap_ranging) as cap:
+    with _AutoCaptureSession(
+        task_id, cap_interval, shot_dir,
+        also_save_ranging=cap_ranging,
+        dedup_frames=bool(payload.get("auto_capture_dedup", False)),
+    ) as cap:
         done, shots, exec_out, aborted, yaw_after_out = _execute_route_steps(
             steps, plan_fwd, plan_turn, task_id, shot_dir,
             phase="outbound", start_idx=1, ref_yaw=init_yaw, avoid_cfg=avoid_cfg,
@@ -1772,7 +1918,11 @@ def return_home(request: Request, payload: dict | None = Body(default=None)):
 
     shot_dir, task_folder = _patrol_task_dir(task_id)
     init_yaw = float(st["chassis_yaw"]) if st.get("chassis_yaw") is not None else None
-    with _AutoCaptureSession(task_id, cap_interval, shot_dir, also_save_ranging=cap_ranging) as cap:
+    with _AutoCaptureSession(
+        task_id, cap_interval, shot_dir,
+        also_save_ranging=cap_ranging,
+        dedup_frames=bool(body.get("auto_capture_dedup", False)),
+    ) as cap:
         done, shots, exec_ret, aborted, _ = _execute_route_steps(
             ret_steps, plan_fwd, plan_turn, task_id, shot_dir,
             phase="return", start_idx=1, ref_yaw=init_yaw,

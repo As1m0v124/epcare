@@ -349,10 +349,18 @@
           <select id="patrolShotFolder" onchange="loadPatrolShots()" style="padding:4px 8px;font-size:12px">
             <option value="">全部巡检文件夹</option>
           </select>
+          <button class="btn-acc btn-sm" onclick="generatePatrolContactSheet()">🖼️ 生成 12 宫格图鉴（CPU 去重）</button>
           <button class="btn-sm" onclick="loadPatrolShots()">🔄 刷新相册</button>
         </div>
       </div>
       <div id="patrolShotMeta" class="small" style="margin-bottom:8px">加载中…</div>
+      <div id="patrolSheetBox" style="display:none;margin:10px 0;padding:10px;border:1px solid rgba(59,130,246,0.35);border-radius:8px;background:rgba(15,23,42,0.55)">
+        <div class="row between row-tight" style="margin-bottom:6px">
+          <div id="patrolSheetMeta" class="small">生成中…</div>
+          <button class="btn-ghost btn-sm" onclick="$('#patrolSheetBox').style.display='none'">收起</button>
+        </div>
+        <img id="patrolSheetImg" style="width:100%;border-radius:6px;border:1px solid #233658" alt="12-grid contact sheet">
+      </div>
       <div id="patrolShotGallery" class="shot-grid"></div>
     </div>
 
@@ -641,6 +649,17 @@
       </div>
       <div id="ehZ3Out" class="small" style="margin-top:8px">点击「校验契约」或预设按钮查看 Z3 判定结果。</div>
     </div>
+
+    <div class="panel" style="margin-top:12px">
+      <h3>🌙 暗光红线照度门控演练（luma &lt; 20 自动停行告警）</h3>
+      <div class="row row-tight">
+        <button class="btn-sm" onclick="ehTestIllum(8)">⛔ 极暗红线 (luma=8)</button>
+        <button class="btn-sm" onclick="ehTestIllum(35)">🌙 室内弱光 (luma=35)</button>
+        <button class="btn-sm" onclick="ehTestIllum(110)">☀️ 正常光照 (luma=110)</button>
+        <button class="btn-acc btn-sm" onclick="ehTestIllum(null)">📷 检测当前实拍帧</button>
+      </div>
+      <div id="ehIllumOut" class="small" style="margin-top:8px">点击上方预设或当前实拍帧，验证 luma &lt; 20 低照度门控与深度漂移告警。</div>
+    </div>
   </section>
 
   <!-- 11. 设备与安全 -->
@@ -668,6 +687,14 @@
         <p class="small">急停由服务端强制执行：任何角色均可随时触发；解除急停仅管理员可用。</p>
       </div>
     </div>
+    <div class="panel" style="margin-top:12px">
+      <div class="row between row-tight">
+        <h3>🔒 局域网安全卫生自检（:8000 / :8001 / :8010）</h3>
+        <button class="btn-sm" onclick="loadSecurityHygiene()">🔄 重新自检</button>
+      </div>
+      <div id="secHygieneSummary" class="small" style="margin-bottom:6px">加载中…</div>
+      <div id="secHygieneList" class="small mono" style="line-height:1.65"></div>
+    </div>
     <div class="panel" style="margin-top:12px"><h3>控制审计（最近 20 条）</h3><div id="ctrlAudit" class="small mono">…</div></div>
   </section>
 
@@ -693,6 +720,6 @@
 </div>
 
 <div id="toast"></div>
-<script src="/static/app.js?v=20261205g"></script>
+<script src="/static/app.js?v=20261221a"></script>
 </body>
 </html>

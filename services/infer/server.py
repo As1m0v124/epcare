@@ -29,7 +29,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, ROOT)
 
 from logutil import JsonlLogger
-from backend import dart_detector as dart_mod, ml
+from backend import dart_detector as dart_mod, ml, security_hygiene
 
 RESULTS = os.path.join(ROOT, "results", "remote_find")
 os.makedirs(RESULTS, exist_ok=True)
@@ -119,7 +119,20 @@ def _run_detector_with_vram_mutex(raw: bytes, prompt: str, detector: str = "gdin
 
 
 app = FastAPI(title="EPCare Remote Inference")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=security_hygiene.parse_allowed_cors_origins(),
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["X-API-Key", "Content-Type"],
+)
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    for k, v in security_hygiene.SECURITY_HEADERS.items():
+        response.headers.setdefault(k, v)
+    return response
 
 INDEX_HTML = """<!doctype html>
 <html lang="zh"><head><meta charset="utf-8"><title>EPCare 远程找东西</title>
@@ -136,7 +149,7 @@ img{max-width:100%;border-radius:8px;margin-top:10px}
 <div class="panel">
 <h2>EPCare 远程找东西（5070 推理）</h2>
 <p class="small">上传一张图片 + 输入要找的东西（中文或英文），推理在本机 GPU，结果回显在这里。</p>
-<label>API Key</label><input id="key" type="password" value="epcare-demo-key">
+<label>API Key</label><input id="key" type="password" value="" placeholder="请输入 X-API-Key（见 EPCARE_INFER_KEY）">
 <label>找什么</label><input id="query" type="text" value="水瓶" placeholder="例如：老花镜 / 水瓶 / 拖鞋">
 <label>图片</label><input id="file" type="file" accept="image/*">
 <button onclick="run()">开始找</button>
@@ -174,6 +187,7 @@ def health():
     return {
         "ok": True, "service": "epcare-infer", "model": os.path.basename(ml.GDINO_ID),
         "device": ml.DEVICE, "api_key_required": True,
+        "using_default_key": API_KEY == security_hygiene.DEFAULT_DEMO_INFER_KEY,
         "supported_detectors": ["gdino", "dart"],
         "dart_status": dart_mod.is_dart_available(),
         "vram_slot": dart_mod.VRAM_SLOT_MANAGER.status(),
@@ -183,7 +197,7 @@ def health():
 @app.get("/diagnose")
 def diagnose(request: Request):
     """环境自检：模型目录、版本、设备。用于远程排查 500。"""
-    if request.headers.get("x-api-key") != API_KEY:
+    if not security_hygiene.constant_time_key_match(request.headers.get("x-api-key"), API_KEY):
         raise HTTPException(401, "X-API-Key 不正确")
     import torch, transformers
     def _chk(p):
@@ -212,7 +226,7 @@ def diagnose(request: Request):
 async def find(request: Request, image: UploadFile = File(...), query: str = Form("水瓶"),
                with_depth: bool = Form(False), detector: str = Form("gdino"),
                return_mask_contact: bool = Form(False), input_size: int = Form(640)):
-    if request.headers.get("x-api-key") != API_KEY:
+    if not security_hygiene.constant_time_key_match(request.headers.get("x-api-key"), API_KEY):
         raise HTTPException(401, "X-API-Key 不正确")
     raw = await image.read()
     if not raw:
