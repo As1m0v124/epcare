@@ -9,7 +9,7 @@
 ## 一、DART 第三臂权重解锁与实测（✅ 已完成 · 2026-12-15 18:06 闭环）
 
 - 官方 `models/sam3/sam3.pt`（`3.45 GB`）已在 RTX 5070 `.venv-dart` 完成全部 8 组分辨率/提示词/模式消融与 9 图实拍掩码底边接触点消融：
-  - GT30 实测 JSONL：[det_dart_5070_gt30.jsonl](../results/det_dart_5070_gt30.jsonl)（`1008px` 基准词 `mAP@0.5=0.3075`, `397.1 ms`, `3.90 GB`，全面超越 `LocateAnything-3B`）；
+  - GT30 实测 JSONL：[det_dart_5070_gt30.jsonl](../results/det_dart_5070_gt30.jsonl)（`1008px` 基准词 `mAP@0.5=0.3075`, `398.6 ms` 均时 / `397.1 ms` 稳态, `3.90 GB`，全面超越 `LocateAnything-3B`）；
   - 全消融汇总与掩码接触点消融：[dart_5070_ablation_summary.json](../results/dart_5070_ablation_summary.json)、[mask_ranging_ablation_dart_5070.json](../results/mask_ranging_ablation_dart_5070.json)；
   - Fig 2 帕累托图已自动刷新为真实 DART 绿星标点（零占位符）。
 - 复现命令保留供审计：

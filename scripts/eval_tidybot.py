@@ -24,19 +24,32 @@ import time
 import urllib.error
 import urllib.request
 
-import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer
-
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BENCH_DIR = os.path.join(HERE, "third_party", "tidybot", "benchmark")
-sys.path.insert(0, BENCH_DIR)
-import benchmark  # noqa: E402
+
+
+def _load_benchmark():
+    """延迟导入 third_party/tidybot/benchmark（该目录已 gitignore，干净克隆导入客户端时不应崩溃）。"""
+    if BENCH_DIR not in sys.path:
+        sys.path.insert(0, BENCH_DIR)
+    try:
+        import benchmark as _bm  # type: ignore
+    except ImportError as exc:
+        raise ImportError(
+            f"未找到 TidyBot 官方 benchmark 模块（期望位于 {BENCH_DIR}），"
+            "请按 REPRO.md 先克隆 third_party/tidybot 后再运行全量评测。"
+        ) from exc
+    return _bm
 
 
 class LocalLLM:
     """本地小模型（Qwen2.5-3B-Instruct，ModelScope 下载），禁止采样保证可复现。"""
 
     def __init__(self, path):
+        import torch
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+
+        self._torch = torch
         self.tok = AutoTokenizer.from_pretrained(path)
         self.model = AutoModelForCausalLM.from_pretrained(
             path, torch_dtype=torch.float16, low_cpu_mem_usage=True
@@ -47,7 +60,7 @@ class LocalLLM:
 
     def gen(self, prompt, max_new_tokens=160):
         ids = self.tok(prompt, return_tensors="pt", truncation=True, max_length=2048).to(self.device)
-        with torch.no_grad():
+        with self._torch.no_grad():
             out = self.model.generate(
                 **ids, max_new_tokens=max_new_tokens, do_sample=False,
                 pad_token_id=self.tok.eos_token_id,
@@ -222,6 +235,7 @@ def prompt_placement_with_summary(summary, objects, receptacles):
 
 
 def run_examples_only(scenarios, llm):
+    benchmark = _load_benchmark()
     accs, rows = [], []
     for i, sc in enumerate(scenarios):
         out = llm.gen(placements_examples_only(sc, sc.unseen_objects))
@@ -233,6 +247,7 @@ def run_examples_only(scenarios, llm):
 
 
 def run_summarization(scenarios, llm):
+    benchmark = _load_benchmark()
     accs, rows = [], []
     for i, sc in enumerate(scenarios):
         summ = benchmark.parse_summary(llm.gen(prompt_summarize(sc)))
@@ -258,6 +273,7 @@ def main():
                     help="场景文件（默认 TidyBot；中文场景用 data/zh_scenarios.yml）")
     args = ap.parse_args()
 
+    benchmark = _load_benchmark()
     scenarios = benchmark.load_scenarios(args.scenarios)[: args.n]
     if args.api_base:
         print(f"基准: {os.path.basename(args.scenarios)} 前 {len(scenarios)} 个场景, OpenAI 兼容服务端: {args.api_base} ({args.model_name})")
