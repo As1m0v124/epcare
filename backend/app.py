@@ -23,6 +23,9 @@ from fastapi.responses import FileResponse, JSONResponse
 from requests.adapters import HTTPAdapter
 
 from logutil import JsonlLogger
+from services.illumination import AutonomyBlocked
+from .autonomy import AutonomousControl
+from .recovery import Recovery
 from . import (
     auto_grasp,
     contact_sheet,
@@ -181,10 +184,16 @@ def ctrl(path, method="GET", body=None, timeout=20):
         r = _CTRL_SESSION.request(
             method, url, json=body if body is not None else None, timeout=timeout
         )
+        if r.status_code == 409 and (body or {}).get("autonomous"):
+            detail = r.json().get("detail")
+            if isinstance(detail, dict) and detail.get("reason_code") in ("very_dark_stop", "frame_unavailable"):
+                blocked = AutonomyBlocked(detail.get("illumination"), detail.get("motion_interrupted", False))
+                blocked.progress = detail.get("progress")
+                raise blocked
         if r.status_code >= 400:
             raise HTTPException(r.status_code, f"控制服务: {r.text}")
         return r.content, r.headers.get("Content-Type", "application/json"), r.status_code
-    except HTTPException:
+    except (HTTPException, AutonomyBlocked):
         raise
     except Exception as e:
         raise HTTPException(503, f"控制服务不可用: {e!r}")
@@ -289,6 +298,7 @@ def control_clear(request: Request):
 def control_move(request: Request, payload: dict = Body(...)):
     u = require(request, "caregiver")
     db.audit(u["username"], "move", json.dumps(payload, ensure_ascii=False))
+    payload.pop("autonomous", None)
     return ctrl_json("/move", "POST", payload)
 
 
@@ -316,6 +326,7 @@ def control_stop_drive(request: Request, payload: dict | None = Body(default=Non
 def control_grab(request: Request, payload: dict = Body(...)):
     u = require(request, "caregiver")
     db.audit(u["username"], "grab", json.dumps(payload))
+    payload.pop("autonomous", None)
     return ctrl_json("/grab", "POST", payload)
 
 
@@ -323,6 +334,7 @@ def control_grab(request: Request, payload: dict = Body(...)):
 def control_arm(request: Request, payload: dict = Body(...)):
     u = require(request, "caregiver")
     db.audit(u["username"], "arm", json.dumps(payload))
+    payload.pop("autonomous", None)
     return ctrl_json("/arm", "POST", payload)
 
 
@@ -502,6 +514,89 @@ def add_landmark(request: Request, room_id: int, payload: dict = Body(...)):
     return {"id": cur.lastrowid}
 
 
+# ---------------- 暗光中断与人工确认 ----------------
+RECOVERY = Recovery(lambda: ctrl_json("/state"), lambda: latest_frame())
+
+
+@app.get("/api/recovery")
+def current_checkpoint(request: Request):
+    require(request, "caregiver")
+    with RECOVERY.lock:
+        return {"checkpoint": RECOVERY.point.public() if RECOVERY.point else None}
+
+
+@app.post("/api/tasks/{task_id}/recheck")
+def recheck_task(request: Request, task_id: int):
+    u = require(request, "caregiver")
+    result = RECOVERY.review(task_id, u["username"])
+    db.audit(u["username"], "light_recheck", f"task {task_id} allowed={result['allowed']}")
+    return result
+
+
+@app.post("/api/tasks/{task_id}/resume")
+def resume_task(request: Request, task_id: int, payload: dict = Body(...)):
+    u = require(request, "caregiver")
+    result = RECOVERY.confirm(task_id, u["username"], payload, request)
+    db.audit(u["username"], "light_resume", f"task {task_id} -> {result.get('task_id')}")
+    return result
+
+
+@app.post("/api/tasks/{task_id}/dismiss")
+def dismiss_checkpoint(request: Request, task_id: int):
+    u = require(request, "caregiver")
+    RECOVERY.dismiss(task_id)
+    db.audit(u["username"], "light_dismiss", f"task {task_id}")
+    return {"ok": True}
+
+
+def _review_path(jpg, cfg=None):
+    analysis = _obstacle_scan_frame(jpg, cfg or {})
+    if analysis.get("blocked") is not False:
+        return False, "前方可能有障碍，请手动核实路线"
+    center = (analysis.get("sectors") or {}).get("center_m")
+    if center is None or not math.isfinite(center) or center <= 0:
+        return False, "深度数据不足，无法复核前方通道"
+    return True, "前方未检测到阻挡，请另行核实侧方、后方及整段路径"
+
+
+def _review_target(jpg, query, identity, max_dist=2.2, expected=None, items=None):
+    """Read-only association. Never update the ledger with the frame being verified."""
+    if items is None:
+        items, _ = _auto_grasp_detect(jpg, _query_to_prompt(query), max_dist)
+    label = object_ledger.canonical_label_zh(expected or LEDGER.extract_target_label(query) or query)
+    candidates = [item for item in items
+                  if object_ledger.canonical_label_zh(item.get("label_zh") or item.get("label", "")) == label
+                  and auto_grasp.select_grasp_target([item])[0]]
+    if len(candidates) != 1:
+        return False, f"新画面有 {len(candidates)} 个可抓取的{label}候选，无法确认唯一目标"
+    if not _ledger_enabled():
+        return False, "LEDGER 未启用，无法核实原目标"
+    anchor = _load_anchor()
+    st = ctrl_json("/state")
+    diff = _anchor_odom_diff(anchor, st) if anchor else None
+    if (not diff or diff["yaw_diff_deg"] is None or anchor.get("mode") != st.get("mode")
+            or (st.get("mode") == "real" and not st.get("odom_pose"))):
+        return False, "缺少同一基准点下的有效位姿，无法和 LEDGER 核对"
+    h, w = cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_COLOR).shape[:2]
+    obs = object_ledger.observations_from_detections(
+        candidates, diff["rel_x_m"], diff["rel_y_m"], -math.radians(diff["yaw_diff_deg"]), w, h)
+    if not obs:
+        return False, "新画面中目标的距离无法核实"
+    match = LEDGER.match_observation(obs[0], since=anchor.get("set_at"))
+    if not match:
+        return False, "LEDGER 中没有唯一且近期的位置匹配，请手动确认物品"
+    if identity.setdefault("id", match["id"]) != match["id"]:
+        return False, "匹配的 LEDGER 编号发生变化，请手动确认目标"
+    if st.get("mode") == "real":
+        arm = st.get("arm_pos")
+        if (not arm or len(arm) < 2 or st.get("arm_age_s") is None or st["arm_age_s"] > 1
+                or math.dist(arm[:2], auto_grasp.ARM_PATROL_POS) > auto_grasp.ARM_STEP_MIN_MM
+                or st.get("grip_age_s") is None or st["grip_age_s"] > 1 or st.get("gripper_status") != "open"):
+            return False, "LEDGER 位置相符，但未核实收臂和开爪状态，请手动接管"
+    note = f"新画面与 LEDGER #{match['id']} 的{label}位置相符，偏差约 {match['offset_m']*100:.1f} 厘米，请核对实物"
+    return True, note, match["revision"]
+
+
 # ---------------- 任务 ----------------
 @app.get("/api/tasks")
 def list_tasks(request: Request):
@@ -546,7 +641,7 @@ def task_find(request: Request, payload: dict = Body(...)):
                                 ensure_ascii=False), u["username"], db.now(), db.now()))
     db.audit(u["username"], "find", f"{query} -> {len(items)} 前景 / 滤除 {len(filtered)} 背景")
     ledger_summary = None
-    if _ledger_enabled():
+    if _ledger_enabled() and illum and not illum["low_light_warning"]:
         h_img, w_img = (img.shape[0], img.shape[1]) if img is not None else (360, 640)
         ledger_summary = _ledger_ingest_detections(
             items, img_w=w_img, img_h=h_img, task_id=cur.lastrowid,
@@ -562,7 +657,10 @@ def task_find(request: Request, payload: dict = Body(...)):
 
 @app.post("/api/tasks/{task_id}/run")
 def run_task(request: Request, task_id: int, payload: dict | None = Body(default=None)):
-    """执行巡检计划：replay 模式逐步发送移动指令（仅演练）；真机模式暂未开放。"""
+    return _run_plan(request, task_id, payload)
+
+
+def _run_plan(request, task_id, payload, completed=None, first_distance=0.2):
     u = require(request, "caregiver")
     with db.conn() as c:
         task = c.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
@@ -570,7 +668,7 @@ def run_task(request: Request, task_id: int, payload: dict | None = Body(default
         raise HTTPException(404, "任务不存在")
     if task["kind"] != "patrol":
         raise HTTPException(400, "只有巡检任务可以执行")
-    if task["status"] not in ("planned", "finished"):
+    if task["status"] not in (("aborted",) if completed is not None else ("planned", "finished")):
         raise HTTPException(409, "任务状态不允许执行")
     st = ctrl_json("/state")
     confirm = bool(payload.get("confirm_real")) if isinstance(payload, dict) else False
@@ -580,24 +678,39 @@ def run_task(request: Request, task_id: int, payload: dict | None = Body(default
         if st.get("battery") is not None and st["battery"] < 25:
             raise HTTPException(409, f"电量过低（{st['battery']}%），拒绝真机执行")
     plan = json.loads(task["payload"]).get("plan", [])
-    steps, started = [], db.now()
+    steps = list(completed or [])
     with db.conn() as c:
         c.execute("UPDATE tasks SET status='running' WHERE id=?", (task_id,))
-    for name in plan:
+    auto = AutonomousControl(ctrl_json, latest_frame)
+    blocked = {}
+    status = "finished"
+    for name in plan[len(steps):]:
         st = ctrl_json("/state")
         if st.get("estop"):
+            status = "aborted"
             steps.append({"landmark": name, "result": "aborted: estop"})
             break
-        dist = 0.2
-        ctrl_json("/move", "POST", {"x": dist, "y": 0.0, "z": 0.0})
+        dist, first_distance = first_distance, 0.2
+        try:
+            auto.command("/move", "POST", {"x": dist, "y": 0.0, "z": 0.0})
+        except AutonomyBlocked as exc:
+            blocked = exc.result()
+            status = "aborted"
+            done = list(steps)
+            remaining = (exc.progress or {}).get("remaining", dist)
+            RECOVERY.remember(task_id, blocked, st.get("mode"),
+                              f"地标巡检已完成 {len(done)}/{len(plan)}，下一站 {name}，前进 {remaining} 米",
+                              lambda req: _run_plan(req, task_id, {"confirm_real": st.get("mode") == "real"}, done, remaining),
+                              _review_path)
+            steps.append({"landmark": name, "result": str(exc)})
+            break
         steps.append({"landmark": name, "result": f"{st.get('mode')} move {dist}m"})
-    status = "finished"
     with db.conn() as c:
         c.execute("UPDATE tasks SET status=?, result=?, finished=? WHERE id=?",
-                  (status, json.dumps({"steps": steps, "note": "replay 演练，未真实移动"},
+                  (status, json.dumps({"steps": steps, "mode": st.get("mode"), **blocked},
                                       ensure_ascii=False), db.now(), task_id))
     db.audit(u["username"], "patrol_run", f"task {task_id}: {len(steps)} 步")
-    return {"ok": True, "task_id": task_id, "steps": steps, "status": status}
+    return {"ok": status == "finished", "task_id": task_id, "steps": steps, "status": status, **blocked}
 
 
 @app.post("/api/tasks/fetch")
@@ -611,20 +724,37 @@ def task_fetch(request: Request, payload: dict = Body(...)):
     if st.get("mode") != "replay" and not payload.get("confirm_real"):
         raise HTTPException(409, "真机取回需现场确认：请传 confirm_real=true")
     steps = []
+    auto = AutonomousControl(ctrl_json, latest_frame)
+    result = {"ok": True, "status": "finished"}
     for ep, act in [("/arm", {"x_mm": 20, "y_mm": 0}), ("/grab", {"action": "open"}),
                     ("/arm", {"x_mm": 10, "y_mm": -5}), ("/grab", {"action": "close"}),
                     ("/arm", {"x_mm": -20, "y_mm": 0})]:
-        ctrl_json(ep, "POST", act)
+        try:
+            auto.command(ep, "POST", act)
+        except AutonomyBlocked as exc:
+            result = exc.result()
+            break
         steps.append({"api": ep, **act})
     with db.conn() as c:
         cur = c.execute(
             "INSERT INTO tasks(kind, payload, status, result, created_by, created, finished) "
             "VALUES(?,?,?,?,?,?,?)",
-            ("fetch", json.dumps({"query": query}, ensure_ascii=False), "finished",
-             json.dumps({"steps": steps, "note": "replay 演示序列，未真实抓取"},
+            ("fetch", json.dumps({"query": query}, ensure_ascii=False), result["status"],
+             json.dumps({"steps": steps, "mode": st.get("mode"), **result},
                         ensure_ascii=False), u["username"], db.now(), db.now()))
+    if result.get("reason_code"):
+        identity = {}
+        summary = "取回序列尚未开始，下一步前伸机械臂 20 毫米"
+        if steps:
+            summary = f"取回序列已执行 {len(steps)} 步。机械臂或夹爪已动作，请手动接管，勿重复取回。"
+        RECOVERY.remember(cur.lastrowid, result, st.get("mode"), summary,
+                          None if steps else lambda req: task_fetch(req, {"query": query, "confirm_real": st.get("mode") == "real"}),
+                          lambda jpg: _review_target(jpg, query, identity))
+        with db.conn() as c:
+            c.execute("UPDATE tasks SET result=? WHERE id=?",
+                      (json.dumps({"steps": steps, "mode": st.get("mode"), **result}, ensure_ascii=False), cur.lastrowid))
     db.audit(u["username"], "fetch", query)
-    return {"ok": True, "task_id": cur.lastrowid, "query": query, "steps": steps}
+    return {**result, "task_id": cur.lastrowid, "query": query, "steps": steps}
 
 
 # ---------------- 自主识别 → 视觉伺服对准 → 安全夹取 ----------------
@@ -665,7 +795,10 @@ def _auto_grasp_finalize(task_id: int, username: str, res: dict):
 
 @app.post("/api/tasks/auto_grasp")
 def start_auto_grasp(request: Request, payload: dict = Body(...)):
-    """自主视觉识别 → 视觉伺服对准靠近 → Z3 安全门控 → 分段机械臂夹取。"""
+    return _start_auto_grasp(request, payload)
+
+
+def _start_auto_grasp(request, payload, identity=None):
     u = require(request, "caregiver")
     query = (payload.get("query") or "").strip()
     if not query:
@@ -694,6 +827,26 @@ def start_auto_grasp(request: Request, payload: dict = Body(...)):
         raise HTTPException(409, f"电量过低（{st['battery']}% < 25%），拒绝启动")
 
     prompt = _query_to_prompt(query)
+    continuation = identity is not None
+    if identity is None:
+        identity = {}
+
+    def detect_target(jpg, prompt, max_dist):
+        items, filtered = _auto_grasp_detect(jpg, prompt, max_dist)
+        if continuation:
+            matched, reason, *_ = _review_target(jpg, query, identity, max_dist, items=items)
+            if not matched:
+                raise auto_grasp.TargetMismatch(reason)
+            label = object_ledger.canonical_label_zh(LEDGER.extract_target_label(query) or query)
+            items = [it for it in items if object_ledger.canonical_label_zh(
+                it.get("label_zh") or it.get("label", "")) == label]
+        elif _ledger_enabled() and "id" not in identity and items:
+            # Capture a known ledger ID while the target is visible, before any interruption.
+            try:
+                _review_target(jpg, query, identity, max_dist, items=items)
+            except Exception:
+                pass
+        return items, filtered
 
     with _AUTO_GRASP_LOCK:
         cur_active = _AUTO_GRASP_ACTIVE.get("state")
@@ -718,6 +871,9 @@ def start_auto_grasp(request: Request, payload: dict = Body(...)):
         shot_dir = os.path.join(ROOT, "results", "auto_grasp", f"task_{task_id}")
 
         def _on_update(snap: dict):
+            if snap.get("reason_code"):
+                # Publish the terminal state only once its checkpoint is registered.
+                return
             snap["task_id"] = task_id
             with _AUTO_GRASP_LOCK:
                 _AUTO_GRASP_HISTORY[task_id] = snap
@@ -727,7 +883,7 @@ def start_auto_grasp(request: Request, payload: dict = Body(...)):
         ctl = auto_grasp.AutoGraspController(
             ctrl_fn=ctrl_json,
             frame_fn=latest_frame,
-            detect_fn=_auto_grasp_detect,
+            detect_fn=detect_target,
             shot_dir=shot_dir,
             root_dir=ROOT,
             on_update=_on_update,
@@ -756,6 +912,17 @@ def start_auto_grasp(request: Request, payload: dict = Body(...)):
                 dry_run=dry_run, power=power, drop_after=drop_after,
             )
             res["task_id"] = task_id
+            if res.get("reason_code"):
+                last = res.get("last_manipulation")
+                summary = f"重新识别{query}，从当前位置重新对准。不会重复之前的底盘动作。"
+                if last:
+                    summary = _manual_arm_summary(last)
+                expected = (res.get("target") or {}).get("label")
+                RECOVERY.remember(
+                    task_id, res, mode, summary,
+                    None if last else lambda req: _start_auto_grasp(
+                        req, {**payload, "scan_if_missing": False, "confirm_real": mode == "real"}, identity),
+                    lambda jpg: _review_target(jpg, query, identity, max_dist_m, expected))
             with _AUTO_GRASP_LOCK:
                 _AUTO_GRASP_HISTORY[task_id] = res
                 if _AUTO_GRASP_ACTIVE.get("task_id") == task_id:
@@ -825,6 +992,14 @@ def cancel_auto_grasp(request: Request):
     return {"ok": True, "cancelled": False, "message": "当前没有运行中的自主抓取任务"}
 
 
+def _manual_arm_summary(last):
+    if last.get("action") == "close":
+        return "已发出闭爪指令，夹稳情况未知。请核实物品后手动接管，避免再次张爪。"
+    if last.get("action") == "open":
+        return "已发出张爪指令。请核实物品和机械臂位置，手动接管。"
+    return f"机械臂已动作，最后一步为 ({last.get('x_mm')}, {last.get('y_mm')}) 毫米。请核实夹爪和目标位置，手动接管。"
+
+
 @app.post("/api/tasks/auto_grasp/release")
 def release_auto_grasp(request: Request, payload: dict | None = Body(default=None)):
     """安全放下已抓取物品并收回机械臂至巡检平视姿态。"""
@@ -850,7 +1025,11 @@ def release_auto_grasp(request: Request, payload: dict | None = Body(default=Non
     )
     state = {"status": "running", "phase": "RELEASE", "mode": mode, "dry_run": dry_run,
              "steps": [], "shots": [], "latest_shot": None}
-    ok = ctl.execute_release_sequence(state, mode, dry_run=dry_run, power=power)
+    try:
+        ok = ctl.execute_release_sequence(state, mode, dry_run=dry_run, power=power)
+    except AutonomyBlocked as exc:
+        ok = False
+        state.update(exc.result(), phase="ABORTED")
     state["status"] = "finished" if ok else state.get("status", "aborted")
     with db.conn() as c:
         cur = c.execute(
@@ -860,13 +1039,21 @@ def release_auto_grasp(request: Request, payload: dict | None = Body(default=Non
              state["status"], json.dumps(state, ensure_ascii=False), u["username"], db.now(), db.now()),
         )
         tid = cur.lastrowid
+    if state.get("reason_code"):
+        state["last_manipulation"] = ctl.autonomy.last_manipulation
+        RECOVERY.remember(tid, state, mode, "放下任务中断，请核实物品和机械臂位置，手动接管。", None)
+        with db.conn() as c:
+            c.execute("UPDATE tasks SET result=? WHERE id=?", (json.dumps(state, ensure_ascii=False), tid))
     db.audit(u["username"], "auto_grasp_release", f"task {tid} status={state['status']}")
     return {"ok": ok, "task_id": tid, **state}
 
 
 @app.post("/api/tasks/patrol_loop")
 def patrol_loop(request: Request, payload: dict = Body(...)):
-    """真机巡检一圈（方形路线）：4×(前进 side_m + 右转 90°)，每角拍照留证。"""
+    return _patrol_loop(request, payload)
+
+
+def _patrol_loop(request, payload, completed=0, remainder=None):
     u = require(request, "caregiver")
     st = ctrl_json("/state")
     if st.get("mode") != "real":
@@ -897,22 +1084,27 @@ def patrol_loop(request: Request, payload: dict = Body(...)):
         task_id = cur.lastrowid
     task_shot_dir, task_folder = _patrol_task_dir(task_id)
     auto_items = []
+    auto = AutonomousControl(ctrl_json, latest_frame)
+    blocked = {}
     with _AutoCaptureSession(
         task_id, cap_interval, task_shot_dir,
         also_save_ranging=cap_ranging,
         dedup_frames=bool(payload.get("auto_capture_dedup", False)),
     ) as cap:
         try:
-            for corner in range(4):
+            for corner in range(completed // 2, 4):
                 if ctrl_json("/state").get("estop"):
                     steps.append({"corner": corner + 1, "result": "aborted: estop"})
                     break
-                mv_fwd = {"x": side, "y": 0, "z": 0, "speed": fwd}
-                ctrl_json("/move", "POST", mv_fwd, timeout=_move_http_timeout(mv_fwd))
-                steps.append({"corner": corner + 1, "action": f"forward {side}m", "result": "ok"})
-                mv_turn = {"x": 0, "y": 0, "z": -90, "speed": fwd, "z_speed": turn}
-                ctrl_json("/move", "POST", mv_turn, timeout=_move_http_timeout(mv_turn))
-                steps.append({"corner": corner + 1, "action": "turn 90°", "result": "ok"})
+                if corner * 2 >= completed:
+                    length, remainder = remainder or side, None
+                    mv_fwd = {"x": length, "y": 0, "z": 0, "speed": fwd}
+                    auto.command("/move", "POST", mv_fwd, timeout=_move_http_timeout(mv_fwd))
+                    steps.append({"corner": corner + 1, "action": f"forward {length}m", "result": "ok"})
+                angle, remainder = remainder or 90, None
+                mv_turn = {"x": 0, "y": 0, "z": -angle, "speed": fwd, "z_speed": turn}
+                auto.command("/move", "POST", mv_turn, timeout=_move_http_timeout(mv_turn))
+                steps.append({"corner": corner + 1, "action": f"turn {angle}°", "result": "ok"})
                 try:
                     jpg = ctrl("/frame.jpg")[0]
                     os.makedirs(task_shot_dir, exist_ok=True)
@@ -921,7 +1113,16 @@ def patrol_loop(request: Request, payload: dict = Body(...)):
                     shots.append(os.path.relpath(p, ROOT))
                 except Exception:
                     pass
-            status = "finished" if len(steps) == 8 else "aborted"
+            status = "finished" if completed + len(steps) == 8 and steps[-1]["result"] == "ok" else "aborted"
+        except AutonomyBlocked as exc:
+            blocked = exc.result()
+            status = "aborted"
+            n = completed + len(steps)
+            left = (exc.progress or {}).get("remaining", angle if n % 2 else length)
+            action = f"右转 {left}°" if n % 2 else f"前进 {left} 米"
+            RECOVERY.remember(task_id, blocked, "real", f"方形巡检已完成 {n}/8，下一步{action}",
+                              lambda req: _patrol_loop(req, payload, n, left), _review_path)
+            steps.append({"corner": corner + 1, "result": str(exc)})
         except HTTPException as e:
             status = "failed"
             steps.append({"error": str(e.detail)})
@@ -929,13 +1130,13 @@ def patrol_loop(request: Request, payload: dict = Body(...)):
     shots.extend(cap.paths)
     with db.conn() as c:
         c.execute("UPDATE tasks SET status=?, result=?, finished=? WHERE id=?",
-                  (status, json.dumps({"steps": steps, "shots": shots,
+                  (status, json.dumps({**blocked, "steps": steps, "shots": shots,
                                        "shot_folder": task_folder,
                                        "auto_shots": auto_items,
                                        "auto_capture_count": len(auto_items)}, ensure_ascii=False),
                    db.now(), task_id))
     db.audit(u["username"], "patrol_loop", f"task {task_id} side={side} auto_shots={len(auto_items)}")
-    return {"task_id": task_id, "status": status, "steps": steps, "shots": shots,
+    return {**blocked, "task_id": task_id, "status": status, "steps": steps, "shots": shots,
             "shot_folder": task_folder, "auto_shots": auto_items, "auto_capture_count": len(auto_items)}
 
 
@@ -1277,6 +1478,7 @@ def _execute_route_steps(steps, plan_fwd, plan_turn, task_id, shot_dir,
                          phase="outbound", start_idx=1, ref_yaw=None,
                          avoid_cfg=None):
     """按块执行路线步骤，全程锁死全局目标航向(ref_yaw)消除累计偏航，并可选开启前向大型障碍自主绕行。"""
+    auto = AutonomousControl(ctrl_json, latest_frame)
     done, shots, executed_motion = [], [], []
     aborted = False
     cur_yaw = float(ref_yaw) if ref_yaw is not None else None
@@ -1342,6 +1544,14 @@ def _execute_route_steps(steps, plan_fwd, plan_turn, task_id, shot_dir,
                         "result": "ok" if not leg.get("bypasses") else f"ok（自动绕障 {leg['bypasses']} 次）",
                     })
                 else:
+                    if leg.get("reason_code"):
+                        done.append({"step": i, "phase": phase, "action": act, "result": leg["message"],
+                                     "reason_code": leg["reason_code"], "illumination": leg["illumination"],
+                                     "avoid_events": leg.get("events", []), "remaining": leg["remaining_m"],
+                                     "motion_interrupted": leg.get("motion_interrupted"),
+                                     "progress": leg.get("progress"), "lateral_offset_m": leg["lateral_offset_m"]})
+                        aborted = True
+                        continue
                     if leg.get("blocking_alert"):
                         ba = leg["blocking_alert"]
                         _record_obstacle_alert("route_blocked", ba.get("description", ""), ba.get("photo", ""))
@@ -1362,7 +1572,7 @@ def _execute_route_steps(steps, plan_fwd, plan_turn, task_id, shot_dir,
                     mv = _step_to_move(sub, plan_fwd, plan_turn)
                     if cur_yaw is not None:
                         mv["target_yaw"] = round(cur_yaw, 2)
-                    ctrl_json("/move", "POST", mv, timeout=_move_http_timeout(mv))
+                    auto.command("/move", "POST", mv, timeout=_move_http_timeout(mv))
                     executed_motion.append({k2: v2 for k2, v2 in sub.items()
                                             if k2 in ("action", "value", "speed", "turn_speed")})
                     if k < len(parts) and ROUTE_CHUNK_PAUSE_S > 0:
@@ -1381,7 +1591,7 @@ def _execute_route_steps(steps, plan_fwd, plan_turn, task_id, shot_dir,
                         # EP 航向角顺时针右转为正 (+part)，逆时针左转为负 (-part)
                         cur_yaw = _wrap_deg(cur_yaw + (-part if act == "turn_left" else part))
                         mv["target_yaw"] = round(cur_yaw, 2)
-                    ctrl_json("/move", "POST", mv, timeout=_move_http_timeout(mv))
+                    auto.command("/move", "POST", mv, timeout=_move_http_timeout(mv))
                     executed_motion.append({k2: v2 for k2, v2 in sub.items()
                                             if k2 in ("action", "value", "speed", "turn_speed")})
                     if k < len(parts) and ROUTE_CHUNK_PAUSE_S > 0:
@@ -1390,12 +1600,30 @@ def _execute_route_steps(steps, plan_fwd, plan_turn, task_id, shot_dir,
                              "chunks": len(parts), "result": "ok"})
             else:
                 mv = _step_to_move(step, plan_fwd, plan_turn)
-                ctrl_json("/move", "POST", mv)
+                auto.command("/move", "POST", mv)
                 done.append({"step": i, "phase": phase, "action": act, "value": step.get("value"), "result": "ok"})
+        except AutonomyBlocked as exc:
+            partial = (exc.progress or {}).get("completed", 0)
+            if partial:
+                executed_motion.append({**sub, "value": partial})
+            done.append({"step": i, "phase": phase, "action": act, "result": str(exc),
+                         "reason_code": exc.code, "illumination": exc.illumination,
+                         "motion_interrupted": exc.motion_interrupted, "progress": exc.progress,
+                         "remaining": round(sum(parts[k - 1:]) - partial, 4)})
+            aborted = True
         except HTTPException as e:
             done.append({"step": i, "phase": phase, "action": step["action"], "result": f"failed: {e.detail}"})
             aborted = True
     return done, shots, executed_motion, aborted, cur_yaw
+
+
+def _route_block_info(done):
+    for step in done:
+        if step.get("reason_code"):
+            return {"ok": False, "reason_code": step["reason_code"],
+                    "message": step["result"], "illumination": step["illumination"],
+                    "progress": step.get("progress"), "motion_interrupted": step.get("motion_interrupted", False)}
+    return {}
 
 
 def _homing_trim_to_anchor(anc: dict, step_idx: int) -> dict | None:
@@ -1409,6 +1637,7 @@ def _homing_trim_to_anchor(anc: dict, step_idx: int) -> dict | None:
     if not st.get("connected") or st.get("estop") or not st.get("chassis_pos") or st.get("chassis_yaw") is None:
         return None
 
+    auto = AutonomousControl(ctrl_json, latest_frame)
     anc_yaw = float(anc["chassis_yaw"])
     cur_yaw = float(st["chassis_yaw"])
     yaw_err_cw = _wrap_deg(anc_yaw - cur_yaw)  # >0 需右转(-z)，<0 需左转(+z)
@@ -1419,9 +1648,13 @@ def _homing_trim_to_anchor(anc: dict, step_idx: int) -> dict | None:
         mv_z = {"x": 0.0, "y": 0.0, "z": round(-yaw_err_cw, 2), "speed": 0.22,
                 "z_speed": 40.0, "target_yaw": round(anc_yaw, 2)}
         try:
-            ctrl_json("/move", "POST", mv_z, timeout=_move_http_timeout(mv_z))
+            auto.command("/move", "POST", mv_z, timeout=_move_http_timeout(mv_z))
             trimmed = True
             st = ctrl_json("/state", timeout=3)
+        except AutonomyBlocked as exc:
+            return {"step": step_idx, "phase": "return", "action": "homing_trim",
+                    "result": str(exc), "reason_code": exc.code, "illumination": exc.illumination,
+                    "motion_interrupted": exc.motion_interrupted, "progress": exc.progress}
         except Exception:
             return None
 
@@ -1437,8 +1670,12 @@ def _homing_trim_to_anchor(anc: dict, step_idx: int) -> dict | None:
         dy_body = round(-ex * math.sin(rad) + ey * math.cos(rad), 3)
         mv_xy = {"x": dx_body, "y": dy_body, "z": 0.0, "speed": 0.22, "target_yaw": round(anc_yaw, 2)}
         try:
-            ctrl_json("/move", "POST", mv_xy, timeout=_move_http_timeout(mv_xy))
+            auto.command("/move", "POST", mv_xy, timeout=_move_http_timeout(mv_xy))
             trimmed = True
+        except AutonomyBlocked as exc:
+            return {"step": step_idx, "phase": "return", "action": "homing_trim",
+                    "result": str(exc), "reason_code": exc.code, "illumination": exc.illumination,
+                    "motion_interrupted": exc.motion_interrupted, "progress": exc.progress}
         except Exception:
             pass
     if not trimmed:
@@ -1509,6 +1746,8 @@ def set_patrol_anchor(request: Request, payload: dict | None = Body(default=None
         "last_task_id": None,
     }
     _save_anchor(doc)
+    with RECOVERY.lock:
+        RECOVERY.point = None
     db.audit(u["username"], "set_anchor", f"{note} pos={doc['chassis_pos']} yaw={doc['chassis_yaw']}")
     return {"ok": True, "anchor": doc}
 
@@ -1722,9 +1961,41 @@ def delete_route(request: Request, name: str):
     return {"ok": True}
 
 
+def _remember_route(task_id, result, payload, phase_steps, log, avoid_cfg, previous=None):
+    if not result.get("reason_code"):
+        return
+    index = next(i for i, row in enumerate(log) if row.get("reason_code"))
+    row = log[index]
+    is_return = row["phase"] == "return"
+    tail = [dict(step) for step in phase_steps[index:]]
+    if tail:
+        tail[0]["value"] = row["remaining"]
+    names = {"forward": "前进", "backward": "后退", "left": "左移", "right": "右移",
+             "turn_left": "左转", "turn_right": "右转"}
+    unit = "度" if row["action"].startswith("turn") else "米"
+    summary = ("返航" if is_return else "去程") + f"已完成 {index} 步。"
+    resume = None
+    if row.get("lateral_offset_m"):
+        summary += "绕障侧移后尚未回到原路线，请手动接管。"
+    elif not tail or not tail[0].get("value"):
+        summary += "请手动核实基准点及车身姿态。"
+    else:
+        summary += f"下一步{names[row['action']]} {tail[0]['value']} {unit}，还剩 {len(tail)} 步。"
+        body = {**payload, "steps": tail, "save_as_anchor": False, "confirm_real": True}
+        body.pop("name", None)
+        if is_return:
+            resume = lambda req: _return_home(req, body, tail, avoid_cfg)
+        else:
+            resume = lambda req: _run_route(req, body, previous)
+    RECOVERY.remember(task_id, result, "real", summary, resume, lambda jpg: _review_path(jpg, avoid_cfg))
+
+
 @app.post("/api/tasks/run_route")
 def run_route(request: Request, payload: dict = Body(...)):
-    """执行自定义路线：支持基准点记录与单程完成后自动路线倒推返航（auto_return）。"""
+    return _run_route(request, payload)
+
+
+def _run_route(request, payload, previous=None):
     u = require(request, "caregiver")
     route_name = ""
     if payload.get("name"):
@@ -1766,6 +2037,8 @@ def run_route(request: Request, payload: dict = Body(...)):
 
     # 基准点：若勾选出发前设基准点、或尚未设置基准点，则自动锁定当前位姿为基准点
     anc = _load_anchor()
+    if anc.get("relocalize_required") and not save_as_anchor:
+        raise HTTPException(409, "上次中断的实际位移未知，请手动定位后重设基准点")
     if save_as_anchor or not anc:
         anc = {
             "set_at": db.now(),
@@ -1821,7 +2094,7 @@ def run_route(request: Request, payload: dict = Body(...)):
         ret_done = []
         ret_aborted = False
         if auto_return and not aborted and exec_out:
-            actual_ret = build_return_steps(exec_out, return_mode)
+            actual_ret = build_return_steps((previous or []) + exec_out, return_mode)
             ret_avoid = avoid_cfg if (avoid_cfg and return_mode == "turn_back") else None
             ret_done, ret_shots, exec_ret, ret_aborted, _ = _execute_route_steps(
                 actual_ret, plan_fwd, plan_turn, task_id, shot_dir,
@@ -1834,6 +2107,8 @@ def run_route(request: Request, payload: dict = Body(...)):
                 if trim_step:
                     ret_done.append(trim_step)
                     done.append(trim_step)
+                    ret_aborted = bool(trim_step.get("reason_code"))
+            if not ret_aborted:
                 anc["pending_return_steps"] = []
             else:
                 # 若返航半路中断，保留原去程叠加已完成返航的净待返步（供再次返航）
@@ -1845,6 +2120,8 @@ def run_route(request: Request, payload: dict = Body(...)):
     shots.extend(cap.paths)
     anc["last_route_name"] = route_name or anc.get("last_route_name", "")
     anc["last_task_id"] = task_id
+    if any(row.get("motion_interrupted") and not row.get("progress") for row in done):
+        anc["relocalize_required"] = True
     _save_anchor(anc)
 
     odom_after = None
@@ -1859,6 +2136,7 @@ def run_route(request: Request, payload: dict = Body(...)):
     any_aborted = aborted or ret_aborted
     status = "finished" if (not any_aborted and ok_n == total_expected) else ("aborted" if any_aborted else "failed")
     res_obj = {
+        **_route_block_info(done),
         "steps": done, "shots": shots, "shot_folder": task_folder, "auto_shots": cap.items,
         "auto_capture_count": len(cap.items), "auto_capture_interval_s": cap_interval,
         "auto_return": auto_return, "return_mode": return_mode,
@@ -1866,6 +2144,10 @@ def run_route(request: Request, payload: dict = Body(...)):
         "pending_return_count": len(anc.get("pending_return_steps") or []),
         "anchor_diff": odom_after,
     }
+    if ret_aborted:
+        _remember_route(task_id, res_obj, payload, actual_ret, ret_done, ret_avoid)
+    elif aborted:
+        _remember_route(task_id, res_obj, payload, steps, done, avoid_cfg, (previous or []) + exec_out)
     with db.conn() as c:
         c.execute("UPDATE tasks SET status=?, result=?, finished=? WHERE id=?",
                   (status, json.dumps(res_obj, ensure_ascii=False), db.now(), task_id))
@@ -1876,11 +2158,16 @@ def run_route(request: Request, payload: dict = Body(...)):
 
 @app.post("/api/tasks/return_home")
 def return_home(request: Request, payload: dict | None = Body(default=None)):
-    """一键返航：根据基准点记录的实际已执行去程步骤，自动倒推路线回到原基准点。"""
+    return _return_home(request, payload)
+
+
+def _return_home(request, payload, remaining=None, avoid_cfg=None):
     u = require(request, "caregiver")
     body = payload or {}
     anc = _load_anchor()
     pending = anc.get("pending_return_steps") or []
+    if anc.get("relocalize_required"):
+        raise HTTPException(409, "底盘上次中断的实际位移未知，请手动定位后重设基准点")
     if not pending:
         raise HTTPException(400, "当前没有待返航的已执行路线（或已在基准点）")
     return_mode = str(body.get("return_mode", "reverse")).strip().lower()
@@ -1888,7 +2175,7 @@ def return_home(request: Request, payload: dict | None = Body(default=None)):
         return_mode = "reverse"
     plan_fwd = max(0.1, min(1.0, float(body.get("forward_speed", 0.35))))
     plan_turn = max(10.0, min(120.0, float(body.get("turn_speed", 60))))
-    ret_steps = build_return_steps(pending, return_mode)
+    ret_steps = build_return_steps(pending, return_mode) if remaining is None else remaining
 
     if body.get("dry_run"):
         sim = simulate_route_pose(ret_steps, plan_fwd, plan_turn)
@@ -1925,18 +2212,21 @@ def return_home(request: Request, payload: dict | None = Body(default=None)):
     ) as cap:
         done, shots, exec_ret, aborted, _ = _execute_route_steps(
             ret_steps, plan_fwd, plan_turn, task_id, shot_dir,
-            phase="return", start_idx=1, ref_yaw=init_yaw,
+            phase="return", start_idx=1, ref_yaw=init_yaw, avoid_cfg=avoid_cfg,
         )
         if not aborted:
             trim_step = _homing_trim_to_anchor(anc, len(done) + 1)
             if trim_step:
                 done.append(trim_step)
+                aborted = bool(trim_step.get("reason_code"))
     shots.extend(cap.paths)
     if not aborted:
         anc["pending_return_steps"] = []
     else:
         anc["pending_return_steps"] = pending + exec_ret
     anc["last_task_id"] = task_id
+    if any(row.get("motion_interrupted") and not row.get("progress") for row in done):
+        anc["relocalize_required"] = True
     _save_anchor(anc)
 
     odom_after = None
@@ -1948,11 +2238,13 @@ def return_home(request: Request, payload: dict | None = Body(default=None)):
     ok_n = sum(1 for d in done if d["result"] == "ok")
     status = "finished" if (not aborted and ok_n == len(done)) else "aborted"
     res_obj = {
+        **_route_block_info(done),
         "steps": done, "shots": shots, "shot_folder": task_folder, "auto_shots": cap.items,
         "auto_capture_count": len(cap.items), "return_mode": return_mode,
         "pending_return_count": len(anc.get("pending_return_steps") or []),
         "anchor_diff": odom_after,
     }
+    _remember_route(task_id, res_obj, body, ret_steps, done, avoid_cfg)
     with db.conn() as c:
         c.execute("UPDATE tasks SET status=?, result=?, finished=? WHERE id=?",
                   (status, json.dumps(res_obj, ensure_ascii=False), db.now(), task_id))
@@ -2090,6 +2382,15 @@ def task_avoid_forward(request: Request, payload: dict = Body(...)):
         ba = leg["blocking_alert"]
         _record_obstacle_alert("route_blocked", ba.get("description", ""), ba.get("photo", ""))
 
+    if leg.get("reason_code"):
+        left = leg["remaining_m"]
+        resume = None
+        summary = f"避障前行还剩 {left} 米。"
+        if abs(leg.get("lateral_offset_m", 0)) > 0 or left < 0.2:
+            summary += "尚未回到原路线或余程不足最小步长，请手动接管。"
+        else:
+            resume = lambda req: task_avoid_forward(req, {**payload, "distance_m": left, "confirm_real": mode == "real"})
+        RECOVERY.remember(task_id, leg, mode, summary, resume, lambda jpg: _review_path(jpg, avoid_cfg))
     with db.conn() as c:
         c.execute(
             "UPDATE tasks SET status=?, result=?, finished=? WHERE id=?",

@@ -15,6 +15,21 @@ import cv2
 import numpy as np
 
 from logutil import JsonlLogger
+from services.illumination import (
+    AutonomyBlocked, MAX_AUTONOMOUS_FRAME_AGE_S, assess_luma, require_visible,
+)
+
+
+def _check_image(frame):
+    if frame is None:
+        raise AutonomyBlocked()
+    try:
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        illumination = assess_luma(float(gray.mean()))
+    except (ValueError, TypeError, cv2.error) as exc:
+        raise AutonomyBlocked() from exc
+    require_visible(illumination)
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -69,6 +84,29 @@ def calc_move_timeout(x, y, z, speed=0.5, z_speed=90.0):
     return round(max(10.0, min(30.0, max(t_lin, t_rot) * 2.0 + 6.0)), 1)
 
 
+def estimate_progress(start, end, x, y, z):
+    """Project anchor-frame odometry into the commanded axis, using the homing convention."""
+    if not start or not end or not all(math.isfinite(v) for v in (*start, *end, x, y, z)):
+        return None
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    yaw_delta = unwrap_angle_deg(end[2], start[2])
+    distance = math.hypot(x, y)
+    if distance > 0 and not z:
+        direction = math.radians(start[2]) + math.atan2(y, x)
+        along = dx * math.cos(direction) + dy * math.sin(direction)
+        across = dy * math.cos(direction) - dx * math.sin(direction)
+        if abs(across) > 0.03 or abs(yaw_delta) > 3 or not 0.01 <= along <= distance - 0.05:
+            return None
+        return {"unit": "m", "completed": round(along, 4), "remaining": round(distance - along, 4),
+                "cross_track_m": round(across, 4), "end_pose": list(end)}
+    if not distance and 0 < abs(z) <= 135 and math.hypot(dx, dy) <= 0.03:
+        turned = yaw_delta if z < 0 else -yaw_delta
+        if 1 <= turned <= abs(z) - 5:
+            return {"unit": "deg", "completed": round(turned, 2), "remaining": round(abs(z) - turned, 2),
+                    "end_pose": list(end)}
+    return None
+
+
 class BaseDriver:
     mode = "base"
 
@@ -83,6 +121,9 @@ class BaseDriver:
 
     def frame_jpeg(self):
         return None
+
+    def require_visibility(self):
+        raise AutonomyBlocked()
 
     def move(self, x, y, z):
         raise NotImplementedError
@@ -130,6 +171,10 @@ class ReplayDriver(BaseDriver):
     def state(self):
         return {"mode": "replay", "connected": self.connected, "frames": len(self._frames),
                 "last_cmd": self.last_cmd}
+
+    def require_visibility(self):
+        # Check the current replay image without advancing to the next frame.
+        _check_image(self._frames[self._idx] if self._frames else None)
 
     def frame_jpeg(self):
         if not self._frames:
@@ -188,6 +233,7 @@ class RealEPDriver(BaseDriver):
         self.connected = False
         self.last_error = ""
         self._frame = None
+        self._visibility_sample = None
         self._frame_seq = 0
         self._jpeg_cache = None
         self._jpeg_seq = -1
@@ -196,6 +242,7 @@ class RealEPDriver(BaseDriver):
         self._running = False
         self._battery = None
         self._arm_pos = None
+        self._arm_ts = self._grip_ts = 0.0
         self._gripper_status = None
         self._gripper_timer = None
         self._chassis_pos = None
@@ -224,6 +271,8 @@ class RealEPDriver(BaseDriver):
         self._last_telemetry_ts = 0.0
         self._last_cmd_ts = 0.0
         self._keepalive_thread = None
+        self._reconnecting = False
+        self.connection_generation = 0
         self._keepalive_failures = 0
         self._keepalive_interval = max(5.0, float(os.environ.get("EP_KEEPALIVE_INTERVAL", "15")))
         self._keepalive_stale = max(10.0, float(os.environ.get("EP_KEEPALIVE_STALE", "45")))
@@ -232,6 +281,9 @@ class RealEPDriver(BaseDriver):
     # ---------- 连接 ----------
     def connect(self):
         from robomaster import config, robot
+
+        self._visibility_sample = None
+        self.connection_generation += 1
 
         ep_ip = os.environ.get("EP_IP", "").strip()
         if ep_ip:
@@ -297,6 +349,7 @@ class RealEPDriver(BaseDriver):
                         for pkt in ctx.parse(chunk):
                             for frame in ctx.decode(pkt):
                                 img = frame.to_ndarray(format="bgr24")
+                                self._visibility_sample = (time.monotonic(), img)
                                 self._frame = img
                                 self._frame_seq += 1
                                 self._last_frame_ts = time.time()
@@ -316,6 +369,7 @@ class RealEPDriver(BaseDriver):
     def _sub_arm(self):
         def _on_arm(pos):
             self._arm_pos = pos
+            self._arm_ts = time.time()
             self._last_telemetry_ts = time.time()
 
         try:
@@ -326,6 +380,7 @@ class RealEPDriver(BaseDriver):
     def _sub_gripper(self):
         def _on_grip(st):
             self._gripper_status = st
+            self._grip_ts = time.time()
             self._last_telemetry_ts = time.time()
 
         try:
@@ -430,11 +485,16 @@ class RealEPDriver(BaseDriver):
     # ---------- 状态 ----------
     def state(self):
         age = round(time.time() - self._last_telemetry_ts, 1) if self._last_telemetry_ts else None
+        sample = self._visibility_sample
         return {"mode": "real", "connected": self.connected, "battery": self.battery(),
                 "arm_pos": self._arm_pos, "gripper_status": self._gripper_status,
                 "chassis_pos": self._chassis_pos,
                 "chassis_yaw": self._chassis_yaw, "yaw_scale": self._yaw_scale,
                 "last_error": self.last_error,
+                "odom_pose": self._fresh_pose(),
+                "arm_age_s": time.time() - self._arm_ts if self._arm_ts else None,
+                "grip_age_s": time.time() - self._grip_ts if self._grip_ts else None,
+                "frame_age_s": time.monotonic() - sample[0] if sample else None,
                 "telemetry_age_s": age, "keepalive_failures": self._keepalive_failures}
 
     def frame_jpeg(self):
@@ -456,7 +516,70 @@ class RealEPDriver(BaseDriver):
             return self._jpeg_cache
 
     # ---------- 动作 ----------
-    def _linear_translate(self, x, y, speed, t_out, target_yaw=None):
+    def require_visibility(self):
+        sample = self._visibility_sample
+        if not self.connected or sample is None or time.monotonic() - sample[0] > MAX_AUTONOMOUS_FRAME_AGE_S:
+            raise AutonomyBlocked()
+        _check_image(sample[1])
+
+    def _fresh_pose(self):
+        if (self._chassis_pos is None or self._chassis_yaw is None
+                or not 0 <= time.time() - min(self._pos_ts, self._att_ts) <= 0.25):
+            return None
+        return (*self._chassis_pos[:2], self._chassis_yaw)
+
+    def _stopped_progress(self, start, x, y, z):
+        if not start or (z and abs(self._yaw_scale - 1.0) > 1e-4):
+            return None
+        # Two fresh post-stop readings must agree. Never substitute elapsed time.
+        stopped = time.time()
+        time.sleep(0.12)
+        first = self._fresh_pose()
+        sample_time = min(self._pos_ts, self._att_ts)
+        if not first or sample_time <= stopped:
+            return None
+        time.sleep(0.10)
+        last = self._fresh_pose()
+        if (not last or min(self._pos_ts, self._att_ts) <= sample_time
+                or math.hypot(last[0] - first[0], last[1] - first[1]) > 0.005
+                or abs(unwrap_angle_deg(last[2], first[2])) > 0.5):
+            return None
+        return estimate_progress(start, last, x, y, z)
+
+    def _wait_sdk_move(self, action, timeout):
+        # The optional SDK mode blocks in wait_for_completed, outside our speed loop.
+        finished = threading.Event()
+        blocked = []
+
+        def watch():
+            while not finished.wait(0.05):
+                try:
+                    self.require_visibility()
+                except AutonomyBlocked as exc:
+                    blocked.append(exc)
+                    try:
+                        self.ep.chassis.stop()
+                    except Exception as error:
+                        audit("sdk_stop_error", error=repr(error))
+                        try:
+                            self.ep.chassis.drive_speed(x=0.0, y=0.0, z=0.0)
+                        except Exception as stop_error:
+                            audit("zero_speed_error", error=repr(stop_error))
+                    return
+
+        watcher = threading.Thread(target=watch, daemon=True)
+        watcher.start()
+        try:
+            ok = action.wait_for_completed(timeout=timeout)
+        finally:
+            finished.set()
+            watcher.join(timeout=0.5)
+            if blocked:
+                # Some SDK versions raise when stop() interrupts the wait.
+                raise blocked[0]
+        return ok
+
+    def _linear_translate(self, x, y, speed, t_out, target_yaw=None, autonomous=False):
         """使用 drive_speed + 里程计闭环 + 全局航向锁定(target_yaw) 进行平滑直线平移。"""
         dist = math.hypot(x, y)
         if dist < 1e-3:
@@ -475,6 +598,8 @@ class RealEPDriver(BaseDriver):
                 if self._cancel_move.is_set():
                     audit("move_cancelled", phase="translate")
                     return
+                if autonomous:
+                    self.require_visibility()
                 elapsed = time.time() - t_start
                 if elapsed > t_out:
                     raise TimeoutError(f"linear translate 超过 {t_out:.1f}s 未完成")
@@ -509,7 +634,7 @@ class RealEPDriver(BaseDriver):
             if not self._cancel_move.is_set():
                 time.sleep(0.05)
 
-    def _linear_rotate(self, z_deg, z_speed, t_out, target_yaw=None):
+    def _linear_rotate(self, z_deg, z_speed, t_out, target_yaw=None, autonomous=False):
         """使用 40Hz drive_speed + 有符号航向角闭环 + 全局目标角锁死(target_yaw) 进行精准平滑旋转。"""
         raw_target = abs(float(z_deg))
         if raw_target < 0.5:
@@ -532,6 +657,8 @@ class RealEPDriver(BaseDriver):
                 if self._cancel_move.is_set():
                     audit("move_cancelled", phase="rotate")
                     return
+                if autonomous:
+                    self.require_visibility()
                 elapsed = time.time() - t_start
                 if elapsed > t_out:
                     raise TimeoutError(f"linear rotate 超过 {t_out:.1f}s 未完成")
@@ -574,20 +701,26 @@ class RealEPDriver(BaseDriver):
                   turned_deg=round(turned, 2), target_yaw=target_yaw, yaw_scale=scale,
                   dur_s=round(time.time() - t_start, 2))
 
-    def move(self, x, y, z, wait=True, speed=0.5, z_speed=90, timeout=None, target_yaw=None):
+    def move(self, x, y, z, wait=True, speed=0.5, z_speed=90, timeout=None, target_yaw=None, autonomous=False):
         speed = max(0.1, min(1.5, float(speed)))
         z_speed = max(10.0, min(180.0, float(z_speed)))
         t_out = float(timeout) if timeout is not None else calc_move_timeout(x, y, z, speed, z_speed)
         move_mode = os.environ.get("EP_MOVE_MODE", "linear").strip().lower()
         audit("move", mode="real", impl=move_mode, x=x, y=y, z=z, wait=wait,
-              speed=speed, z_speed=z_speed, timeout=t_out, target_yaw=target_yaw)
+              speed=speed, z_speed=z_speed, timeout=t_out, target_yaw=target_yaw, autonomous=autonomous)
         self._cancel_move.clear()
+        started = False
         try:
             with self._lock:
+                if autonomous:
+                    self.require_visibility()
+                origin = self._fresh_pose() if autonomous else None
+                started = True
                 if move_mode == "sdk":
                     action = self.ep.chassis.move(x=x, y=y, z=z, xy_speed=speed, z_speed=z_speed)
                     if wait:
-                        ok = action.wait_for_completed(timeout=t_out)
+                        ok = (self._wait_sdk_move(action, t_out) if autonomous
+                              else action.wait_for_completed(timeout=t_out))
                         completed = getattr(action, "is_completed", True)
                         if ok is False or completed is False:
                             try:
@@ -598,12 +731,18 @@ class RealEPDriver(BaseDriver):
                 else:
                     # 默认：drive_speed 连续线性速度控制 + 里程计/航向角实时闭环（与按住 W 一致）
                     if math.hypot(float(x), float(y)) >= 1e-3:
-                        self._linear_translate(float(x), float(y), speed, t_out, target_yaw=target_yaw)
+                        self._linear_translate(float(x), float(y), speed, t_out, target_yaw=target_yaw, autonomous=autonomous)
                     if not self._cancel_move.is_set() and abs(float(z)) >= 0.5:
-                        self._linear_rotate(float(z), z_speed, t_out, target_yaw=target_yaw)
+                        self._linear_rotate(float(z), z_speed, t_out, target_yaw=target_yaw, autonomous=autonomous)
             self._last_cmd_ts = time.time()
             self._keepalive_failures = 0
             return True
+        except AutonomyBlocked as exc:
+            # A partially executed move must never be replayed as a full step.
+            exc.motion_interrupted = started
+            if started:
+                exc.progress = self._stopped_progress(origin, x, y, z)
+            raise
         except Exception as e:
             audit("move_timeout_or_err", error=repr(e), timeout=t_out)
             self._mark_unhealthy(f"move 超时/失败（{e}），连接需重置")
@@ -686,7 +825,7 @@ class RealEPDriver(BaseDriver):
         except Exception:
             pass
         # 后台自动重连（最多 12 次，每次间隔 5 秒）
-        if not getattr(self, "_reconnecting", False):
+        if not self._reconnecting:
             self._reconnecting = True
             threading.Thread(target=self._auto_reconnect, daemon=True).start()
 
@@ -697,6 +836,9 @@ class RealEPDriver(BaseDriver):
             try:
                 ep = rm_robot.Robot()
                 ep.initialize(conn_type=os.environ.get("EP_CONN", "sta"))
+                self._visibility_sample = None
+                self._arm_ts = self._grip_ts = self._pos_ts = self._att_ts = 0.0
+                self.connection_generation += 1
                 self.ep = ep
                 self.connected = True
                 self.last_error = ""
@@ -770,10 +912,12 @@ class RealEPDriver(BaseDriver):
             finally:
                 self._gripper_lock.release()
 
-    def grab(self, action, power=80):
+    def grab(self, action, power=80, autonomous=False):
         """机械爪直发开合/暂停（独立轻锁、零 sleep、1.5s 后台自动停爪防堵转过热）。"""
         pwr = max(10, min(100, int(power)))
         with self._gripper_lock:
+            if autonomous:
+                self.require_visibility()
             if self._gripper_timer is not None:
                 try:
                     self._gripper_timer.cancel()
@@ -859,10 +1003,12 @@ class RealEPDriver(BaseDriver):
                         pass
             time.sleep(0.09 if used_direct else 0.02)
 
-    def arm_move(self, x_mm, y_mm, wait=True):
+    def arm_move(self, x_mm, y_mm, wait=True, autonomous=False):
         audit("arm", mode="real", x=x_mm, y=y_mm, wait=wait)
         try:
             with self._arm_lock:
+                if autonomous:
+                    self.require_visibility()
                 action = self.ep.robotic_arm.move(x=x_mm, y=y_mm)
                 if wait:
                     ok = action.wait_for_completed(timeout=10)
@@ -870,6 +1016,8 @@ class RealEPDriver(BaseDriver):
                         raise TimeoutError("arm 超过 10s 未完成")
             self._last_cmd_ts = time.time()
             return True
+        except AutonomyBlocked:
+            raise
         except Exception:
             self._mark_unhealthy("arm 超时/失败，连接需重置")
             raise

@@ -17,6 +17,10 @@ os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 import numpy as np
 import torch
 from PIL import Image
+
+from services.illumination import (
+    DIM_LIGHT_LUMA_WARN, LOW_LIGHT_LUMA_REDLINE, assess_frame_illumination,
+)
 from transformers import (
     AutoImageProcessor, AutoModelForDepthEstimation,
     AutoProcessor, AutoModelForZeroShotObjectDetection,
@@ -339,36 +343,6 @@ def detect(jpeg_bytes, text, box_threshold=None, text_threshold=None, with_depth
         )
         return (kept, filtered) if return_filtered else kept
     return (items, []) if return_filtered else items
-
-
-# 暗光照度安全红线（源自 5070 162 帧暗光/模糊消融：luma < 11 时 DA-V2 相对深度漂移 26.4%-70.8%）
-LOW_LIGHT_LUMA_REDLINE = 20.0
-DIM_LIGHT_LUMA_WARN = 45.0
-
-
-def assess_frame_illumination(jpeg_bytes, redline=LOW_LIGHT_LUMA_REDLINE, dim_warn=DIM_LIGHT_LUMA_WARN):
-    """评估帧平均亮度（0-255），低于安全红线时提示测距退化与停行/补光建议。"""
-    img = _pil(jpeg_bytes).convert("L")
-    mean_luma = float(np.asarray(img, dtype=np.float32).mean())
-    if mean_luma < float(redline):
-        status = "very_dark_stop"
-        warn = True
-        advice = f"画面照度过低（luma={mean_luma:.1f} < {redline:.0f}），单目深度漂移风险高，建议补光或降速停行"
-    elif mean_luma < float(dim_warn):
-        status = "dim"
-        warn = False
-        advice = f"室内弱光（luma={mean_luma:.1f}），按类别阈值保持召回优势"
-    else:
-        status = "ok"
-        warn = False
-        advice = "照度正常"
-    return {
-        "mean_luma": round(mean_luma, 1),
-        "low_light_warning": warn,
-        "redline_luma": float(redline),
-        "status": status,
-        "advice": advice,
-    }
 
 
 def _strip_think_tags(text: str) -> str:

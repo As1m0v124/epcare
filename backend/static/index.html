@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Cache-Control" content="no-store">
 <title>EPCare · 居家地面巡检整理机器人</title>
-<link rel="stylesheet" href="/static/app.css?v=20261205g">
+<link rel="stylesheet" href="/static/app.css?v=20261222b">
 </head>
 <body>
 
@@ -60,6 +60,20 @@
 </nav>
 
 <main>
+  <div id="lightRecovery" class="panel" hidden>
+    <h3 id="recoveryTitle"></h3>
+    <div id="recoverySummary"></div>
+    <div class="recovery-review">
+      <img id="recoveryFrame" alt="重新感知时的相机画面" hidden>
+      <div id="recoveryDetails" class="small" role="status"></div>
+    </div>
+    <div class="recovery-actions">
+      <button id="recheckBtn" onclick="reviewLight()">补光后重新感知</button>
+      <button id="continueBtn" class="btn-ok" onclick="resumeLight()" hidden>确认现场并从断点继续</button>
+      <button id="dismissBtn" class="btn-ghost" onclick="dismissLight()">放弃断点，保持停止</button>
+      <button class="btn-ghost" onclick="nav('cockpit')">前往手动接管</button>
+    </div>
+  </div>
   <!-- 1. 数据看板 -->
   <section class="view on" id="v-dashboard">
     <h2>数据看板</h2>
@@ -651,14 +665,15 @@
     </div>
 
     <div class="panel" style="margin-top:12px">
-      <h3>🌙 暗光红线照度门控演练（luma &lt; 20 自动停行告警）</h3>
+      <h3>🌙 暗光保护 · 亮度检测</h3>
       <div class="row row-tight">
         <button class="btn-sm" onclick="ehTestIllum(8)">⛔ 极暗红线 (luma=8)</button>
         <button class="btn-sm" onclick="ehTestIllum(35)">🌙 室内弱光 (luma=35)</button>
         <button class="btn-sm" onclick="ehTestIllum(110)">☀️ 正常光照 (luma=110)</button>
         <button class="btn-acc btn-sm" onclick="ehTestIllum(null)">📷 检测当前实拍帧</button>
       </div>
-      <div id="ehIllumOut" class="small" style="margin-top:8px">点击上方预设或当前实拍帧，验证 luma &lt; 20 低照度门控与深度漂移告警。</div>
+      <p class="small">实拍亮度低于 20 时中止自主巡检、返航、抓取和绕障，保留手动接管。补光后先重新感知，再由人确认是否续行。已经伸臂或闭爪时请手动接管。</p>
+      <div id="ehIllumOut" class="small" style="margin-top:8px">预设只测试亮度判断，不会控制机器人。</div>
     </div>
   </section>
 
@@ -720,6 +735,6 @@
 </div>
 
 <div id="toast"></div>
-<script src="/static/app.js?v=20261221a"></script>
+<script src="/static/app.js?v=20261222b"></script>
 </body>
 </html>

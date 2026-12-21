@@ -743,6 +743,10 @@ def test_patrol_anchor_auto_return_and_static_gui(isolated_env, monkeypatch, tmp
     """验证基准点 API、单程后一键倒推返航、auto_return 自动闭环以及模块化前端静态资源。"""
     anchor_file = str(tmp_path / "_anchor.json")
     monkeypatch.setattr(backend_app, "ANCHOR_FILE", anchor_file)
+    import cv2
+    import numpy as np
+    _, frame = cv2.imencode(".jpg", np.full((120, 160, 3), 120, dtype=np.uint8))
+    monkeypatch.setattr(backend_app, "latest_frame", lambda: frame.tobytes())
 
     moves = []
     fake_state = {
@@ -827,7 +831,7 @@ def test_patrol_auto_capture_saves_photos_and_lists_gallery(isolated_env, monkey
     monkeypatch.setattr(backend_app, "ANCHOR_FILE", str(tmp_path / "_anchor.json"))
     monkeypatch.setattr(backend_app, "ROOT", str(tmp_path))
 
-    ok, buf = cv2.imencode(".jpg", np.zeros((120, 160, 3), dtype=np.uint8))
+    ok, buf = cv2.imencode(".jpg", np.full((120, 160, 3), 120, dtype=np.uint8))
     assert ok
     fake_jpg = buf.tobytes()
 
@@ -917,6 +921,10 @@ def test_global_target_yaw_lock_and_homing_trim(monkeypatch):
         return {"ok": True}
 
     monkeypatch.setattr(backend_app, "ctrl_json", _fake_ctrl_json)
+    import cv2
+    import numpy as np
+    _, bright = cv2.imencode(".jpg", np.full((120, 160, 3), 120, dtype=np.uint8))
+    monkeypatch.setattr(backend_app, "latest_frame", lambda: bright.tobytes())
     anc = {"chassis_pos": [0.0, 0.0, 0.0], "chassis_yaw": -90.0}
     step = backend_app._homing_trim_to_anchor(anc, 10)
     assert step is not None and step["action"] == "homing_trim" and step["result"] == "ok"
@@ -1070,7 +1078,7 @@ def test_auto_grasp_closed_loop_real_convergence_and_grasp(tmp_path):
     import numpy as np
     from backend import auto_grasp as ag
 
-    img = np.zeros((360, 640, 3), dtype=np.uint8)
+    img = np.full((360, 640, 3), 120, dtype=np.uint8)
     ok, buf = cv2.imencode(".jpg", img)
     assert ok
     fake_jpg = buf.tobytes()
@@ -1137,7 +1145,7 @@ def test_auto_grasp_non_graspable_alert_and_estop_abort(tmp_path):
     import numpy as np
     from backend import auto_grasp as ag
 
-    _, buf = cv2.imencode(".jpg", np.zeros((360, 640, 3), dtype=np.uint8))
+    _, buf = cv2.imencode(".jpg", np.full((360, 640, 3), 120, dtype=np.uint8))
     fake_jpg = buf.tobytes()
 
     # 1) 仅检出 alert_large -> 立即 non_graspable，零移动零夹取
@@ -1189,7 +1197,7 @@ def test_auto_grasp_api_end_to_end_and_release(isolated_env, monkeypatch):
     import cv2
     import numpy as np
 
-    _, buf = cv2.imencode(".jpg", np.zeros((360, 640, 3), dtype=np.uint8))
+    _, buf = cv2.imencode(".jpg", np.full((360, 640, 3), 120, dtype=np.uint8))
     fake_jpg = buf.tobytes()
 
     mode_box = {"mode": "real", "arm_pos": [75, 58]}
@@ -1338,7 +1346,7 @@ def test_obstacle_avoid_forward_leg_detour_and_rejoin_closed_loop(tmp_path):
     import numpy as np
     from backend import obstacle_avoid as oa
 
-    _, buf = cv2.imencode(".jpg", np.zeros((360, 640, 3), dtype=np.uint8))
+    _, buf = cv2.imencode(".jpg", np.full((360, 640, 3), 120, dtype=np.uint8))
     fake_jpg = buf.tobytes()
 
     # 扫描序列：第1次见居中障碍(右侧开阔) -> 第2次侧移后复核畅通 -> 后续直行畅通
@@ -1402,7 +1410,7 @@ def test_obstacle_avoid_shifted_lane_still_blocked_retreats_safely(tmp_path):
     import numpy as np
     from backend import obstacle_avoid as oa
 
-    _, buf = cv2.imencode(".jpg", np.zeros((360, 640, 3), dtype=np.uint8))
+    _, buf = cv2.imencode(".jpg", np.full((360, 640, 3), 120, dtype=np.uint8))
     fake_jpg = buf.tobytes()
 
     blocked_scan = {
@@ -1438,7 +1446,7 @@ def test_obstacle_avoid_api_scan_forward_and_route_integration(isolated_env, mon
     import cv2
     import numpy as np
 
-    _, buf = cv2.imencode(".jpg", np.zeros((360, 640, 3), dtype=np.uint8))
+    _, buf = cv2.imencode(".jpg", np.full((360, 640, 3), 120, dtype=np.uint8))
     fake_jpg = buf.tobytes()
 
     sent = []
@@ -1725,7 +1733,7 @@ def test_auto_grasp_witness_and_gripper_failure_rollback(tmp_path):
     import numpy as np
     from backend import auto_grasp as ag
 
-    _, buf = cv2.imencode(".jpg", np.zeros((360, 640, 3), dtype=np.uint8))
+    _, buf = cv2.imencode(".jpg", np.full((360, 640, 3), 120, dtype=np.uint8))
     fake_jpg = buf.tobytes()
 
     arm = [75, 58]
@@ -1771,7 +1779,7 @@ def test_obstacle_avoid_witness_and_shifted_lane_undo_verified(tmp_path):
     import numpy as np
     from backend import obstacle_avoid as oa
 
-    _, buf = cv2.imencode(".jpg", np.zeros((360, 640, 3), dtype=np.uint8))
+    _, buf = cv2.imencode(".jpg", np.full((360, 640, 3), 120, dtype=np.uint8))
     fake_jpg = buf.tobytes()
 
     blocked_scan = {

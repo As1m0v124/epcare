@@ -18,6 +18,8 @@ from typing import Callable, Optional
 import cv2
 import numpy as np
 
+from services.illumination import AutonomyBlocked
+from .autonomy import AutonomousControl
 from . import action_witness, ml, z3_ep_safety_verifier as z3v
 
 F_PX_640 = 212.0
@@ -245,6 +247,10 @@ def annotate_servo_frame(jpg_bytes: bytes, items: list[dict], target: Optional[d
     return buf.tobytes() if ok else None
 
 
+class TargetMismatch(Exception):
+    """Stopped before acting on a different or unverified target after recovery."""
+
+
 class AutoGraspController:
     """单任务自主识别-对准-夹取执行器（所有依赖均可注入以便单测与回放）。"""
 
@@ -252,8 +258,10 @@ class AutoGraspController:
                  shot_dir: str, root_dir: str,
                  sleep_fn: Callable[[float], None] = time.sleep,
                  on_update: Optional[Callable[[dict], None]] = None):
-        self.ctrl_fn = ctrl_fn
-        self.frame_fn = frame_fn
+        auto = AutonomousControl(ctrl_fn, frame_fn)
+        self.autonomy = auto
+        self.ctrl_fn = auto.command
+        self.frame_fn = auto.frame
         self.detect_fn = detect_fn
         self.shot_dir = shot_dir
         self.root_dir = root_dir
@@ -690,6 +698,15 @@ class AutoGraspController:
                        f"自主识别夹取任务完成（mode={mode}, dry_run={dry_run}）")
             return state
 
+        except TargetMismatch as exc:
+            state["status"] = "aborted"
+            self._emit(state, "ABORTED", str(exc))
+            return state
+        except AutonomyBlocked as exc:
+            # No autonomous undo, retreat or release after losing visual feedback.
+            state.update(exc.result(), last_manipulation=self.autonomy.last_manipulation)
+            self._emit(state, "ABORTED", str(exc), reason_code=exc.code)
+            return state
         except Exception as e:
             state["status"] = "failed"
             self._emit(state, "FAILED", f"执行异常：{e!r}")

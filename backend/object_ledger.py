@@ -470,6 +470,33 @@ class ObjectLedger:
             "ts": frame_ts,
         }
 
+    def match_observation(self, obs: WorldObservation, since: str | None = None,
+                          now_ts: float | None = None) -> dict | None:
+        """Find a single recent same-class object near the new position, without ingesting it."""
+        assoc = self._cfg().get("association", {})
+        radius = float(assoc.get("merge_radius_m", DEFAULT_MERGE_RADIUS_M))
+        now = time.time() if now_ts is None else now_ts
+        cutoff = now - float(assoc.get("stale_after_s", DEFAULT_STALE_AFTER_S))
+        if since:
+            cutoff = max(cutoff, time.mktime(time.strptime(since, "%Y-%m-%dT%H:%M:%S")))
+        x, y = project_to_world_xy(obs)
+        with self._open_db() as c:
+            self.ensure_tables(c)
+            rows = c.execute(
+                "SELECT id,object_uid,x_m,y_m,obs_count,last_seen_ts FROM object_ledger WHERE status='present' AND label_zh=? "
+                "AND last_seen_ts BETWEEN ? AND ? AND miss_streak=0",
+                (canonical_label_zh(obs.label_zh), cutoff, now),
+            )
+            match = None
+            for row in rows:
+                offset = math.hypot(row["x_m"] - x, row["y_m"] - y)
+                if offset <= radius:
+                    if match is not None:
+                        return None
+                    match = {"id": row["id"], "offset_m": round(offset, 3),
+                             "revision": (row["object_uid"], row["obs_count"], row["last_seen_ts"])}
+        return match
+
     def refresh_stale(self, now_ts: float | None = None, stale_after_s: float | None = None) -> int:
         """将超过阈值久未复核的 present 物体标记为 stale。"""
         cfg = self._cfg()

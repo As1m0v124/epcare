@@ -192,6 +192,13 @@ nav a.on {
 }
 
 main { min-width: 0; }
+#lightRecovery { margin-bottom: 14px; border-left: 4px solid var(--warn); }
+#lightRecovery [hidden], #lightRecovery[hidden] { display: none; }
+#lightRecovery h3 { color: var(--warn); }
+.recovery-actions, .recovery-review { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+#recoveryFrame { width: min(300px, 100%); border-radius: var(--radius-sm); }
+#recoveryDetails { white-space: pre-line; flex: 1 1 240px; line-height: 1.7; }
+
 .view { display: none; }
 .view.on { display: block; }
 

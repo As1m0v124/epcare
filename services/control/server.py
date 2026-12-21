@@ -26,6 +26,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from logutil import JsonlLogger
+from services.illumination import AutonomyBlocked
 from .driver import ReplayDriver, RealEPDriver, audit, calc_move_timeout, load_yaw_scale, save_yaw_scale
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -47,6 +48,9 @@ async def log_requests(request: Request, call_next):
     rid = uuid.uuid4().hex[:12]
     status = 500
     try:
+        if request.method == "POST" and request.url.path not in ("/stop_drive", "/stop_arm"):
+            # A takeover, connection change or newer task invalidates old checkpoints.
+            _state["control_revision"] = rid
         response = await call_next(request)
         status = response.status_code
         response.headers["X-Request-ID"] = rid
@@ -77,7 +81,7 @@ LEGACY = os.environ.get("EPCARE_LEGACY", "0") == "1"
 _action_q = pyqueue.Queue(maxsize=QMAX)
 _worker = {"thread": None}
 
-_state = {"driver": None, "estop": False, "speed_limit": SPEED_LIMIT,
+_state = {"control_revision": uuid.uuid4().hex, "driver": None, "estop": False, "speed_limit": SPEED_LIMIT,
           "max_move": MAX_MOVE, "arm_limit_mm": ARM_LIMIT_MM,
           "yaw_scale": load_yaw_scale(), "events": 0}
 
@@ -182,11 +186,35 @@ def guard_motion(d):
             raise HTTPException(409, f"电量过低（{b}% < {BATTERY_FLOOR}%），已拒绝动作")
 
 
+def _guarded_action(d, fn, autonomous):
+    if not autonomous:
+        return fn
+
+    def run(*args, **kwargs):
+        # This runs inside the worker, so a queued command cannot rely on the
+        # image (or estop state) from before the previous operation finished.
+        if require_driver() is not d:
+            raise HTTPException(409, "机器人连接已切换，自主任务中止")
+        guard_motion(d)
+        try:
+            d.require_visibility()
+            if d.mode == "real":
+                kwargs["autonomous"] = True
+            return fn(*args, **kwargs)
+        except AutonomyBlocked as exc:
+            audit("autonomy_blocked", action=fn.__name__, reason=exc.code)
+            raise HTTPException(409, exc.result()) from exc
+
+    run.__name__ = fn.__name__
+    return run
+
+
 class ConnectReq(BaseModel):
     mode: str = "replay"  # replay | real
 
 
 class MoveReq(BaseModel):
+    autonomous: bool = False
     x: float = 0.0
     y: float = 0.0
     z: float = 0.0
@@ -208,11 +236,13 @@ class StopDriveReq(BaseModel):
 
 
 class GrabReq(BaseModel):
+    autonomous: bool = False
     action: str = "open"
     power: int = 80
 
 
 class ArmReq(BaseModel):
+    autonomous: bool = False
     x_mm: float = 0.0
     y_mm: float = 0.0
     wait: bool = True
@@ -243,6 +273,7 @@ def state():
           "arm_limit_mm": _state["arm_limit_mm"], "yaw_scale": _state["yaw_scale"]}
     if d:
         st.update(d.state() if d.connected else {"mode": d.mode, "connected": d.connected})
+    st["control_revision"] = _state["control_revision"] + "-" + str(getattr(d, "connection_generation", 0))
     st["queue"] = {"size": _action_q.qsize(), "max": QMAX, "legacy": LEGACY}
     return st
 
@@ -316,7 +347,8 @@ def move(req: MoveReq):
     # 队列等待超时必须严格大于驱动 SDK 超时，避免队列先报 504 而锁仍被占死
     q_timeout = max(ACTION_TIMEOUT, drv_timeout + 4.0)
     try:
-        submit_action(d.move, req.x, req.y, req.z, True if not LEGACY else req.wait,
+        submit_action(_guarded_action(d, d.move, req.autonomous), req.x, req.y, req.z,
+                      True if req.autonomous or not LEGACY else req.wait,
                       req.speed, req.z_speed, drv_timeout, req.target_yaw, timeout=q_timeout)
     except HTTPException:
         raise
@@ -366,7 +398,8 @@ def grab(req: GrabReq):
     if req.action not in ("open", "close", "pause"):
         raise HTTPException(400, "action 只能是 open/close/pause")
     # 机械爪为 4 字节轻量直发指令（~25ms），不挤占慢动作队列，连按不报 429
-    ok = d.grab(req.action, power=req.power)
+    action = _guarded_action(d, d.grab, req.autonomous and req.action != "pause")
+    ok = action(req.action, power=req.power)
     return {"ok": bool(ok), "action": req.action, "power": req.power,
             "gripper_status": getattr(d, "_gripper_status", None)}
 
@@ -378,7 +411,8 @@ def arm(req: ArmReq):
     if abs(req.x_mm) > _state["arm_limit_mm"] or abs(req.y_mm) > _state["arm_limit_mm"]:
         raise HTTPException(400, f"机械臂单次位移超限（>{_state['arm_limit_mm']}mm）")
     # 队列模式下必须等动作完成再执行下一条，否则 SDK 报 already performing
-    submit_action(d.arm_move, req.x_mm, req.y_mm, True if not LEGACY else req.wait)
+    submit_action(_guarded_action(d, d.arm_move, req.autonomous), req.x_mm, req.y_mm,
+                  True if req.autonomous or not LEGACY else req.wait)
     return {"ok": True}
 
 

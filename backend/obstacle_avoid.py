@@ -15,6 +15,8 @@ from typing import Callable, Optional
 import cv2
 import numpy as np
 
+from services.illumination import AutonomyBlocked
+from .autonomy import AutonomousControl
 from . import action_witness, ml, ranging_calib as rcal, z3_ep_safety_verifier as z3v
 
 F_PX_640 = 212.0
@@ -332,6 +334,8 @@ def execute_avoid_forward_leg(
     - 全程所有真实移动写入 executed_motion（{action, value, speed}），与路线倒推返航完全兼容。
     """
     os.makedirs(shot_dir, exist_ok=True)
+    auto = AutonomousControl(ctrl_fn, frame_fn)
+    ctrl_fn, frame_fn = auto.command, auto.frame
     rem = max(0.0, float(total_dist_m))
     spd = max(0.12, min(0.60, float(speed)))
     executed_motion: list[dict] = []
@@ -368,7 +372,12 @@ def execute_avoid_forward_leg(
             mv["target_yaw"] = round(float(cur_yaw), 2)
         if not dry_run:
             t_out = move_timeout_fn(mv) if move_timeout_fn else 20.0
-            ctrl_fn("/move", "POST", mv, timeout=t_out)
+            try:
+                ctrl_fn("/move", "POST", mv, timeout=t_out)
+            except AutonomyBlocked as exc:
+                if exc.progress:
+                    executed_motion.append({"action": action, "value": exc.progress["completed"], "speed": mv_spd})
+                raise
         executed_motion.append({"action": action, "value": round(val_m, 3), "speed": mv_spd})
 
     def _check_estop_and_state():
@@ -381,213 +390,225 @@ def execute_avoid_forward_leg(
             return False, "low_battery", st
         return True, "ok", st
 
-    while rem > 0.02:
-        step_no += 1
-        ok, reason, st_now = _check_estop_and_state()
-        if not ok:
-            events.append({"step": step_no, "type": "aborted", "reason": reason})
-            return {
-                "ok": False, "status": "aborted", "reason": reason,
-                "remaining_m": round(rem, 3), "bypasses": bypasses,
-                "executed_motion": executed_motion, "events": events, "shots": shots,
-            }
-        mode = st_now.get("mode") or "replay"
-
-        jpg = frame_fn()
-        analysis = scan_fn(jpg)
-        # 若所有阻塞障碍都在本段剩余距离 + 0.35m 安全净空之外，则无需绕行，直接走完剩余距离
-        eff_stop = max(0.45, min(float(stop_dist_m), rem + 0.35))
-        if analysis.get("blocked") and analysis.get("nearest_m") is not None and float(analysis["nearest_m"]) > eff_stop:
-            analysis = dict(analysis, blocked=False, blocking=[], depth_guard_triggered=False)
-        plan = plan_obstacle_bypass(analysis, rem_forward_m=rem, max_lateral_m=max_lateral_m)
-
-        # ---- 情况 1：前方畅通 ----
-        if not analysis.get("blocked"):
-            seg = round(min(rem, check_step_m), 3)
-            # 若有深度估距，过 Z3 move 制动包络检查
-            d_clear = analysis.get("nearest_m")
-            if d_clear is not None and d_clear > 0:
-                z3_res = z3v.verify({
-                    "d_pred": d_clear, "speed_m_s": spd, "latency_s": 0.25,
-                    "battery_pct": st_now.get("battery") if st_now.get("battery") is not None else 100,
-                    "estop": bool(st_now.get("estop", False)),
-                    "queue_size": int((st_now.get("queue") or {}).get("size", 0)),
-                    "x": seg, "y": 0.0,
-                }, surface=surface, action="move")
-                if not z3_res["ok"]:
-                    ann = annotate_obstacle_frame(jpg, analysis, {"action": "stop_blocked"},
-                                                  f"Z3 UNSAT {z3_res['unsat_core']}")
-                    shot_p = _save(f"{tag}_s{step_no:02d}_z3stop.jpg", ann or jpg)
-                    events.append({"step": step_no, "type": "z3_stop", "z3": z3_res, "shot": shot_p})
-                    return {
-                        "ok": False, "status": "blocked_by_obstacle",
-                        "reason": f"Z3 安全契约拒绝前进：{z3_res['unsat_core']}",
-                        "remaining_m": round(rem, 3), "bypasses": bypasses,
-                        "executed_motion": executed_motion, "events": events, "shots": shots,
-                    }
-            _do_move("forward", seg, spd)
-            rem = round(max(0.0, rem - seg), 3)
-            events.append({"step": step_no, "type": "forward_clear", "dist_m": seg,
-                           "remaining_m": rem, "sectors": analysis.get("sectors")})
-            if not dry_run and rem > 0.02:
-                sleep_fn(0.15)
-            continue
-
-        # ---- 情况 2：前方出现大型阻塞障碍物 ----
-        ann_det = annotate_obstacle_frame(
-            jpg, analysis, plan,
-            f"OBSTACLE ({plan['action']}) {plan.get('side') or ''} lat={plan.get('lat_m', 0)}m",
-        )
-        det_shot = _save(f"{tag}_s{step_no:02d}_obstacle.jpg", ann_det or jpg)
-
-        if plan["action"] != "bypass" or bypasses >= max_bypasses:
-            why = plan["reason"] if plan["action"] != "bypass" else f"连续绕障已达上限（{max_bypasses} 次），停车防死循环"
-            events.append({"step": step_no, "type": "blocked_stop", "reason": why,
-                           "analysis": analysis, "plan": plan, "shot": det_shot})
-            return {
-                "ok": False, "status": "blocked_by_obstacle", "reason": why,
-                "remaining_m": round(rem, 3), "bypasses": bypasses,
-                "executed_motion": executed_motion, "events": events, "shots": shots,
-                "blocking_alert": {
-                    "description": why, "photo": det_shot or "",
-                    "obstacles": [b.get("label") for b in (analysis.get("blocking") or [])],
-                },
-            }
-
-        bypasses += 1
-        side = plan["side"]
-        opp_side = "right" if side == "left" else "left"
-        total_lat = float(plan["lat_m"])
-        lat_spd = min(spd, 0.25)
-
-        # 动作前状态见证（Trial by Trace + UndoBench）
-        wit = action_witness.capture_pre_action_witness(
-            action_kind="obstacle_avoid",
-            robot_state=st_now,
-            meta={"tag": tag, "step": step_no, "side": side, "lat_m": total_lat, "surface": surface},
-        )
-        tracker = action_witness.WitnessTracker(wit)
-        witnesses.append(wit.to_dict())
-
-        # Stage A: 侧移进入绕行通道
-        _do_move(side, total_lat, lat_spd)
-        tracker.record_lateral(side, total_lat, lat_spd)
-        if not dry_run:
-            sleep_fn(0.25)
-
-        # Stage B: 侧移后二次视觉复核新通道是否真的畅通（replay/dry_run 静态帧仅记录复核不重复死循环）
-        if mode == "real" and not dry_run:
-            ok2, r2, _ = _check_estop_and_state()
-            if not ok2:
-                last_undo = tracker.undo(
-                    ctrl_fn, reason=f"stage_b_{r2}", dry_run=dry_run,
-                    cur_yaw=cur_yaw, move_timeout_fn=move_timeout_fn, sleep_fn=sleep_fn,
-                    on_move_fn=lambda a, d, s: executed_motion.append({"action": a, "value": round(d, 3), "speed": s}),
-                )
-                events.append({"step": step_no, "type": "aborted", "reason": r2, "undo": last_undo})
+    try:
+        while rem > 0.02:
+            step_no += 1
+            ok, reason, st_now = _check_estop_and_state()
+            if not ok:
+                events.append({"step": step_no, "type": "aborted", "reason": reason})
                 return {
-                    "ok": False, "status": "aborted", "reason": r2,
+                    "ok": False, "status": "aborted", "reason": reason,
                     "remaining_m": round(rem, 3), "bypasses": bypasses,
                     "executed_motion": executed_motion, "events": events, "shots": shots,
-                    "witnesses": witnesses, "undo": last_undo,
                 }
-            jpg2 = frame_fn()
-            an2 = scan_fn(jpg2)
-            if an2.get("blocked"):
-                # 若仍有横向余量，尝试追加一次 0.25m 侧移再复核；否则通过幂等回滚退回原中轴线安全停车
-                extra = round(min(0.25, max_lateral_m - total_lat), 2)
-                still_blocked = True
-                if extra >= 0.12:
-                    _do_move(side, extra, lat_spd)
-                    tracker.record_lateral(side, extra, lat_spd)
-                    total_lat = round(total_lat + extra, 2)
-                    sleep_fn(0.25)
-                    jpg3 = frame_fn()
-                    an3 = scan_fn(jpg3)
-                    still_blocked = bool(an3.get("blocked"))
-                    ann_sh = annotate_obstacle_frame(jpg3, an3, {"action": "clear" if not still_blocked else "stop_blocked"},
-                                                     f"RECHECK2 blocked={still_blocked}")
-                    _save(f"{tag}_s{step_no:02d}_shifted2.jpg", ann_sh or jpg3)
-                else:
-                    ann_sh = annotate_obstacle_frame(jpg2, an2, {"action": "stop_blocked"}, "SHIFTED LANE BLOCKED")
-                    _save(f"{tag}_s{step_no:02d}_shifted.jpg", ann_sh or jpg2)
+            mode = st_now.get("mode") or "replay"
 
-                if still_blocked:
-                    # 确定性幂等回滚：逆序侧移退回原中轴线并验真 undo_verified=True
+            jpg = frame_fn()
+            analysis = scan_fn(jpg)
+            # 若所有阻塞障碍都在本段剩余距离 + 0.35m 安全净空之外，则无需绕行，直接走完剩余距离
+            eff_stop = max(0.45, min(float(stop_dist_m), rem + 0.35))
+            if analysis.get("blocked") and analysis.get("nearest_m") is not None and float(analysis["nearest_m"]) > eff_stop:
+                analysis = dict(analysis, blocked=False, blocking=[], depth_guard_triggered=False)
+            plan = plan_obstacle_bypass(analysis, rem_forward_m=rem, max_lateral_m=max_lateral_m)
+
+            # ---- 情况 1：前方畅通 ----
+            if not analysis.get("blocked"):
+                seg = round(min(rem, check_step_m), 3)
+                # 若有深度估距，过 Z3 move 制动包络检查
+                d_clear = analysis.get("nearest_m")
+                if d_clear is not None and d_clear > 0:
+                    z3_res = z3v.verify({
+                        "d_pred": d_clear, "speed_m_s": spd, "latency_s": 0.25,
+                        "battery_pct": st_now.get("battery") if st_now.get("battery") is not None else 100,
+                        "estop": bool(st_now.get("estop", False)),
+                        "queue_size": int((st_now.get("queue") or {}).get("size", 0)),
+                        "x": seg, "y": 0.0,
+                    }, surface=surface, action="move")
+                    if not z3_res["ok"]:
+                        ann = annotate_obstacle_frame(jpg, analysis, {"action": "stop_blocked"},
+                                                      f"Z3 UNSAT {z3_res['unsat_core']}")
+                        shot_p = _save(f"{tag}_s{step_no:02d}_z3stop.jpg", ann or jpg)
+                        events.append({"step": step_no, "type": "z3_stop", "z3": z3_res, "shot": shot_p})
+                        return {
+                            "ok": False, "status": "blocked_by_obstacle",
+                            "reason": f"Z3 安全契约拒绝前进：{z3_res['unsat_core']}",
+                            "remaining_m": round(rem, 3), "bypasses": bypasses,
+                            "executed_motion": executed_motion, "events": events, "shots": shots,
+                        }
+                _do_move("forward", seg, spd)
+                rem = round(max(0.0, rem - seg), 3)
+                events.append({"step": step_no, "type": "forward_clear", "dist_m": seg,
+                               "remaining_m": rem, "sectors": analysis.get("sectors")})
+                if not dry_run and rem > 0.02:
+                    sleep_fn(0.15)
+                continue
+
+            # ---- 情况 2：前方出现大型阻塞障碍物 ----
+            ann_det = annotate_obstacle_frame(
+                jpg, analysis, plan,
+                f"OBSTACLE ({plan['action']}) {plan.get('side') or ''} lat={plan.get('lat_m', 0)}m",
+            )
+            det_shot = _save(f"{tag}_s{step_no:02d}_obstacle.jpg", ann_det or jpg)
+
+            if plan["action"] != "bypass" or bypasses >= max_bypasses:
+                why = plan["reason"] if plan["action"] != "bypass" else f"连续绕障已达上限（{max_bypasses} 次），停车防死循环"
+                events.append({"step": step_no, "type": "blocked_stop", "reason": why,
+                               "analysis": analysis, "plan": plan, "shot": det_shot})
+                return {
+                    "ok": False, "status": "blocked_by_obstacle", "reason": why,
+                    "remaining_m": round(rem, 3), "bypasses": bypasses,
+                    "executed_motion": executed_motion, "events": events, "shots": shots,
+                    "blocking_alert": {
+                        "description": why, "photo": det_shot or "",
+                        "obstacles": [b.get("label") for b in (analysis.get("blocking") or [])],
+                    },
+                }
+
+            bypasses += 1
+            side = plan["side"]
+            opp_side = "right" if side == "left" else "left"
+            total_lat = float(plan["lat_m"])
+            lat_spd = min(spd, 0.25)
+
+            # 动作前状态见证（Trial by Trace + UndoBench）
+            wit = action_witness.capture_pre_action_witness(
+                action_kind="obstacle_avoid",
+                robot_state=st_now,
+                meta={"tag": tag, "step": step_no, "side": side, "lat_m": total_lat, "surface": surface},
+            )
+            tracker = action_witness.WitnessTracker(wit)
+            witnesses.append(wit.to_dict())
+
+            # Stage A: 侧移进入绕行通道
+            _do_move(side, total_lat, lat_spd)
+            tracker.record_lateral(side, total_lat, lat_spd)
+            if not dry_run:
+                sleep_fn(0.25)
+
+            # Stage B: 侧移后二次视觉复核新通道是否真的畅通（replay/dry_run 静态帧仅记录复核不重复死循环）
+            if mode == "real" and not dry_run:
+                ok2, r2, _ = _check_estop_and_state()
+                if not ok2:
                     last_undo = tracker.undo(
-                        ctrl_fn, reason="shifted_lane_blocked", dry_run=dry_run,
+                        ctrl_fn, reason=f"stage_b_{r2}", dry_run=dry_run,
                         cur_yaw=cur_yaw, move_timeout_fn=move_timeout_fn, sleep_fn=sleep_fn,
                         on_move_fn=lambda a, d, s: executed_motion.append({"action": a, "value": round(d, 3), "speed": s}),
                     )
-                    why = f"向{'左' if side == 'left' else '右'}横移 {total_lat:.2f}m 后新通道仍被大型障碍阻塞，已退回原线并停车告警"
-                    events.append({"step": step_no, "type": "shifted_lane_blocked", "reason": why,
-                                   "shot": det_shot, "undo": last_undo})
+                    events.append({"step": step_no, "type": "aborted", "reason": r2, "undo": last_undo})
                     return {
-                        "ok": False, "status": "blocked_by_obstacle", "reason": why,
+                        "ok": False, "status": "aborted", "reason": r2,
                         "remaining_m": round(rem, 3), "bypasses": bypasses,
                         "executed_motion": executed_motion, "events": events, "shots": shots,
                         "witnesses": witnesses, "undo": last_undo,
-                        "blocking_alert": {"description": why, "photo": det_shot or ""},
                     }
-            else:
-                ann_sh = annotate_obstacle_frame(jpg2, an2, {"action": "clear"}, f"LANE CLEAR -> PASS {plan['pass_m']}m")
-                _save(f"{tag}_s{step_no:02d}_shifted_clear.jpg", ann_sh or jpg2)
+                jpg2 = frame_fn()
+                an2 = scan_fn(jpg2)
+                if an2.get("blocked"):
+                    # 若仍有横向余量，尝试追加一次 0.25m 侧移再复核；否则通过幂等回滚退回原中轴线安全停车
+                    extra = round(min(0.25, max_lateral_m - total_lat), 2)
+                    still_blocked = True
+                    if extra >= 0.12:
+                        _do_move(side, extra, lat_spd)
+                        tracker.record_lateral(side, extra, lat_spd)
+                        total_lat = round(total_lat + extra, 2)
+                        sleep_fn(0.25)
+                        jpg3 = frame_fn()
+                        an3 = scan_fn(jpg3)
+                        still_blocked = bool(an3.get("blocked"))
+                        ann_sh = annotate_obstacle_frame(jpg3, an3, {"action": "clear" if not still_blocked else "stop_blocked"},
+                                                         f"RECHECK2 blocked={still_blocked}")
+                        _save(f"{tag}_s{step_no:02d}_shifted2.jpg", ann_sh or jpg3)
+                    else:
+                        ann_sh = annotate_obstacle_frame(jpg2, an2, {"action": "stop_blocked"}, "SHIFTED LANE BLOCKED")
+                        _save(f"{tag}_s{step_no:02d}_shifted.jpg", ann_sh or jpg2)
 
-        # Stage C: 沿绕行通道缓速前进越过障碍物（按 <=0.50m 分块，块间查急停）
-        pass_target = float(plan["pass_m"])
-        passed = 0.0
-        pass_spd = min(spd, 0.28)
-        while pass_target - passed > 0.02:
-            ok3, r3, _ = _check_estop_and_state()
-            if not ok3:
-                events.append({"step": step_no, "type": "aborted", "reason": r3})
-                return {
-                    "ok": False, "status": "aborted", "reason": r3,
-                    "remaining_m": round(max(0.0, rem - passed), 3), "bypasses": bypasses,
-                    "executed_motion": executed_motion, "events": events, "shots": shots,
-                }
-            chunk = round(min(0.50, pass_target - passed), 3)
-            _do_move("forward", chunk, pass_spd)
-            passed = round(passed + chunk, 3)
+                    if still_blocked:
+                        # 确定性幂等回滚：逆序侧移退回原中轴线并验真 undo_verified=True
+                        last_undo = tracker.undo(
+                            ctrl_fn, reason="shifted_lane_blocked", dry_run=dry_run,
+                            cur_yaw=cur_yaw, move_timeout_fn=move_timeout_fn, sleep_fn=sleep_fn,
+                            on_move_fn=lambda a, d, s: executed_motion.append({"action": a, "value": round(d, 3), "speed": s}),
+                        )
+                        why = f"向{'左' if side == 'left' else '右'}横移 {total_lat:.2f}m 后新通道仍被大型障碍阻塞，已退回原线并停车告警"
+                        events.append({"step": step_no, "type": "shifted_lane_blocked", "reason": why,
+                                       "shot": det_shot, "undo": last_undo})
+                        return {
+                            "ok": False, "status": "blocked_by_obstacle", "reason": why,
+                            "remaining_m": round(rem, 3), "bypasses": bypasses,
+                            "executed_motion": executed_motion, "events": events, "shots": shots,
+                            "witnesses": witnesses, "undo": last_undo,
+                            "blocking_alert": {"description": why, "photo": det_shot or ""},
+                        }
+                else:
+                    ann_sh = annotate_obstacle_frame(jpg2, an2, {"action": "clear"}, f"LANE CLEAR -> PASS {plan['pass_m']}m")
+                    _save(f"{tag}_s{step_no:02d}_shifted_clear.jpg", ann_sh or jpg2)
 
-        rem = round(max(0.0, rem - passed), 3)
+            # Stage C: 沿绕行通道缓速前进越过障碍物（按 <=0.50m 分块，块间查急停）
+            pass_target = float(plan["pass_m"])
+            passed = 0.0
+            pass_spd = min(spd, 0.28)
+            while pass_target - passed > 0.02:
+                ok3, r3, _ = _check_estop_and_state()
+                if not ok3:
+                    events.append({"step": step_no, "type": "aborted", "reason": r3})
+                    return {
+                        "ok": False, "status": "aborted", "reason": r3,
+                        "remaining_m": round(max(0.0, rem - passed), 3), "bypasses": bypasses,
+                        "executed_motion": executed_motion, "events": events, "shots": shots,
+                    }
+                chunk = round(min(0.50, pass_target - passed), 3)
+                _do_move("forward", chunk, pass_spd)
+                passed = round(passed + chunk, 3)
 
-        # Stage D: 绕过后回归原路线中轴线
-        rejoined = False
-        if rejoin_centerline:
-            ok4, r4, _ = _check_estop_and_state()
-            if not ok4:
-                events.append({"step": step_no, "type": "aborted", "reason": r4})
-                return {
-                    "ok": False, "status": "aborted", "reason": r4,
-                    "remaining_m": rem, "bypasses": bypasses,
-                    "executed_motion": executed_motion, "events": events, "shots": shots,
-                }
-            _do_move(opp_side, total_lat, lat_spd)
-            tracker.clear_lateral()
-            rejoined = True
-            if not dry_run:
-                sleep_fn(0.20)
+            rem = round(max(0.0, rem - passed), 3)
 
-        events.append({
-            "step": step_no,
-            "type": "bypass_ok",
-            "side": side,
-            "lat_m": total_lat,
-            "pass_m": passed,
-            "rejoined": rejoined,
-            "remaining_m": rem,
-            "reason": plan["reason"],
-            "obstacle_desc": plan.get("obstacle_desc"),
-            "shot": det_shot,
-        })
+            # Stage D: 绕过后回归原路线中轴线
+            rejoined = False
+            if rejoin_centerline:
+                ok4, r4, _ = _check_estop_and_state()
+                if not ok4:
+                    events.append({"step": step_no, "type": "aborted", "reason": r4})
+                    return {
+                        "ok": False, "status": "aborted", "reason": r4,
+                        "remaining_m": rem, "bypasses": bypasses,
+                        "executed_motion": executed_motion, "events": events, "shots": shots,
+                    }
+                _do_move(opp_side, total_lat, lat_spd)
+                tracker.clear_lateral()
+                rejoined = True
+                if not dry_run:
+                    sleep_fn(0.20)
 
-        # replay/dry_run 模式下画面为静态回放帧，完成一次绕障规划/演练后避免重复在同帧死循环
-        if mode == "replay" or dry_run:
-            if rem > 0.02:
-                _do_move("forward", rem, spd)
-                rem = 0.0
-            break
+            events.append({
+                "step": step_no,
+                "type": "bypass_ok",
+                "side": side,
+                "lat_m": total_lat,
+                "pass_m": passed,
+                "rejoined": rejoined,
+                "remaining_m": rem,
+                "reason": plan["reason"],
+                "obstacle_desc": plan.get("obstacle_desc"),
+                "shot": det_shot,
+            })
+
+            # replay/dry_run 模式下画面为静态回放帧，完成一次绕障规划/演练后避免重复在同帧死循环
+            if mode == "replay" or dry_run:
+                if rem > 0.02:
+                    _do_move("forward", rem, spd)
+                    rem = 0.0
+                break
+    except AutonomyBlocked as exc:
+        events.append({"step": step_no, "type": exc.code, "reason": str(exc)})
+        advanced = sum(m["value"] for m in executed_motion if m["action"] == "forward")
+        lateral = sum(m["value"] * {"left": -1, "right": 1}.get(m["action"], 0) for m in executed_motion)
+        return {
+            **exc.result(), "reason": str(exc), "events": events, "shots": shots,
+            "lateral_offset_m": round(lateral, 3),
+            "remaining_m": round(max(0.0, total_dist_m - advanced), 3),
+            "bypasses": bypasses, "executed_motion": executed_motion,
+            "witnesses": witnesses, "undo": last_undo,
+        }
 
     return {
         "ok": True, "status": "finished", "reason": "ok",

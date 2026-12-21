@@ -4,7 +4,7 @@
 1. 返车后在单次护膝真机时段内，按固定协议顺序执行并结构化记录：
    - `grasp`：5 次 `auto_grasp` 自主视觉抓取闭环（默认覆盖水瓶/收纳包）
    - `avoid`：5 次 `avoid_forward` 自主大件绕障闭环
-   - `dark_guard`：5 次 `luma < 20` 遮光暗光红线门控校验（验证 `very_dark_stop` 拦截）
+   - `dark_guard`：5 次 `luma < 20` 遮光照度识别校验（仅验证分类，不验证底盘停车）
    - `capture`：弱光 / 地毯测距补采入库（仅调用 `/api/data-hub/capture` 存图，绝不覆盖只读 `calibration_lock.json`）
 2. 无小车周自检模式（`--dry-run-sim`）：
    - 完全离线验证编排逻辑、数据结构、安全前置检查与汇总表生成；
@@ -282,7 +282,8 @@ def run_dark_guard_trials(client, trials: int, interactive: bool, dry_run_sim: b
                     status=str(r.get("status", "unknown")),
                     elapsed_s=elapsed,
                     detail=f"luma={r.get('mean_luma')} (redline<{r.get('redline_luma')}) · {r.get('advice', '')}",
-                    extra={"mean_luma": r.get("mean_luma"), "source": r.get("source")},
+                    extra={"mean_luma": r.get("mean_luma"), "source": r.get("source"),
+                           "verification_scope": "illumination_only", "motion_stop_verified": False},
                 )
             )
         except Exception as e:

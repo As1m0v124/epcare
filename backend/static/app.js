@@ -92,7 +92,12 @@ async function api(path, opt = {}) {
     rid = r.headers.get('X-Request-ID') || '';
     if (r.status === 401) { showLogin(); throw new Error('未登录'); }
     if (!r.ok) { const t = await r.text(); throw new Error(t.slice(0, 300)); }
-    return (r.headers.get('content-type') || '').includes('json') ? r.json() : r.blob();
+    if (!(r.headers.get('content-type') || '').includes('json')) return r.blob();
+    const result = await r.json();
+    if (result?.checkpoint && (method === 'POST' || path.startsWith('/api/tasks/auto_grasp/status'))) {
+      showCheckpoint(result.checkpoint);
+    }
+    return result;
   } catch (e) {
     if (status === 0) logEvent('api_network_error', { method, path, error: String(e.message || e).slice(0, 300) });
     throw e;
@@ -103,8 +108,100 @@ async function api(path, opt = {}) {
   }
 }
 
+// A light check never dispatches a command. Only the second, explicit click can resume.
+let lightPoint = null, lightTicket = null, lightTimer = null;
+function clearReview() {
+  lightTicket = null;
+  clearTimeout(lightTimer);
+  $('#continueBtn').hidden = true;
+}
+function showCheckpoint(point) {
+  if (point && point.task_id === lightPoint?.task_id && point.summary === lightPoint.summary && !lightTicket) return;
+  clearReview();
+  lightPoint = point;
+  $('#lightRecovery').hidden = !point;
+  $('#recoveryFrame').hidden = true;
+  $('#recoveryFrame').removeAttribute('src');
+  if (!point) return;
+  setText($('#recoveryTitle'), '自主任务 #' + point.task_id + ' 已中止 · ' + (point.mode === 'real' ? '真机' : '回放'));
+  setText($('#recoverySummary'), point.summary);
+  setText($('#recoveryDetails'), point.can_resume ? '先补光并检查现场。重新感知不会触发移动。' : '仅显示现场信息，请手动接管。');
+  $('#lightRecovery').scrollIntoView({ block: 'nearest' });
+}
+async function loadCheckpoint() {
+  if (state.me?.role === 'family') return;
+  try { showCheckpoint((await api('/api/recovery')).checkpoint); } catch (_) {}
+}
+function lightError(error) {
+  let msg = error.message;
+  try { msg = JSON.parse(msg).detail || msg; } catch (_) {}
+  setText($('#recoveryDetails'), msg);
+}
+async function reviewLight() {
+  const point = lightPoint;
+  if (!point) return;
+  clearReview();
+  $('#recheckBtn').disabled = true;
+  $('#recoveryFrame').hidden = true;
+  setText($('#recoveryDetails'), '正在读取相机和设备状态…');
+  try {
+    const r = await api('/api/tasks/' + point.task_id + '/recheck', { method: 'POST' });
+    if (point !== lightPoint) return;
+    $('#recoveryFrame').src = 'data:image/jpeg;base64,' + r.jpeg;
+    $('#recoveryFrame').hidden = false;
+    const feedback = (v, age) => v == null ? '未知' : JSON.stringify(v) + (age != null ? '（' + age.toFixed(1) + ' 秒前）' : '');
+    setText($('#recoveryDetails'), [
+      '亮度 ' + r.illumination.mean_luma + ' / 255 · 底盘位置 ' + feedback(r.chassis_pos),
+      '机械臂 ' + feedback(r.arm_pos, r.arm_age_s) + ' · 夹爪 ' + feedback(r.gripper_status, r.grip_age_s),
+      r.message, r.allowed ? '请在 ' + r.ttl_s + ' 秒内核实现场并确认。' : '继续保持停止。'
+    ].filter(Boolean).join('\n'));
+    if (r.allowed && r.ticket) {
+      lightTicket = r.ticket;
+      $('#continueBtn').hidden = false;
+      lightTimer = setTimeout(() => {
+        clearReview();
+        setText($('#recoveryDetails'), '确认已超时，请重新感知。');
+      }, r.ttl_s * 1000);
+    }
+  } catch (e) { if (point === lightPoint) lightError(e); }
+  finally { $('#recheckBtn').disabled = false; }
+}
+async function resumeLight() {
+  const point = lightPoint, ticket = lightTicket;
+  if (!point || !ticket) return;
+  const real = point.mode === 'real';
+  if (real && !window.confirm('真机将执行剩余动作。请确认现场、目标和整段路径均已核实。\n' + point.summary)) return;
+  clearReview();
+  $('#recheckBtn').disabled = $('#dismissBtn').disabled = true;
+  setText($('#recoveryDetails'), '已确认，正在复测并处理剩余任务…');
+  try {
+    const r = await api('/api/tasks/' + point.task_id + '/resume', {
+      method: 'POST', body: JSON.stringify({ ticket, confirm: true, confirm_real: real })
+    });
+    showCheckpoint(null);
+    if (r.checkpoint) showCheckpoint(r.checkpoint);
+    toast(r.message || '续行任务 #' + r.task_id + ' · ' + r.status);
+    if (r.status === 'running' && r.phase) {
+      _agTaskId = r.task_id;
+      clearInterval(_agPollTimer);
+      _agPollTimer = setInterval(pollAutoGrasp, 700);
+    }
+    if (state.view === 'patrol') loadPatrol();
+  } catch (e) { lightError(e); }
+  finally { $('#recheckBtn').disabled = $('#dismissBtn').disabled = false; }
+}
+async function dismissLight() {
+  if (!lightPoint) return;
+  clearReview();
+  try {
+    await api('/api/tasks/' + lightPoint.task_id + '/dismiss', { method: 'POST' });
+    showCheckpoint(null);
+  } catch (e) { lightError(e); await loadCheckpoint(); }
+}
+
 // ---------- Auth & Navigation ----------
 function showLogin() {
+  showCheckpoint(null);
   stopFrames();
   stopStatePolling();
   setDisplay($('#app'), 'none');
@@ -123,6 +220,7 @@ async function login() {
     setText($('#who'), `${state.me.username} · ${state.me.role}`);
     logEvent('login', { ok: true, role: state.me.role });
     nav('dashboard');
+    loadCheckpoint();
     startStatePolling();
   } catch (e) {
     logEvent('login', { ok: false, error: String(e.message || e).slice(0, 200) });
@@ -326,7 +424,7 @@ const ZONE_META = {
 function renderIllumBadge(illum) {
   if (!illum || illum.mean_luma == null) return '';
   if (illum.low_light_warning || illum.status === 'very_dark_stop') {
-    return ` · <span class="chip bad">⛔ 暗光红线 luma=${illum.mean_luma} &lt; ${illum.redline_luma ?? 20} 停行告警</span>`;
+    return ` · <span class="chip bad">⛔ 暗光红线 luma=${illum.mean_luma} &lt; ${illum.redline_luma ?? 20} 自主动作受限，可手动接管</span>`;
   }
   if (illum.status === 'dim') {
     return ` · <span class="chip warn">🌙 室内弱光 luma=${illum.mean_luma}</span>`;
@@ -791,7 +889,8 @@ async function runReturnHome(mode) {
       : '';
     const snapTxt = r.auto_capture_count ? ` · <span class="chip acc">📸 自动抓拍 ${r.auto_capture_count} 张</span>` : '';
     box.innerHTML = `<span class="chip ${r.status === 'finished' ? 'ok' : 'warn'}">返航任务 #${r.task_id}：${r.status}</span>${diff}${snapTxt}`;
-    toast('返航结束：' + r.status);
+    if (r.message) box.append(document.createElement('br'), r.message);
+    toast(r.message || '返航结束：' + r.status);
     loadPatrol();
   } catch (e) {
     box.innerHTML = `<span class="chip bad">返航失败</span> ${e.message}`;
@@ -1163,7 +1262,7 @@ async function rtRun() {
     box.innerHTML = `<div>任务 <b>#${r.task_id}</b> <span class="chip ${r.status === 'finished' ? 'ok' : 'warn'}">${r.status}</span>${diff}${snapBadge}${bypassBadge}</div>` +
       r.steps.map(x => `<div class="small" style="margin-top:3px"><span class="chip ${x.phase === 'return' ? 'ok' : 'acc'}">${x.phase === 'return' ? '返航' : '去程'} #${x.step}</span> ${rtActLabel(x.action)}${x.value !== undefined ? ' ' + x.value + rtUnit(x.action) : ''}：${x.result}${x.photo ? ` · <img src="/files/${x.photo}" style="width:110px;border-radius:4px;vertical-align:middle">` : ''}</div>`).join('') +
       autoStrip;
-    toast(`路线结束：${r.status}${r.total_bypasses ? `（绕障 ${r.total_bypasses} 次）` : ''}`);
+    toast(r.message || `路线结束：${r.status}${r.total_bypasses ? `（绕障 ${r.total_bypasses} 次）` : ''}`);
     loadPatrol();
   } catch (e) {
     box.innerHTML = `<span class="chip bad">执行失败</span> ${e.message}`;
@@ -1278,7 +1377,7 @@ async function testTurn90(dir) {
         turn_speed: turn,
       }),
     });
-    toast(`90° 测试完成：${r.status}`);
+    toast(r.message || `90° 测试完成：${r.status}`);
     pollState(true);
   } catch (e) { toast('测试失败：' + e.message); }
 }
@@ -1296,7 +1395,7 @@ async function loadPatrol() {
     (rt.routes || []).map(x => `<option value="${x.name}">${x.name}（${x.steps} 步）</option>`).join('');
   rtRender();
   $('#taskTable tbody').innerHTML = tasks.slice(0, 30).map(t =>
-    `<tr><td>#${t.id}</td><td>${t.kind}</td><td><span class="chip ${t.status === 'finished' ? 'ok' : (t.status === 'aborted' ? 'warn' : '')}">${t.status}</span></td><td>${t.created_by}</td><td>${t.created}</td><td>${t.kind === 'patrol' && t.status !== 'running' ? `<button class="btn-sm" onclick="runTask(${t.id})">演练</button>` : ''}</td></tr>`).join('');
+    `<tr><td>#${t.id}</td><td>${t.kind}</td><td><span class="chip ${t.status === 'finished' ? 'ok' : (t.status === 'aborted' ? 'warn' : '')}">${t.status}</span></td><td>${t.created_by}</td><td>${t.created}</td><td>${t.kind === 'patrol' && ['planned', 'finished'].includes(t.status) ? `<button class="btn-sm" onclick="runTask(${t.id})">演练</button>` : ''}</td></tr>`).join('');
   await Promise.all([loadAnchor(), loadPatrolShots(), loadLedgerObjects()]);
 }
 
@@ -1360,7 +1459,7 @@ async function runPatrolLoop() {
     box.innerHTML = `<div>任务 #${r.task_id} <span class="chip ${r.status === 'finished' ? 'ok' : 'warn'}">${r.status}</span>${snapBadge}</div>` +
       r.steps.map(s => `<div class="small">第 ${s.corner || '-'} 角：${s.action || s.error || ''} ${s.result || ''}</div>`).join('') +
       (r.shots || []).slice(0, 12).map(p => `<a href="/files/${p}" target="_blank"><img src="/files/${p}" style="width:130px;border-radius:6px;margin:4px"></a>`).join('');
-    toast('巡检结束：' + r.status);
+    toast(r.message || '巡检结束：' + r.status);
     loadPatrol();
   } catch (e) { box.textContent = '失败：' + e.message; toast('巡检失败：' + e.message); }
 }
@@ -1377,7 +1476,7 @@ async function makePatrol() {
 async function runTask(id) {
   try {
     const r = await api(`/api/tasks/${id}/run`, { method: 'POST' });
-    toast('执行完成：' + r.steps.length + ' 步');
+    toast(r.message || (r.ok ? '执行完成：' + r.steps.length + ' 步' : '巡检中止'));
     $('#patrolResult').innerHTML = `<div>任务 #${r.task_id} 执行：</div>` + r.steps.map(s => `<div class="small">${s.landmark}：${s.result}</div>`).join('');
     loadPatrol();
   } catch (e) { toast('执行失败：' + e.message); }
@@ -1432,7 +1531,7 @@ async function pollAutoGrasp() {
     if (s.status !== 'running' && _agPollTimer) {
       clearInterval(_agPollTimer);
       _agPollTimer = null;
-      toast(s.status === 'finished' ? '自主夹取完成' : `自主夹取结束：${s.status}`);
+      toast(s.status === 'finished' ? '自主夹取完成' : s.message || `自主夹取结束：${s.status}`);
     }
   } catch (e) {
     if (_agPollTimer) { clearInterval(_agPollTimer); _agPollTimer = null; }
@@ -1483,7 +1582,7 @@ async function releaseAutoGrasp() {
   try {
     const r = await api('/api/tasks/auto_grasp/release', { method: 'POST', body: JSON.stringify(body) });
     renderAutoGraspState(r);
-    toast(r.ok ? '已安全放下并回巡检姿态' : `放下未完成：${r.status}`);
+    toast(r.ok ? '已安全放下并回巡检姿态' : r.message || `放下未完成：${r.status}`);
   } catch (e) {
     toast('放下失败：' + e.message);
   }
@@ -1493,8 +1592,12 @@ async function fetchItem() {
   const q = $('#findQ').value.trim(); if (!q) return toast('请输入要找的东西');
   try {
     const r = await api('/api/tasks/fetch', { method: 'POST', body: JSON.stringify({ query: q }) });
-    toast('取回序列已执行（replay）');
-    $('#findResult').innerHTML += `<div class="chip ok">取回任务 #${r.task_id}（replay 演示）</div>`;
+    if (!r.ok) {
+      $('#findResult').textContent = r.message || '取回中止';
+      return toast($('#findResult').textContent);
+    }
+    toast('取回序列已完成');
+    $('#findResult').innerHTML += `<div class="chip ok">取回任务 #${r.task_id} 已完成</div>`;
   } catch (e) { toast('取回失败：' + e.message); }
 }
 
@@ -1940,5 +2043,6 @@ api('/api/me').then(u => {
   state.me = u;
   setText($('#who'), `${u.username} · ${u.role}`);
   nav('dashboard');
+  loadCheckpoint();
   startStatePolling();
 }).catch(() => {});

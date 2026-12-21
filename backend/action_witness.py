@@ -23,6 +23,8 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from typing import Callable, Optional
 
+from services.illumination import AutonomyBlocked
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 DEFAULT_WITNESS_LOG = os.path.join(ROOT, "logs", "action_witness.jsonl")
@@ -181,6 +183,8 @@ def execute_idempotent_undo(
                 ctrl_fn("/grab", "POST", {"action": "open", "power": 80})
                 steps_executed.append({"step": "open_gripper", "ok": True})
                 sleep_fn(0.25)
+            except AutonomyBlocked:
+                raise
             except Exception as e:
                 errors.append(f"open_gripper_failed:{e!r}")
 
@@ -207,6 +211,8 @@ def execute_idempotent_undo(
                     ctrl_fn("/arm", "POST", {"x_mm": cdx, "y_mm": cdy, "wait": True})
                     steps_executed.append({"step": "retract_arm", "x_mm": cdx, "y_mm": cdy, "ok": True})
                     sleep_fn(0.12)
+                except AutonomyBlocked:
+                    raise
                 except Exception as e:
                     errors.append(f"retract_arm_failed:{e!r}")
                     break
@@ -244,6 +250,8 @@ def execute_idempotent_undo(
                 if on_move_fn:
                     on_move_fn(opp_side, dist_m, spd)
                 sleep_fn(0.15)
+            except AutonomyBlocked:
+                raise
             except Exception as e:
                 errors.append(f"reverse_lateral_failed:{e!r}")
                 break

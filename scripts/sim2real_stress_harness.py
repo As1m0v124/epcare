@@ -47,7 +47,8 @@ SURFACE_PHYSICS = {
 
 
 def _blank_jpg() -> bytes:
-    _, buf = cv2.imencode(".jpg", np.zeros((360, 640, 3), dtype=np.uint8))
+    # Neutral synthetic image: these scenarios exercise motion faults, not light loss.
+    _, buf = cv2.imencode(".jpg", np.full((360, 640, 3), 120, dtype=np.uint8))
     return buf.tobytes()
 
 
