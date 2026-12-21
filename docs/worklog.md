@@ -712,3 +712,9 @@ NYU `.mat` 的图像与深度是转置存储（旋转+镜像），还原后 AbsR
 - 新增 `scripts/real_robot_w9_runner.py`（支持返车后一键顺序跑 5 轮 `auto_grasp` / 5 轮 `avoid_forward` / 5 轮 `luma<20` 遮光拦截 + 弱光/地毯补采并自动生成 JSON/Markdown 对照表；提供 `--dry-run-sim` 离线编排自检模式，绝不生成假真机文件）。
 - 新增 `docs/w9_live_demo_recording_guide.md`（`:8000` 实时控制台 + 终端一键验真 3 分钟实操录屏分镜与命令清单）。
 - 新增回归测试 `tests/test_w9_features.py`，并在独立洁净克隆（无 `third_party/`、`models/`）上验证 `pytest`、`verify_epcare_z3_mutants.py`、`repro_all_metrics.py`、`check_lan_security.py` 全绿后将 `feat/tech-integration-202612` 合并入 `main`。
+
+## 2026-12-22（周二） 自主整理验收安排
+
+- 确定 2027 年 1 月 3 日前完成软硬件验证调试和演示视频录制。12 月 23 日先核实可抓物、持物视野、区域落点与旧照片，12 月 27 日争取完成首次分区归位。
+- 在独立快照上复测主线 `a740c8c` 和暗光分支 `c382388`，单测分别通过 70 项和 132 项，Z3 各 10/10。未操作真机，未合并试验分支。地毯实测调整尚待导师批准。
+- [执行计划](final_validation_plan_20261222.md)和[本次项目对话](../agent-sessions/2026-12-22/codex-epcare-plan-2026-12-22.md)已按日归档。

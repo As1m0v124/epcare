@@ -8,6 +8,7 @@
 
 | 类别 | 内容摘要 | 入口链接 |
 |---|---|---|
+| **1 月 3 日真机验收与视频** | 12 月 22 日确认的分区整理方案、用车日程、数据采集和验收标准。现场结果待验证 | [执行计划](docs/final_validation_plan_20261222.md)、[与大模型的对话记录](agent-sessions/2026-12-22/codex-epcare-plan-2026-12-22.md) |
 | **项目总览与复现** | 架构图、W1–W9 全指标汇总、启动与 4 条门禁命令 | [README.md](README.md)、[REPRO.md](REPRO.md) |
 | **最新进度报告（W8–W9）** | 单文件内嵌 7 图进度报告 & 飞书汇报精简稿（含按类阈值/DART/LEDGER/Qwen4-35B/Sim2Real） | [docs/progress_report_20261215.md](docs/progress_report_20261215.md)、[docs/feishu_progress_20261213.md](docs/feishu_progress_20261213.md) |
 | **一键复算与论文图表** | 0.8s 复算全部 6 大基准套件 + 6 组 300 DPI PNG / 矢量 PDF 论文图 | [scripts/repro_all_metrics.py](scripts/repro_all_metrics.py)、[results/repro_summary.json](results/repro_summary.json)、[docs/paper_figures/](docs/paper_figures/) |
@@ -15,7 +16,7 @@
 | **W9 实操录屏 & 返车手册** | 3 分钟活控制台+终端录屏分镜、护膝单次真机清单与 5 轮闭环编排脚本 | [docs/w9_live_demo_recording_guide.md](docs/w9_live_demo_recording_guide.md)、[docs/real_robot_validation_checklist.md](docs/real_robot_validation_checklist.md)、[scripts/real_robot_w9_runner.py](scripts/real_robot_w9_runner.py) |
 | **核心实测数据集与锁文件** | 30 点跨材质测距锁（`4.12%`）、相机 FOV 锁、30 帧 GT 评测与 DART/Qwen4/LEDGER/暗光消融 JSON | [data/ep_ranging/calibration_lock.json](data/ep_ranging/calibration_lock.json)、[data/ep_ranging/camera_fov_lock.json](data/ep_ranging/camera_fov_lock.json)、[results/gt_eval.md](results/gt_eval.md) |
 | **技术报告 & 工程台账** | 技术报告草稿（含 ICRA 2025 学术对标）、问题台账、每日工作日志、错题本 | [docs/technical_report_draft.md](docs/technical_report_draft.md)、[docs/known_issues.md](docs/known_issues.md)、[docs/worklog.md](docs/worklog.md)、[LESSONS.md](LESSONS.md) |
-| **AI 编程对话归档** | 双主机脱敏会话全归档（`2026-10-20` – `2026-12-21`，0 泄露） | [agent-sessions/INDEX.md](agent-sessions/INDEX.md)、[scripts/export_antigravity_session.py](scripts/export_antigravity_session.py) |
+| **AI 编程对话归档** | 分日期查看项目对话，含 12 月 22 日 Codex 排期讨论 | [agent-sessions/INDEX.md](agent-sessions/INDEX.md)、[scripts/export_antigravity_session.py](scripts/export_antigravity_session.py) |
 
 ---
 
@@ -56,7 +57,9 @@
 - **`feat/tech-integration-202612`**：W8–W9 前沿技术融入开发分支（已完整合入 `main`）；
 - **`feat/android-app`**：手机独立热点直连 EP 的原生 Android 客户端开发分支（保持独立，待实机打包 APK 联调后按需合并）。
 
-### 待返车后完成的物理真机清单
-1. 运行 [scripts/real_robot_w9_runner.py](scripts/real_robot_w9_runner.py) 完成 `auto_grasp`（5 轮）、`obstacle_avoid`（5 轮）、`luma < 20` 遮光拦截（5 轮）与急停幂等回滚实机抽查，并回填 [docs/technical_report_draft.md](docs/technical_report_draft.md) 中 3 处 `0/5` 占位项；
-2. 补采真实弱光 / 地垫测距图片，通过 DataHub 金丝雀门禁更新 `calibration_lock.json`；
+### W9 真机检查项
+
+后续按[自主整理与真机验收计划](docs/final_validation_plan_20261222.md)安排。地垫实测调整待导师批准，故障恢复与极暗分类分开统计。
+1. 运行 [scripts/real_robot_w9_runner.py](scripts/real_robot_w9_runner.py) 完成 `auto_grasp`（5 轮）、`obstacle_avoid`（5 轮）、`luma < 20` 遮光拦截（5 轮）与急停幂等回滚实机抽查，并按实际试验类型更新[报告草稿](docs/technical_report_draft.md)；
+2. 补采真实弱光测距图片，地垫项按导师意见处理。经 DataHub 评估后再决定是否更新 `calibration_lock.json`；
 3. 真机实拍 LEDGER 两回合消失翻转与「活控制台 + 真机实拍」演示视频。
