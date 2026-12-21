@@ -602,3 +602,113 @@ NYU `.mat` 的图像与深度是转置存储（旋转+镜像），还原后 AbsR
 ### 🧪 验收
 - `pytest -v tests/test_epcare.py`：**43/43 PASSED**；
 - `python scripts/verify_epcare_z3_mutants.py`：**10/10 击杀**。
+
+---
+
+## 2026-12-13（前沿开源与科研技术融入全链路落地，分支 `feat/tech-integration-202612`）
+
+严格遵循《18 闫志明 · epcare 前沿开源与科研技术融入深度指引》与双机算力/12GB 显存铁律，在隔离分支 `feat/tech-integration-202612` 分阶段落地三项主推前沿方案 + 两项共性工程守卫：
+
+### ✅ 0. Pre-Flight Gate & 细节收口
+- Windows `ai312` 安装真实 **`z3-solver==5.5.0.0`**，`scripts/verify_epcare_z3_mutants.py` 确认 **`z3 可用: True`，10/10 变异体全击杀**；
+- 统一 `services/infer/server.py` 与 `backend/app.py` 的 `收纳包` 提示词（`pouch . zipper case . backpack` + `ZH2EN_EXPAND` 同句去重），消除双机提示词漂移。
+
+### ✅ 1. 方案一：DART 实时检测封装 + 12GB 单槽位显存互斥 + 掩码底边测距消融
+- 新增 `backend/dart_detector.py`：`DartDetector`（封装 `mkturkcan/DART` SAM3 API）、`extract_mask_ground_contact()`（95 分位底缘条带接触点 + 回退）、`VramSlotManager`（在 `ml.GPU_LOCK` 下确保 Grounding DINO / DART / LocateAnything-3B 严格单槽位互斥、`gc.collect()` + `torch.cuda.empty_cache()` 稳控峰值 `<= 10.5 GB`）。
+- 扩展 `services/infer/server.py`（`/find` 支持 `detector=gdino|dart`、`return_mask_contact`、`input_size`；`/health` 与 `/diagnose` 透出显存与槽位状态）、`scripts/det_run.py --model dart`、`/api/eval-hub/arena` 第三臂配置，以及 `scripts/setup_dart_env.ps1`、消融脚本 `scripts/eval_mask_ranging_ablation.py` 与 `tests/test_dart_integration.py`（**5/5 PASSED**）。
+- **外部阻塞诚实记录**：上游基座权重 `facebook/sam3`（`sam3.pt`）在 Hugging Face 设为 `gated=manual` 人工审批且本机未配置 `HF_TOKEN`，因此未伪造 `results/det_dart_5070_gt30.jsonl`；授权下载 `sam3.pt` 至 `models/sam3/sam3.pt` 后即可一条命令产出第三臂实测点。
+
+### ✅ 2. 方案二：LEDGER 第一视角持久 3D 物体记忆账本
+- 新增 `data/ep_ranging/camera_fov_lock.json`（锁定 EP FPV `hfov_rad=1.15` 与右手系符号，不改动只读锁定基准 `calibration_lock.json`）、`backend/object_ledger.py`（`WorldObservation`、`project_to_world_xy`、0.35 m 同类去重 + EMA 平滑、视锥消失连续 2 帧翻转 `moved_or_cleared`、身后物体保护、自然语言问答与定向复巡航点规划）。
+- `backend/db.py` 增量建表 `object_ledger` 与 `object_observations`（原有 9 张表零改动）；`backend/app.py` 按 `ENABLE_LEDGER_3D` 开关接入 `/api/ledger/{objects,query,observe,recheck/{id}}` 与 `/api/assistant`；前端 2D 巡检画布 `#routeCanvas` 叠加三态物体标记与一键定向复巡。
+- **同集评测（`scripts/eval_ledger_3d_memory.py` -> `results/ledger_3d_eval.json`，注入 4.12% 测距 + 0.76cm 里程计实测误差，3 场景 × 放回/移位/收走各 5 次）**：
+  - 去重准确率 **`100.0% (15/15)`**（目标 `>= 95%`）；3D 坐标回查均值误差 **`1.92 cm` / P95 `4.64 cm`**（目标 `<= 20 cm`）；
+  - 移位/消失状态翻转 **F1 `100.0%`**（目标 `>= 85%`）；问答耗时均值 **`0.33 ms`**（目标 `< 50 ms`）；定向复巡均值 **`1.64 m`**（较 19 m 全屋省 **`91.4%`**）；`tests/test_object_ledger.py` **5/5 PASSED**。
+
+### ✅ 3. 守卫一：动作前状态见证与故障幂等回滚（Trial by Trace + UndoBench）
+- 新增 `backend/action_witness.py`（`PreActionWitness` 落盘 `logs/action_witness.jsonl` + `WitnessTracker` 严格幂等回滚：松爪 → 分段缩臂回 `(75, 58)mm` → 逆序侧移退回中线 → `undo_verified=True`），接入 `backend/auto_grasp.py` 与 `backend/obstacle_avoid.py`，新增 3 项单测（`pytest -k "grasp or avoid or witness"` **11/11 PASSED**）。
+
+### ✅ 4. 方案三：Sim2Real 20 场景三材质压测与 ICRA 2025 学术对标
+- 新增 `scripts/sim2real_stress_harness.py`（`SimControlAdapter` 对齐 `:8001` 与 `robomaster_ros`，覆盖瓷砖/木地板/地毯 20 组边界场景 -> `results/sim2real_stress_report.json`）：**20/20 (100%) 通过、128 次真 Z3 校验 0 越界、0 碰撞、4/4 幂等回滚验真**；`tests/test_sim2real_stress.py` 固化入 CI 回归。
+- 更新 `docs/technical_report_draft.md` 补充第 4 章《相关工作与系统对标（ICRA 2025 & 前沿技术融入）》。
+
+### ✅ 5. 守卫二：ReproBridge 一键复算与 300 DPI 顶会出图
+- 新增 `scripts/repro_all_metrics.py`（`0.8–1.7s` 单命令复算 Z3 + F1 + F2 + LEDGER + Sim2Real -> `results/repro_summary.json`）与 `scripts/plot_paper_figures.py`（生成 `docs/paper_figures/fig{1,2,3}_*.{png,pdf}` 共 6 张 300 DPI / 矢量论文级图，并逐图人工复核无重叠遮挡）；同步更新 `REPRO.md`。
+
+### 🧪 全量验收
+- `scripts/verify_epcare_z3_mutants.py`：**`z3 可用: True`，10/10 击杀**；
+- 全量 `pytest`（`test_epcare.py` + `test_dart_integration.py` + `test_object_ledger.py` + `test_sim2real_stress.py`）：**57/57 PASSED**；
+- `node --check backend/static/app.js` 通过；锁定基准文件 `calibration_lock.json` 与 `gt30_gt.jsonl` 零改动。
+
+---
+
+## 2026-12-14（无小车 5070 本机三项实测套件：12GB 显存互斥 + 暗光/模糊消融 + 真实巡检图 LEDGER 评测）
+
+在无真机环境下依托 Windows RTX 5070 12GB（`torch 2.11.0+cu128`）完成三项真实 GPU 实测并逐模块推送至 `feat/tech-integration-202612`：
+
+### ✅ 1. 12GB 单槽位显存互斥真卡压测（`scripts/bench_vram_mutex_5070.py` -> `results/vram_mutex_5070_bench.json`）
+- 在 `Depth-Anything-V2-Small` 常驻（`0.101 GB`）前提下，通过 `VramSlotManager` 对真实 `grounding-dino-tiny`（`0.745 GB`）与 `Qwen2.5-3B-Instruct fp16`（`5.955 GB`）执行 2 轮完整交替加载与前向推理，并在 `backend/dart_detector.py` 补齐 `unload_qwen_from_ml_cache()`：
+  - 进程峰值显存 **`allocated=5.963 GB / reserved=6.117 GB`**（严控 `<= 10.5 GB`）；
+  - 每次卸载 Qwen 真实回收 **`5.854 GB`**，跨轮显存泄漏漂移 **`0.0000 GB`**；热切换回 Grounding DINO 仅 `679–705 ms`，推理 `257–285 ms`。
+
+### ✅ 2. 实拍图 6 档暗光与运动模糊退化消融（`scripts/eval_lowlight_blur_5070.py` -> `results/lowlight_blur_robustness_5070.json`）
+- 在 9 张测距真值实拍图（水瓶×3 / 盒子×3 / 收纳包×3）与 18 张真实巡检抓拍图上共跑 **162 帧真实 5070 CUDA 推理**：
+  - 中弱光与暗光移动场景下按类阈值全面占优：9 图 `low_light` (`luma=16.1`) `66.7% vs 55.6%`、`dark_plus_blur` (`luma=39.1`) `55.6% vs 44.4%`；18 图 `dim_indoor` (`luma=45.3`) 前景保持 **`70.2% vs 58.1%` (+12.1pp)**；9 px 运动模糊 9 图保持 `100%` 且深度漂移仅 `4.7%`。
+  - **诚实负结果与安全边界**：极暗（`very_dark`，`luma < 11/255`）下 Depth Anything V2 相对深度漂移飙升至 **`26.4%–70.8%`**，且水瓶置信度跌入 `0.30–0.34` 导致按类阈值 `0.35` 略低于固定 `0.30`（`4/9 vs 5/9`）；工程上明确 `luma < 20` 必须触发照度告警或降速停行。
+
+### ✅ 3. 18 张真实巡检图 LEDGER 3D 序列实测（`scripts/eval_ledger_real_frames_5070.py` -> `results/ledger_real_frames_5070.json`）
+- **序列 1（4 圈方形巡检 14 张真图 `loop_25..28`）**：真实 5070 前景检出 `27` 框（滤除 `40` 个背景框）→ LEDGER 跨轮去重合并为 **`17` 个 3D 实例**（压缩 `37.0%`，例如同角 `收纳包#1` 跨 4 圈稳定合并 4 次、`电线#3` 合并 3 次，`210.9 ms/帧`）；自然语言查账 **`0.59 ms`**，复访空视野 2 帧精准翻转 `moved_or_cleared`。
+- **序列 2（走廊定时抓拍 4 张真图 `snap_001..022`）**：前景检出 `19` 框（滤除 `22` 个背景框）→ 沿走廊映射为 `19` 个独立空间实例（无误合并，`215.8 ms/帧`），查账 **`0.46 ms`**，定向复巡 `2.51 m`，视锥翻转验证通过。
+
+### 🧪 验收
+- `scripts/verify_epcare_z3_mutants.py`：**`z3 可用: True`，10/10 击杀**；
+- 全量 `pytest`：**59/59 PASSED**。
+
+---
+
+## 2026-12-15（DART `.venv-dart` 独立环境就绪 + Qwen4-35B-A3B / Betelgeuse F3 升级评测流水线就绪）
+
+- **DART 独立运行环境（`.venv-dart` + `third_party/DART`）**：
+  - 克隆上游 `mkturkcan/DART` 至 `third_party/DART`（不入库，`.gitignore` 已隔离 `.venv-dart/` 与 `third_party/`），并在 RTX 5070 搭建独立 `.venv-dart`（PyTorch `2.11.0+cu128` + `setuptools<81` 兼容 `pkg_resources` + `mkturkcan/DART` 可编辑安装），实测 CUDA 算子与 `sam3` 导入全绿；
+  - 升级 `backend/dart_detector.py` 严格对齐 `Sam3MultiClassPredictorFast` 真实签名（含非 1008 分辨率 `precompute_for_resolution`、FP16 开关与跨帧类别文本嵌入缓存），核对仓库真实 GT30 原图路径 `submission/2026-11-17/evidence/gt30_frames/`（30/30 齐备），更新 `scripts/setup_dart_env.ps1` 与 `REPRO.md`。待 HF `facebook/sam3` 审批通过放入 `models/sam3/sam3.pt` 后即可一键出数。
+- **Qwen4-35B-A3B（Betelgeuse）F3 升级评测流水线与全量真卡实测（RTX 5070 12GB + 48GB RAM）**：
+  - 解压 `E:\motrix\betelgeuse-0.10.0-windows-x86_64-cuda13.zip` 至 `third_party/betelgeuse` 并核验 `bel-server.exe` 真实参数；
+  - 校验 `Qwen4-35B-A3B-UD-IQ4_XS` 两个分片的官方 Hugging Face LFS SHA256 全部匹配（`Shard 1: 9ac1d6d2...`，`Shard 2: 419b9385...`，合计 `32.04 GB`，另配 `Qwen4-35B-A3B-DFlash2-MXFP4.gguf` 推测解码小模型），实测 `bel-server.exe` 在 `--moe-cache-mib 3072 -c 8192 -fa on --spec-type draft-dflash2` 下 `53.8s` 加载就绪，DFlash2 接受率高达 **`86%–91%`**，峰值显存 **`11.17 GB / 11.94 GB`**（`11382–11443 / 12227 MiB`，GPU 温度 `38.9°C`，0 OOM，结束即完整回收至 `1826 MiB`）。
+  - 升级 `scripts/eval_tidybot.py` 新增 `OpenAICompatLLM`（`--api-base`、`--model-name`、`--api-mode auto|completions|chat`、`--out-tag`、`<think>` 剥离、块停止符防尾段幻觉与 `cache_prompt` 前缀缓存，100% 兼容原有 `Qwen2.5-3B`）及 `scripts/start_betelgeuse_qwen4.ps1`。
+  - **全量同集实测对照（`results/tidybot_f3_96_qwen4_35b.json` & `results/tidybot_f3_40_zh_qwen4_35b.json`）**：
+    - **TidyBot 96 英文场景**：只看示例 **`46.9% → 66.9%`（`+20.0 pp`）**，先归纳再推断 **`64.3% → 91.5%`（`+27.2 pp`）**，在纯离线消费级 12GB 显卡上首次超越原论文云端 `text-davinci-003` 的 **`91.2%`（`+0.3 pp`）**；总耗时 `2775.4 s`（单请求均值 `9.64 s`），且归纳策略较仅示例净增 **`+24.6 pp`**。
+    - **自建 40 中文场景**：只看示例 **`88.3% → 97.5%`（`+9.2 pp`）**，先归纳再推断 **`98.3% → 99.2%`（`+0.9 pp`，39/40 场景满分，120 个未见物品仅错 1 项）**；总耗时 `727.0 s`（单请求均值 `6.06 s`）。
+  - `tests/test_epcare.py` 新增单测，全量回归验收 **60/60 PASSED** + **真 Z3 10/10 全击杀** + ReproBridge 复算全绿。
+- **在线工程闭环、顶会图表 v2、护膝真机手册与会话归档**：
+  - **在线闭环接通**：`backend/ml.py` 的 `tidy_rules()` 新增 `LLM_API_BASE`（默认对接 Betelgeuse `:8088` `Qwen4-35B-A3B` 并自动剥离 `<think>`，异常优雅回退至本地 3B / 规则归纳）；将 162 帧暗光消融暴露的诚实安全边界沉淀为 `ml.assess_frame_illumination()`（`luma < 20` 触发 `very_dark_stop` 照度告警）并注入 `services/infer/server.py` `/find` 响应与推理日志；`backend/app.py` `GET /api/eval` 同步透出 `Qwen4-35B` F3、显存互斥、暗光消融与真拍 LEDGER 评测结果；
+  - **顶会 300 DPI 出图扩展至 5 组（10 文件）**：`scripts/plot_paper_figures.py` 新增 `fig4_f3_tidybot_qwen4.{png,pdf}`（展示离线 12GB 首超论文 `91.5% vs 91.2%` 与中文 `99.2%`）与 `fig5_5070_robustness_vram.{png,pdf}`（6 档退化 + `70.8%` 深度红线 + 2 轮显存互斥零泄漏曲线），全部逐图人工核验无重叠遮挡；
+  - **护膝单次验收手册 & 会话归档**：新增 `docs/real_robot_validation_checklist.md`（收口 DART 权重解锁 5 分钟流程 + 护膝单次 25 分钟真机受控 5 项验收），并脱敏归档 `2026-12-13` 至 `2026-12-15` Antigravity 会话至 `agent-sessions/`（0 泄露，索引同步更新）；新增 3 项单测，全量验收 **63/63 PASSED** + **真 Z3 10/10**。
+- **DART（SAM3 官方 `sam3.pt`）RTX 5070 实卡全量消融与掩码接触点验证（17:49–18:27）**：
+  - 获批 `facebook/sam3` 后将官方 `sam3.pt`（`3.45 GB`）部署至 `models/sam3/sam3.pt`，在 `.venv-dart`（Blackwell RTX 5070 CUDA 12.8）完成 FP16 vs FP32 一致性验证（3 位小数完全一致，0 溢出）与 8 组 GT30 分辨率/提示词/模式消融（`results/det_dart_5070_gt30.jsonl` & `results/dart_5070_ablation_summary.json`）：
+    - `644px` GDINO 词 `mAP=0.0515 (132.6 ms, 3.52 GB)` → `1008px` GDINO 词 `0.1867 (314.2 ms, 3.73 GB)` → **`1008px` SAM3 基准词 `0.3075 (398.6 ms 均时 / 397.1 ms 稳态, 3.90 GB，水瓶 AP=0.8772 47/50，收纳包 8/33)`**、`1008px` 4 词精简 `0.2991 (290.7 ms, 3.73 GB，水瓶 AP=0.8958 48/50，0 跨类错)`、`1008px single_pass` `199.8 ms` 定位 `AP=0.7584` / 水瓶 `AP=0.9081`。
+    - 结论：全面碾压 `LocateAnything-3B`（`4.5× mAP / 9× 速度 / 2× 省显存`）；但在 `640×360` 远距 `21×14 px` 小收纳包上仍弱于调优后的 `gdino_joint_5070`（`0.5153 @ 191.1 ms, 0.75 GB`），已诚实记录正负对比。
+  - **9 图实拍测距图掩码接触点消融（`results/mask_ranging_ablation_dart_5070.json`，9/9 双模型命中）**：DART 对 `0.6–1.8 m` 近中距全部 9 目标（含 3 收纳包）以 `0.866–0.978` 高置信命中；在 `0.6 m` 圆柱水瓶上像素掩码将接触点误差由 GDINO 框底 `6.1 px` 降至 **`2.0 px`（3.05× 改善）**，但远距扁平盒上 `p95/p80` 截断带来 `-2 px` 上偏（总 MAE：DART 框底 `1.54 px` < GDINO 框底 `1.57 px` < DART `p95/p80` 掩码 `2.44 px`）。
+  - 重跑 ReproBridge（`dart_5070.available=True`，`ALL_CHECKS_OK=True`），自动刷新 `docs/paper_figures/fig2_f2_pareto_frontier.{png,pdf}`（真实 DART 绿星标替代目标框，逐图复核零重叠），同步更新 `docs/progress_report_20261215.md`、`docs/feishu_progress_20261213.md` 与 `docs/technical_report_draft.md`。
+
+---
+
+## 2026-12-21（W9 无小车周推进：洁净克隆修复 + 指标口误对齐 + 纯 CPU 去重/12 宫格图鉴 + 局域网安全卫生 + 合并 `main`）
+
+结合 W8 审仓建议与本周无小车约束，集中完成全部离线/工程收口项（严守不伪造真机 5 轮数字、不修改只读 `calibration_lock.json` 与 `gt30_gt.jsonl`）：
+
+### ✅ 1. P0 收口：洁净克隆单测修复 & SAM3 延迟口径全仓对齐
+- **修复 `scripts/eval_tidybot.py` 洁净克隆导入失败**：将顶层 `import benchmark`（位于 gitignored `third_party/tidybot/benchmark`）以及 `torch` / `transformers` 改为按需惰性导入（`_load_benchmark()` 仅在实际执行评测入口时加载），彻底消除无 `third_party/` 洁净克隆下 `tests/test_epcare.py` 报 `ModuleNotFoundError: No module named 'benchmark'`。
+- **对齐 SAM3 延迟口径**：核对 `results/dart_5070_ablation_summary.json` 30 帧均值 `avg_ms = 398.6` 与 29 帧稳态 `397.1`，将 `docs/progress_report_20261215.md`、`docs/feishu_progress_20261213.md`、`docs/real_robot_validation_checklist.md`、`docs/technical_report_draft.md` 与 `docs/worklog.md` 全部统一为 **`398.6 ms` 均时（稳态 `397.1 ms`）**，消除文档与 JSON 账本细微出入。
+
+### ✅ 2. P1 轻量工程演进：纯 CPU 多帧去重 + 12 宫格图鉴 + 局域网安全卫生加固
+- **纯 CPU 多帧去重（`backend/frame_dedup.py`）**：实现 64-bit dHash 感知哈希、汉明距离与照度跳变联合判重（`FrameDeduplicator` 接入 `_AutoCaptureSession` 自动跳过静止重复抓拍，另提供 `deduplicate_image_paths()` 批量去重）。
+- **4×3 12 宫格图鉴（`backend/contact_sheet.py`）**：纯 CPU 自动去重 + 均匀抽样拼装 12 宫格巡检视觉摘要图，每格标注 `#01..#12`、文件名、亮度 `luma` 与 `DARK<20 STOP` 暗光红线徽章；无车/空相册时优雅回退到 `results/find` / `gt30_frames` 实拍证据集。
+- **局域网安全卫生加固（`backend/security_hygiene.py` & `scripts/check_lan_security.py`）**：
+  - `services/infer/server.py` 切换 `hmac.compare_digest` 常量时间鉴权、收敛 CORS 白名单（默认仅本机回环，支持 `EPCARE_CORS_ORIGINS` 显式配置）、添加统一 HTTP 安全头、移除测试页硬编码 `value="epcare-demo-key"` 回显并在 `/health` 暴露 `using_default_key` 提醒；
+  - `backend/app.py` 启用统一 HTTP 安全响应头与 `/api/login` 滑窗防爆破限流（60s 内连续失败 10 次返回 HTTP 429）。
+- **实时控制台 `:8000` 互动增强**：新增 `/api/patrol/contact-sheet`、`/api/patrol/dedup-preview`、`/api/security/hygiene`、`/api/eval-hub/test-illumination`，并在 `/api/detect` 与 `/api/tasks/find` 透出 `illumination` 照度状态；前端新增 12 宫格图鉴一键生成、`luma < 20` 暗光红线在线演练面板与局域网安全卫生自检面板。
+
+### ✅ 3. 返车真机编排与 3 分钟实操录屏脚手架
+- 新增 `scripts/real_robot_w9_runner.py`（支持返车后一键顺序跑 5 轮 `auto_grasp` / 5 轮 `avoid_forward` / 5 轮 `luma<20` 遮光拦截 + 弱光/地毯补采并自动生成 JSON/Markdown 对照表；提供 `--dry-run-sim` 离线编排自检模式，绝不生成假真机文件）。
+- 新增 `docs/w9_live_demo_recording_guide.md`（`:8000` 实时控制台 + 终端一键验真 3 分钟实操录屏分镜与命令清单）。
+- 新增回归测试 `tests/test_w9_features.py`，并在独立洁净克隆（无 `third_party/`、`models/`）上验证 `pytest`、`verify_epcare_z3_mutants.py`、`repro_all_metrics.py`、`check_lan_security.py` 全绿后将 `feat/tech-integration-202612` 合并入 `main`。

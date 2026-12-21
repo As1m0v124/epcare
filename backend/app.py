@@ -23,7 +23,17 @@ from fastapi.responses import FileResponse, JSONResponse
 from requests.adapters import HTTPAdapter
 
 from logutil import JsonlLogger
-from . import auto_grasp, db, ml, obstacle_avoid
+from . import (
+    auto_grasp,
+    contact_sheet,
+    db,
+    frame_dedup,
+    ml,
+    object_ledger,
+    obstacle_avoid,
+    ranging_calib,
+    security_hygiene,
+)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -90,6 +100,7 @@ def _query_to_prompt(query: str) -> str:
     return " . ".join(phrases) + " ."
 
 app = FastAPI(title="EPCare Backend")
+LOGIN_LIMITER = security_hygiene.LoginRateLimiter()
 
 # 运行日志：每个请求一行 JSON；前端事件由 /api/client-log 汇总到独立文件
 REQUEST_LOG = JsonlLogger(os.path.join(ROOT, "logs", "backend_requests.jsonl"))
@@ -105,6 +116,8 @@ async def log_requests(request: Request, call_next):
         response = await call_next(request)
         status = response.status_code
         response.headers["X-Request-ID"] = rid
+        for hk, hv in security_hygiene.SECURITY_HEADERS.items():
+            response.headers.setdefault(hk, hv)
         return response
     finally:
         user = read_session(request) or {}
@@ -211,10 +224,16 @@ def client_log(request: Request, payload: dict = Body(...)):
 
 # ---------------- 认证 ----------------
 @app.post("/api/login")
-def login(resp: Response, username: str = Body(...), password: str = Body(...)):
+def login(request: Request, resp: Response, username: str = Body(...), password: str = Body(...)):
+    client_ip = request.client.host if request.client else "local"
+    blocked, retry_after = LOGIN_LIMITER.is_blocked(client_ip)
+    if blocked:
+        raise HTTPException(429, f"登录失败次数过多，请 {retry_after} 秒后再试")
     u = db.check_user(username, password)
     if not u:
+        LOGIN_LIMITER.record_failure(client_ip)
         raise HTTPException(401, "用户名或密码错误")
+    LOGIN_LIMITER.record_success(client_ip)
     resp.set_cookie("epcare_session", make_session(u), httponly=True, samesite="lax", max_age=7 * 86400)
     db.audit(u["username"], "login")
     return {"ok": True, "username": u["username"], "role": u["role"]}
@@ -414,6 +433,13 @@ async def remote_find(request: Request, image: UploadFile = File(...), query: st
     return out
 
 
+def _safe_assess_illumination(jpg: bytes) -> dict | None:
+    try:
+        return ml.assess_frame_illumination(jpg)
+    except Exception:
+        return None
+
+
 @app.post("/api/detect")
 def detect(request: Request, payload: dict = Body(...)):
     u = require(request)
@@ -424,6 +450,7 @@ def detect(request: Request, payload: dict = Body(...)):
     max_dist_m = max(0.5, min(6.0, float(payload.get("max_dist_m", 2.2))))
     text = _query_to_prompt(query)
     jpg = latest_frame()
+    illum = _safe_assess_illumination(jpg)
     items, filtered = ml.detect(
         jpg, text, nms_iou=0.5, filter_bg=filter_bg, max_dist_m=max_dist_m, return_filtered=True
     )
@@ -434,6 +461,7 @@ def detect(request: Request, payload: dict = Body(...)):
         "filtered_out": filtered, "filtered_count": len(filtered),
         "raw_count": len(items) + len(filtered),
         "filter_bg": filter_bg, "max_dist_m": max_dist_m,
+        "illumination": illum,
     }
 
 
@@ -492,6 +520,7 @@ def task_find(request: Request, payload: dict = Body(...)):
     max_dist_m = max(0.5, min(6.0, float(payload.get("max_dist_m", 2.2))))
     text = _query_to_prompt(query)
     jpg = latest_frame()
+    illum = _safe_assess_illumination(jpg)
     items, filtered = ml.detect(
         jpg, text, nms_iou=0.5, filter_bg=filter_bg, max_dist_m=max_dist_m, return_filtered=True
     )
@@ -516,8 +545,19 @@ def task_find(request: Request, payload: dict = Body(...)):
                                  "shot": os.path.relpath(shot, ROOT)},
                                 ensure_ascii=False), u["username"], db.now(), db.now()))
     db.audit(u["username"], "find", f"{query} -> {len(items)} 前景 / 滤除 {len(filtered)} 背景")
-    return {"task_id": cur.lastrowid, "query": query, "items": items,
-            "count": len(items), "filtered_count": len(filtered), "status": status}
+    ledger_summary = None
+    if _ledger_enabled():
+        h_img, w_img = (img.shape[0], img.shape[1]) if img is not None else (360, 640)
+        ledger_summary = _ledger_ingest_detections(
+            items, img_w=w_img, img_h=h_img, task_id=cur.lastrowid,
+            photo_path=os.path.relpath(shot, ROOT),
+        )
+    resp = {"task_id": cur.lastrowid, "query": query, "items": items,
+            "count": len(items), "filtered_count": len(filtered), "status": status,
+            "illumination": illum}
+    if ledger_summary is not None:
+        resp["ledger"] = ledger_summary
+    return resp
 
 
 @app.post("/api/tasks/{task_id}/run")
@@ -857,7 +897,11 @@ def patrol_loop(request: Request, payload: dict = Body(...)):
         task_id = cur.lastrowid
     task_shot_dir, task_folder = _patrol_task_dir(task_id)
     auto_items = []
-    with _AutoCaptureSession(task_id, cap_interval, task_shot_dir, also_save_ranging=cap_ranging) as cap:
+    with _AutoCaptureSession(
+        task_id, cap_interval, task_shot_dir,
+        also_save_ranging=cap_ranging,
+        dedup_frames=bool(payload.get("auto_capture_dedup", False)),
+    ) as cap:
         try:
             for corner in range(4):
                 if ctrl_json("/state").get("estop"):
@@ -1028,19 +1072,23 @@ def _patrol_task_dir(task_id: int) -> tuple[str, str]:
 
 
 class _AutoCaptureSession:
-    """巡检期间后台定时抓拍：直接读控制服务缓存 JPEG（~2ms），按任务时间文件夹分类保存。"""
+    """巡检期间后台定时抓拍：直接读控制服务缓存 JPEG（~2ms），可选纯 CPU dHash 去重，按任务时间文件夹分类保存。"""
 
     def __init__(self, task_id: int, interval_s: float, task_dir: str,
-                 also_save_ranging: bool = False, max_shots: int = 120):
+                 also_save_ranging: bool = False, max_shots: int = 120,
+                 dedup_frames: bool = False, dedup_max_hamming: int = 6):
         self.task_id = task_id
         self.interval_s = float(interval_s or 0.0)
         self.task_dir = task_dir
         self.also_save_ranging = bool(also_save_ranging)
         self.max_shots = int(max_shots)
+        self.dedup_frames = bool(dedup_frames)
+        self._dedup = frame_dedup.FrameDeduplicator(max_hamming=dedup_max_hamming) if self.dedup_frames else None
         self._stop = threading.Event()
         self._thread = None
         self.items = []
         self.paths = []
+        self.skipped_duplicates = 0
 
     def __enter__(self):
         if self.interval_s > 0:
@@ -1060,6 +1108,14 @@ class _AutoCaptureSession:
         raw, _, _ = ctrl("/frame.jpg", timeout=4)
         if not raw:
             return
+        if self._dedup is not None:
+            try:
+                chk = self._dedup.check(raw)
+                if not chk["keep"]:
+                    self.skipped_duplicates += 1
+                    return
+            except Exception:
+                pass
         ts_tag = time.strftime("%H%M%S")
         fname = f"snap_{idx:03d}_{ts_tag}.jpg"
         out_path = os.path.join(self.task_dir, fname)
@@ -1521,6 +1577,102 @@ def list_patrol_shots(request: Request, folder: str | None = None,
     return {"folders": folders, "shots": rows[:lim], "total": len(rows)}
 
 
+def _collect_contact_sheet_images(folder: str | None = None) -> tuple[list[str], str]:
+    """按优先顺序收集用于 12 宫格图鉴的真实图像路径（巡检目录 -> 找物目录 -> GT30 实拍证据集）。"""
+    patrol_base = os.path.join(ROOT, "results", "patrol")
+    candidates: list[tuple[str, str]] = []
+    if folder:
+        safe_f = os.path.normpath(folder).lstrip("\\/")
+        target = os.path.abspath(os.path.join(patrol_base, safe_f))
+        if target.startswith(os.path.abspath(patrol_base)) and os.path.isdir(target):
+            candidates.append((target, f"Patrol: {safe_f}"))
+    else:
+        if os.path.isdir(patrol_base):
+            candidates.append((patrol_base, "EPCare Patrol Gallery"))
+        candidates.append((os.path.join(ROOT, "results", "find"), "EPCare Find Captures"))
+        candidates.append((os.path.join(ROOT, "submission", "2026-11-17", "evidence", "gt30_frames"), "EP Real GT30 Frames (12-Grid Digest)"))
+
+    for base_dir, label in candidates:
+        if not os.path.isdir(base_dir):
+            continue
+        found = []
+        for dp, _, fns in os.walk(base_dir):
+            for fn in sorted(fns):
+                if fn.lower().endswith((".jpg", ".jpeg", ".png")) and "contact_sheet" not in fn.lower():
+                    found.append(os.path.join(dp, fn))
+        if found:
+            found.sort()
+            return found, label
+    return [], "EPCare 12-Grid Digest"
+
+
+@app.get("/api/patrol/contact-sheet")
+def patrol_contact_sheet(request: Request, folder: str | None = None, dedup: bool = True, max_hamming: int = 6):
+    """纯 CPU 多帧去重 + 4x3 12 宫格图鉴（自动标注编号、文件名、照度与暗光红线徽章）。"""
+    require(request)
+    img_paths, label = _collect_contact_sheet_images(folder)
+    if not img_paths:
+        raise HTTPException(404, "暂无可用于生成 12 宫格图鉴的实拍图片")
+    jpg, meta = contact_sheet.build_12grid_contact_sheet(
+        img_paths, title=label, dedup=bool(dedup), max_hamming=max(0, min(32, int(max_hamming)))
+    )
+    resp = Response(content=jpg, media_type="image/jpeg")
+    resp.headers["X-Dedup-Total"] = str(meta["total_input"])
+    resp.headers["X-Dedup-Kept"] = str(meta["kept_after_dedup"])
+    resp.headers["X-Dedup-Dropped"] = str(meta["dropped_duplicates"])
+    resp.headers["X-Dedup-Ratio"] = str(meta["dedup_ratio"])
+    resp.headers["X-Dark-Frames"] = str(meta["dark_frames"])
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.post("/api/patrol/dedup-preview")
+def patrol_dedup_preview(request: Request, payload: dict | None = Body(default=None)):
+    """纯 CPU 多帧去重统计接口（返回去重前后帧数、压缩率与关键帧列表）。"""
+    require(request)
+    body = payload if isinstance(payload, dict) else {}
+    folder = body.get("folder")
+    max_hamming = max(0, min(32, int(body.get("max_hamming", 6))))
+    img_paths, label = _collect_contact_sheet_images(folder)
+    res = frame_dedup.deduplicate_image_paths(img_paths, max_hamming=max_hamming, max_keep=12)
+    return {
+        "ok": True,
+        "source": label,
+        "total": res["total"],
+        "kept_count": res["kept_count"],
+        "dropped_count": res["dropped_count"],
+        "sampled_count": res["sampled_count"],
+        "dedup_ratio": res["dedup_ratio"],
+        "kept_files": [x["file"] for x in res["kept"]],
+    }
+
+
+@app.get("/api/security/hygiene")
+def security_hygiene_report(request: Request):
+    """局域网安全卫生自检报告（密钥强度、CORS 白名单、安全头、限流与回环绑定）。"""
+    require(request)
+    return security_hygiene.audit_lan_security(ROOT)
+
+
+@app.post("/api/eval-hub/test-illumination")
+def eval_hub_test_illumination(request: Request, payload: dict | None = Body(default=None)):
+    """在线演示照度红线门控（luma < 20 触发 very_dark_stop）：支持测试指定灰度值或实时帧。"""
+    require(request)
+    body = payload if isinstance(payload, dict) else {}
+    if "synthetic_luma" in body and body["synthetic_luma"] is not None:
+        val = max(0, min(255, int(body["synthetic_luma"])))
+        from PIL import Image as _PILImage
+        buf = io.BytesIO()
+        _PILImage.new("RGB", (160, 90), (val, val, val)).save(buf, format="JPEG", quality=92)
+        jpg = buf.getvalue()
+        source = f"synthetic_luma_{val}"
+    else:
+        jpg = latest_frame()
+        source = "live_camera_frame"
+    illum = ml.assess_frame_illumination(jpg)
+    return {"ok": True, "source": source, **illum}
+
+
 @app.get("/api/routes")
 def list_routes(request: Request):
     require(request)
@@ -1656,7 +1808,11 @@ def run_route(request: Request, payload: dict = Body(...)):
 
     shot_dir, task_folder = _patrol_task_dir(task_id)
     init_yaw = float(st["chassis_yaw"]) if st.get("chassis_yaw") is not None else None
-    with _AutoCaptureSession(task_id, cap_interval, shot_dir, also_save_ranging=cap_ranging) as cap:
+    with _AutoCaptureSession(
+        task_id, cap_interval, shot_dir,
+        also_save_ranging=cap_ranging,
+        dedup_frames=bool(payload.get("auto_capture_dedup", False)),
+    ) as cap:
         done, shots, exec_out, aborted, yaw_after_out = _execute_route_steps(
             steps, plan_fwd, plan_turn, task_id, shot_dir,
             phase="outbound", start_idx=1, ref_yaw=init_yaw, avoid_cfg=avoid_cfg,
@@ -1762,7 +1918,11 @@ def return_home(request: Request, payload: dict | None = Body(default=None)):
 
     shot_dir, task_folder = _patrol_task_dir(task_id)
     init_yaw = float(st["chassis_yaw"]) if st.get("chassis_yaw") is not None else None
-    with _AutoCaptureSession(task_id, cap_interval, shot_dir, also_save_ranging=cap_ranging) as cap:
+    with _AutoCaptureSession(
+        task_id, cap_interval, shot_dir,
+        also_save_ranging=cap_ranging,
+        dedup_frames=bool(body.get("auto_capture_dedup", False)),
+    ) as cap:
         done, shots, exec_ret, aborted, _ = _execute_route_steps(
             ret_steps, plan_fwd, plan_turn, task_id, shot_dir,
             phase="return", start_idx=1, ref_yaw=init_yaw,
@@ -2250,8 +2410,10 @@ def eval_hub_arena(request: Request, iou_thr: float = 0.5, score_thr: float = 0.
     classes = sorted(class_counts.keys(), key=lambda c: (-class_counts[c], c))
     model_specs = [
         ("gdino", "Grounding DINO（旧单类基线）", os.path.join(ROOT, "results", "det_gdino_gt30.jsonl")),
-        ("gdino_joint", "Grounding DINO（同句+跨类NMS）", os.path.join(ROOT, "results", "det_gdino_joint_gt30.jsonl")),
+        ("gdino_joint", "Grounding DINO（同句+跨类NMS · Mac）", os.path.join(ROOT, "results", "det_gdino_joint_gt30.jsonl")),
+        ("gdino_joint_5070", "Grounding DINO（同句+跨类NMS · 5070）", os.path.join(ROOT, "results", "det_gdino_joint_5070_gt30.jsonl")),
         ("la", "LocateAnything-3B（5070对照）", os.path.join(ROOT, "results", "det_la_30.jsonl")),
+        ("dart_5070", "DART（SAM3 实时多类 · 5070）", os.path.join(ROOT, "results", "det_dart_5070_gt30.jsonl")),
     ]
     models_out = []
     for mid, title, path in model_specs:
@@ -2621,9 +2783,18 @@ def eval_results(request: Request):
         "coco_f2_full.json": "F2 COCO(全量)",
         "tidybot_f3.json": "F3 TidyBot(20)",
         "tidybot_f3_96.json": "F3 TidyBot(96)",
+        "tidybot_f3_96_qwen4_35b.json": "F3 TidyBot(96 · Qwen4-35B)",
         "tidybot_f3_40_zh.json": "F3 中文场景(40)",
+        "tidybot_f3_40_zh_qwen4_35b.json": "F3 中文场景(40 · Qwen4-35B)",
         "da2k.json": "F1 DA-2K",
         "refcoco.json": "F2 RefCOCO",
+        "ledger_3d_eval.json": "LEDGER 3D 记忆评测",
+        "ledger_real_frames_5070.json": "LEDGER 真实巡检序列(5070)",
+        "sim2real_stress_report.json": "Sim2Real 20场景压测",
+        "vram_mutex_5070_bench.json": "5070 12GB 显存互斥",
+        "lowlight_blur_robustness_5070.json": "5070 暗光/模糊消融",
+        "dart_5070_ablation_summary.json": "F2 DART(SAM3) 5070 全消融",
+        "mask_ranging_ablation_dart_5070.json": "F1 DART 像素掩码接触点消融",
     }
     for fn, name in mapping.items():
         p = os.path.join(res_dir, fn)
@@ -2660,13 +2831,168 @@ def audit_log(request: Request):
     return {"backend": rows, "control": ctrl_events}
 
 
-# ---------------- 侧边栏助手（规则路由） ----------------
+# ---------------- LEDGER 3D 持久物体记忆账本 ----------------
+LEDGER = object_ledger.ObjectLedger()
+
+
+def _ledger_enabled() -> bool:
+    return os.environ.get("ENABLE_LEDGER_3D", "0").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _current_robot_pose_anchor() -> tuple[float, float, float]:
+    """返回机器人相对巡检基准点的 (x_m, y_m, yaw_rad)；离线或无锚点时安全回退 (0, 0, 0)。"""
+    try:
+        anc = _load_anchor()
+        st = ctrl_json("/state", timeout=2)
+        if anc and st.get("connected"):
+            diff = _anchor_odom_diff(anc, st)
+            if diff:
+                # EP chassis_yaw 顺时针为正，右手系 yaw 逆时针为正 -> 取负号对齐右手系
+                yaw_deg = float(diff.get("yaw_diff_deg") or 0.0)
+                return float(diff["rel_x_m"]), float(diff["rel_y_m"]), -math.radians(yaw_deg)
+    except Exception:
+        pass
+    return 0.0, 0.0, 0.0
+
+
+def _ledger_ingest_detections(items: list[dict], img_w: int = 640, img_h: int = 360,
+                              task_id: int = 0, photo_path: str = "") -> dict | None:
+    try:
+        rx, ry, ryaw = _current_robot_pose_anchor()
+        obs = object_ledger.observations_from_detections(
+            items,
+            robot_x_m=rx, robot_y_m=ry, robot_yaw_rad=ryaw,
+            img_w=img_w, img_h=img_h,
+            ts=time.time(), task_id=task_id, photo_path=photo_path,
+            row_to_dist_fn=ranging_calib.row_to_distance,
+        )
+        return LEDGER.ingest_frame(
+            robot_x_m=rx, robot_y_m=ry, robot_yaw_rad=ryaw,
+            observations=obs, ts=time.time(), task_id=task_id, photo_path=photo_path,
+        )
+    except Exception:
+        return None
+
+
+@app.get("/api/ledger/objects")
+def ledger_list_objects(request: Request, status: str | None = None,
+                        label: str | None = None, refresh_stale: bool = False):
+    require(request)
+    stale_marked = LEDGER.refresh_stale() if refresh_stale else 0
+    objs = LEDGER.list_objects(status=status, label=label)
+    counts = {"present": 0, "moved_or_cleared": 0, "stale": 0}
+    for o in objs:
+        s = o.get("status")
+        if s in counts:
+            counts[s] += 1
+    return {
+        "enabled": _ledger_enabled(),
+        "stale_marked": stale_marked,
+        "count": len(objs),
+        "counts": counts,
+        "objects": objs,
+    }
+
+
+@app.get("/api/ledger/query")
+def ledger_query(request: Request, q: str):
+    require(request)
+    if not q or not q.strip():
+        raise HTTPException(400, "q 不能为空")
+    return LEDGER.query_natural(q)
+
+
+@app.post("/api/ledger/observe")
+def ledger_observe(request: Request, payload: dict = Body(...)):
+    """写入单帧 3D 观测（供巡检脚本、仿真器或前端调试推送观测并执行视锥消失校验）。"""
+    u = require(request, "caregiver")
+    rx = float(payload.get("robot_x_m", 0.0))
+    ry = float(payload.get("robot_y_m", 0.0))
+    ryaw = float(payload.get("robot_yaw_rad", 0.0))
+    ts = float(payload.get("ts") or time.time())
+    task_id = int(payload.get("task_id", 0))
+    photo_path = str(payload.get("photo_path", ""))
+    hfov_rad = float(payload.get("hfov_rad", object_ledger.DEFAULT_HFOV_RAD))
+    verify_frustum = bool(payload.get("verify_frustum", True))
+    raw_obs = payload.get("observations") or []
+    obs_list = []
+    for o in raw_obs:
+        obs_list.append(
+            object_ledger.WorldObservation(
+                label_zh=str(o.get("label_zh") or o.get("label") or ""),
+                score=float(o.get("score", 0.8)),
+                robot_x_m=float(o.get("robot_x_m", rx)),
+                robot_y_m=float(o.get("robot_y_m", ry)),
+                robot_yaw_rad=float(o.get("robot_yaw_rad", ryaw)),
+                dist_m=float(o["dist_m"]),
+                bbox_center_u_norm=float(o.get("bbox_center_u_norm", 0.5)),
+                hfov_rad=float(o.get("hfov_rad", hfov_rad)),
+                ts=float(o.get("ts") or ts),
+                task_id=int(o.get("task_id", task_id)),
+                photo_path=str(o.get("photo_path", photo_path)),
+                label_en=str(o.get("label_en", "")),
+                z_m=float(o.get("z_m", 0.0)),
+            )
+        )
+    summary = LEDGER.ingest_frame(
+        robot_x_m=rx, robot_y_m=ry, robot_yaw_rad=ryaw,
+        observations=obs_list, ts=ts, task_id=task_id, photo_path=photo_path,
+        hfov_rad=hfov_rad, verify_frustum=verify_frustum,
+    )
+    db.audit(u["username"], "ledger_observe",
+             f"in={summary['ingested']} new={len(summary['created_ids'])} cleared={len(summary['cleared_ids'])}")
+    return {"ok": True, **summary}
+
+
+@app.post("/api/ledger/recheck/{obj_id}")
+def ledger_recheck(request: Request, obj_id: int, payload: dict | None = Body(default=None)):
+    """生成直奔目标 3D 坐标的定向复巡航点（兼容 /api/tasks/run_route）。"""
+    u = require(request)
+    body = payload if isinstance(payload, dict) else {}
+    if "robot_x_m" in body or "robot_y_m" in body or "robot_yaw_rad" in body:
+        rx = float(body.get("robot_x_m", 0.0))
+        ry = float(body.get("robot_y_m", 0.0))
+        ryaw = float(body.get("robot_yaw_rad", 0.0))
+    else:
+        rx, ry, ryaw = _current_robot_pose_anchor()
+    standoff_m = max(0.35, min(1.5, float(body.get("standoff_m", 0.55))))
+    plan = LEDGER.build_recheck_route(
+        obj_id, robot_x_m=rx, robot_y_m=ry, robot_yaw_rad=ryaw, standoff_m=standoff_m
+    )
+    if not plan:
+        raise HTTPException(404, f"账本物体 #{obj_id} 不存在")
+    db.audit(u["username"], "ledger_recheck_plan", f"obj=#{obj_id} {plan['label_zh']} dist={plan['direct_dist_m']}m")
+    return {"ok": True, **plan}
+
+
+@app.delete("/api/ledger/objects/{obj_id}")
+def ledger_delete_object(request: Request, obj_id: int):
+    u = require(request, "caregiver")
+    ok = LEDGER.delete_object(obj_id)
+    if not ok:
+        raise HTTPException(404, f"账本物体 #{obj_id} 不存在")
+    db.audit(u["username"], "ledger_delete", f"obj=#{obj_id}")
+    return {"ok": True, "deleted_id": obj_id}
+
+
+# ---------------- 侧边栏助手（规则路由 + LEDGER 时空问答） ----------------
 @app.get("/api/assistant")
 def assistant(request: Request, q: str):
     require(request)
     q = q.strip()
     if not q:
         raise HTTPException(400, "q 不能为空")
+    ledger_intent = any(k in q for k in ("收走", "拿走", "移走", "还在吗", "还在不在", "账本", "3D记忆", "3d记忆"))
+    if _ledger_enabled() or ledger_intent:
+        lres = LEDGER.query_natural(q)
+        if lres.get("matched"):
+            return {
+                "action": "ledger",
+                "reply": lres["reply"],
+                "query": q,
+                "ledger": lres,
+                "recheck_obj_id": lres.get("recheck_obj_id"),
+            }
     if any(k in q for k in ("找", "在哪", "快照")):
         return {"action": "find", "reply": "好的，我去找一下。", "query": q}
     if any(k in q for k in ("巡检", "巡视", "检查")):

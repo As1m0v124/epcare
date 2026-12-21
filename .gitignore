@@ -2,6 +2,7 @@
 ep38/
 ai312/
 .venv-la/
+.venv-dart/
 .la_wheels/
 __pycache__/
 *.pyc
@@ -64,3 +65,4 @@ submission/2026-11-17/01_进度报告.html
 !data/ep_ranging/
 data/ep_ranging/*
 !data/ep_ranging/calibration_lock.json
+!data/ep_ranging/camera_fov_lock.json

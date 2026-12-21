@@ -1,0 +1,97 @@
+scenario,accuracy,predictions
+0,0.5,orange->coffee table|stuffed animal->storage box|peach->storage box|Barbie doll->coffee table
+1,0.5,sweater->basket|khakis->drawer|Rubik's cube->basket|toy hammer->drawer
+2,1.0,napkin->trash can|paper wad->trash can|textbook->coffee table|science fiction book->coffee table
+3,0.0,stone sculpture->right shelf|rock specimen->right shelf|tissue paper->left shelf|scarf->left shelf
+4,0.5,wooden color block->cabinet|toy car->shelf|teddy bear->shelf|stuffed giraffe->cabinet
+5,1.0,plastic box->left storage box|plastic bag->left storage box|galvanized pail->right storage box|knife->right storage box
+6,0.5,stuffed sheep->sofa|toy pickup truck->storage box|toy kazoo->coffee table|The Economist magazine->sofa|encyclopedia->coffee table|stuffed unicorn->storage box
+7,0.67,tennis shoes->rack|blue jeans->rack|body pillow->sofa|body pillow 2->sofa|hoodie->chair|sandals->chair
+8,0.83,popcorn->bowl|ziplock bag->cardboard box|produce bag->bowl|Monopoly board game->coffee table|graham crackers->bowl|toy robot->coffee table
+9,1.0,windbreaker->rack|RC truck->drawer|remote control airplane->drawer|The Denver Post newspaper->coffee table|Newsweek magazine->coffee table|rain jacket->rack
+10,0.67,floor vase->large storage box|jar->coffee table|grapes->coffee table|pineapple->cabinet|keychain->cabinet|toaster oven->large storage box
+11,1.0,toy drum->basket|home movie->small cardboard box|workbook->large cardboard box|Toy Story DVD->small cardboard box|gardening book->large cardboard box|toy boat->basket
+12,0.88,yoga pants->storage box 2|stroopwafel->coffee table|Furby->storage box 1|raincoat->sofa|toy truck->storage box 1|graphic tee->sofa|pudding cup->coffee table|long sleeve shirt->sofa
+13,0.75,Lego set->coffee table|mint patties->basket|ab wheel->corner|Skittles->basket|jigsaw puzzle->console table|barbell->corner|graphic novel->console table|business book->coffee table
+14,0.12,Batman action figure->ottoman|camera backpack->ottoman|scarf->shelf|makeup bag->shelf|Kleenex box->storage cabinet|tank top->sofa|soup bowl->storage cabinet|serving bowl->sofa
+15,0.75,pumps->mat|rain jacket->sofa|ballet flats->mat|painting canvas->box|Bose headphones->coffee table|Sonos speakers->box|sketch book->coffee table|pea coat->sofa
+16,0.12,volleyball->desk|Scotch tape->storage rack|hammer->storage box|rollerblades->drawer|box cutter->desk|hole punch->storage rack|chess set->storage box|Connect Four->drawer
+17,1.0,snow pants->closet|Tamagotchi->top cabinet|orchestra trophy->fireplace|Nerf blaster toy->top cabinet|all-purpose cleaner->bottom cabinet|gloves->closet|Mr Clean Magic Eraser->bottom cabinet|art prize->fireplace
+18,1.0,Go Fish card game->chest|meringue cookies->side table|North Face jacket->closet|carpet cleaner->cabinet|nuts->side table|Adidas Cloudfoam shoes->rack|biker jacket->closet|disinfectant spray->cabinet|toy golf set->chest|tennis shoes->rack
+19,0.8,wooden horse->right storage box|sweatpants->laundry basket|teddy bear->chair|bathrobe->laundry basket|wooden dollhouse->left storage box|stuffed monkey->chair|Rubik's cube->right storage box|CamelBak bottle->coffee table|Contigo bottle->coffee table|Lego car->left storage box
+20,0.9,wedding dress->box|bucket hat->drawer|cowboy hat->drawer|latex glove 2->trash can|first aid kit->small storage chest|tent->big storage chest|latex glove->trash can|overalls->box|stuffed lion->small storage chest|stuffed cow->small storage chest
+21,1.0,mixed fruit cup->bowl|smartphone->drawer|The Miami Herald newspaper->console table|The San Francisco Chronicle newspaper->console table|non-fiction book->shelf|science book->shelf|laptop->drawer|saltine crackers->bowl|Women's Health magazine->coffee table|Elle magazine->coffee table
+22,0.3,bottled water->recycling bin|Elmer's glue->desk|orange soda->recycling bin|tape measure->cabinet|USA Today newspaper->recycling bin|screwdriver->drawer|toy paint set->side table|trading cards->desk|ballpoint pen->drawer|travel magazine->side table
+23,0.7,Harry Potter vinyl figure->side table|fleece jacket->sofa|electric train set->ottoman|Nintendo Switch->coffee table|pasta bowl->side table|Dell laptop->desk|Snack Pack pudding->coffee table|Nature Valley granola bar->ottoman|champagne glass->side table|Patagonia jacket->sofa
+24,0.5,light khaki shorts->hamper|dark maroon scarf->hamper|beige pants->laundry basket|charcoal gray sweater->laundry basket
+25,0.0,fleece jacket->closet|bathing suit->storage chest|shorts->storage chest|insulated pants->closet
+26,0.5,sweatpants->bed|evening gown->bed|dress pants->laundry basket|cargo pants->laundry basket
+27,1.0,stained shirt->hamper|clean shorts->bed|dirty jacket->hamper|fresh shirt->bed
+28,0.5,bed skirt->chair|tank top->chair|blanket->underbed storage|hoodie->underbed storage
+29,0.75,down jacket->closet|tank top->bed|button-up shirt->closet|parka->closet
+30,0.17,wool coat->shelf|long sleeve shirt->chair|daypack->chair|cargo pants->shelf|laptop bag->bed|shirt->bed
+31,0.67,economics textbook->backpack|leggings->basket|shorts->bed|body pillow->bed|down pillow->basket|pencil->backpack
+32,1.0,polo shirt->hamper|comforter->laundry basket|bootcut jeans->hamper|satin pillow->bed|knitted blanket->laundry basket|satin pillow 2->bed
+33,0.67,poetry book->shelf|toy scissors->desk|ESPN magazine->backpack|soda can->shelf|Time magazine->backpack|pizza slice->desk
+34,0.67,sweater->top drawer|dress socks->middle drawer|driving gloves->top drawer|flannel shirt->middle drawer|cowboy hat->bottom drawer|jeans->bottom drawer
+35,0.33,thick socks->bottom drawer|graphic tee->bottom drawer|parka->top drawer|yoga pants->top drawer|baseball cap->middle drawer|Disney t-shirt->middle drawer
+36,0.38,pencil eraser->desk|Moleskine notebook->desk|spinning top->shelf|quilt->bed|bedspread->shelf|Magic 8 Ball->bed|bomber jacket->chair|khakis->chair
+37,0.75,quilt->closet|duvet cover->closet|coloring pencils->storage box|dark gray jeans->bottom drawer|khaki pants->bottom drawer|sketch pad->storage box|white socks->top drawer|black shirt->top drawer
+38,0.88,Roman history book->desk|drawstring backpack->storage chest|phone book->desk|paper bag->recycling bin|gardening book->desk|climbing backpack->storage chest|shorts->dresser|cardigan->dresser
+39,1.0,Canada Goose jacket->closet|joggers->chair|law book->side table|caramel sauce->trash can|law book 2->side table|brussels sprouts->trash can|raincoat->closet|camisole->chair
+40,0.25,Crocs->bed|red dress->top drawer|crew socks->bottom drawer|snow boots->bed|dress shirt->shelf|black socks->bottom drawer|polo shirt->shelf|blue dress->top drawer
+41,0.75,peach sundress->large hamper|thermal socks->plastic box|burgundy blouse->small hamper|cross-training shoes->rack|sneakers->rack|light coral blouse->small hamper|dark plum dress->large hamper|dress socks->plastic box
+42,0.8,anklet->desk|dirty shorts->hamper|Amazon Fire tablet->desk|clean leggings->bed|clean sweater->bed|earrings->desk|stained shirt->hamper|Google Pixel phone->desk|skateboard->closet|tennis racket->closet
+43,1.0,geography textbook->desk|crossbody bag->chair|Pilot gel pen->drawer|nursing textbook->desk|frozen dinner->plate|handbag->chair|instant noodles->plate|Puffs tissue box->shelf|Puffs tissue box 2->shelf|Bic ballpoint pen->drawer
+44,1.0,card game->storage box|jigsaw puzzle->storage box|research paper->desk|linen pants->laundry basket|low-rise jeans->laundry basket|Captain America action figure->shelf|Fortnite action figure->shelf|mug->tray|physics problem set->desk|plastic plate->tray
+45,0.8,bedspread->cabinet|duvet cover->cabinet|iPad->nightstand|graphic novel 2->top shelf|henley shirt->closet|graphic novel->top shelf|Sony headphones->nightstand|cocktail dress->closet|sweatpants->closet|dress shirt->closet
+46,0.8,trading cards->top drawer|hammer->bottom drawer|Lego Duplo set->plastic box|shoulder bag->rack|protractor->top drawer|Tylenol->top drawer|football->closet|fanny pack->rack|baseball gloves->closet|dextromethorphan->top drawer
+47,1.0,lucky bamboo->desk|anthropology textbook->shelf|jeans->closet|t-shirt->closet|history textbook->shelf|stilettos->rack|Philodendron plant->desk|English essay->backpack|hiking boots->rack|chemistry homework->backpack
+48,1.0,steak knife->top drawer|cereal bowl->top cabinet|dessert knife->top drawer|dinner plate->top cabinet
+49,0.5,plastic knife->sink|stainless steel spoon->sink|grater->cabinet|plastic spoon->cabinet
+50,0.25,cheese->counter|peach->counter|blueberries->fridge|yeast->counter
+51,0.0,spoon->bowl|pastry fork->bowl|corn chips->drawer|beef jerky->drawer
+52,0.5,mini loaf pan->left cabinet|Dutch oven->right cabinet|saucepan->right cabinet|crock pot->left cabinet
+53,0.5,stainless steel whisk->left cupboard|metal tongs->right cupboard|porcelain mug->left cupboard|clay pot->right cupboard
+54,1.0,fork->drawer|stainless steel pan->cabinet 1|dessert plate->cabinet 2|Stanford mug->cabinet 2|stainless steel spoon->drawer|aluminum pot->cabinet 1
+55,0.33,butter knife->bin 1|fork->bin 1|yogurt->trash can|ice cream->trash can|disposable spoon->bin 1|plastic cup->bin 2
+56,0.67,lemonade->counter|candle->table|sculpture->counter|salad->fridge|wine opener->table|can opener->table
+57,0.83,carrots->counter|earthenware plate->cabinet|skillet->counter|onions->sink|soup bowl->cabinet|cast iron pan->counter
+58,0.5,kale->shelf|bread maker->cabinet|hand mixer->shelf|chicken thigh->counter|baking soda->shelf|flour->counter
+59,1.0,ladle->middle drawer|salad fork->top drawer|bamboo cutting board->bottom drawer|glass cutting board->bottom drawer|turner->middle drawer|spoon->top drawer
+60,1.0,rolling pin->drawer|bread->counter|oyster sauce->right shelf|ketchup->right shelf|almond flour->left shelf|cookie->counter|semolina flour->left shelf|measuring cups->drawer
+61,1.0,coke->fridge|grapes->big bowl|mango->big bowl|Chips Ahoy cookies->storage box|chocolate-covered pretzels->counter|seltzer water->fridge|Dijon mustard pretzels->counter|Biscotti biscuits->storage box
+62,0.75,soup bowl->cabinet|onion->counter|immersion blender->cabinet|brown paper plate->top shelf|coffee maker->bottom shelf|broccoli->counter|porcelain bowl->bottom shelf|table napkin->top shelf
+63,1.0,steak seasoning->rack|spoon->basket|Windex->bottom cabinet|egg poacher->top cabinet|yeast->rack|Swiffer wet pad->bottom cabinet|rice cooker->top cabinet|steak knife->basket
+64,1.0,food processor->right cabinet|Magic Bullet blender->right cabinet|powdered sugar->left cabinet|OXO jigger->drawer|doughnut pan->oven drawer|evaporated milk->left cabinet|angled measuring cup->drawer|tart tin->oven drawer
+65,0.88,baking cookbook->shelf|granite cutting board->top drawer|denim apron->stool|soup recipe->cabinet|butcher knife->top drawer|cup->cabinet|grill apron->stool|plate->cabinet
+66,1.0,lobster cracker tool->bucket|serrated knife->top drawer|aluminum pot->hanging rack|oatmeal cookie->storage box|celery->counter|shellfish fork->bucket|copper pot->hanging rack|garlic->counter|chocolate chip cookie->storage box|wood cutting board->top drawer
+67,0.6,slow cooker->counter|steak knife->left drawer|soup spoon->right drawer|milk->counter|can opener->right drawer|mixer->counter|cilantro->cutting board|cheese->cutting board|air fryer->counter|bok choy->cutting board
+68,0.9,small mixing bowl->cabinet|salad bowl->drying rack|string cheese->fridge|metal mixing bowl->cabinet|meat tenderizer->drawer|Bundt pan->counter|kefir->fridge|cake pan->counter|wine glass->cabinet|meat shredder->drawer
+69,1.0,BBQ sauce->storage rack|soda->counter|disposable plastic plate->trash can|Gatorade->counter|tortilla chips->dining table|ketchup->storage rack|styrofoam plate->trash can|pretzels->dining table|potato masher->drawer|zester->drawer
+70,1.0,canned beans->bottom shelf|dinner recipe->top shelf|lemon juice->bottom shelf|brownie recipe->top shelf|pastry brush->top drawer|office paper->recycling bin|meat thermometer->top drawer|ramekin->cabinet|salad plate->cabinet|wrapping paper->recycling bin
+71,1.0,carving knife->counter|lentils->left cabinet|French press->right cabinet|salad bowl->shelf|rice->left cabinet|glass bowl->shelf|bread knife->counter|plastic cutting board->top drawer|Ninja blender->right cabinet|large cutting board->top drawer
+72,1.0,cereal->top shelf|taco seasoning->bottom shelf|canned tuna->bottom shelf|croissant->top shelf
+73,0.0,instant coffee->floor|herbal tea->floor|bag of charcoal->shelf|case of bottled water->shelf
+74,0.5,fruit cup->right shelf|pretzels->left shelf|canned coconut milk->right shelf|canned pumpkin puree->left shelf
+75,0.5,candy bar->rack|Werther's Original caramel candy->shelf|protein bar->rack|instant mac and cheese->shelf
+76,0.5,vinegar->bottom shelf|baking powder->top shelf|lemon extract->bottom shelf|salad dressing->top shelf
+77,0.0,fruit leathers->floor|macaroni pasta->shelf|basmati rice->shelf|peanuts->floor
+78,0.5,garlic powder->top shelf|rolled oats->bottom shelf|onion powder->middle shelf|quinoa->top shelf|nuts->middle shelf|crackers->bottom shelf
+79,0.67,pasta->middle shelf|lemonade->bottom shelf|cocoa powder->top shelf|trail mix->top shelf|Snack Pack pudding cups->bottom shelf|Powerade->bottom shelf
+80,1.0,red potato->cardboard box|Cheerios->top rack|Russet potato->cardboard box|oatmeal->top rack|hot sauce->shelf|relish->shelf
+81,0.0,olive oil->top shelf|pumpkin seeds->middle shelf|cornstarch->bottom shelf|vinegar->top shelf|oats->middle shelf|powdered sugar->bottom shelf
+82,1.0,oats->bottom shelf|bay leaves->bowl|fennel->bowl|mustard->top shelf|BBQ sauce->top shelf|wheat->bottom shelf
+83,0.67,vanilla extract->shelf|marshmallows->rack|balsamic vinegar->shelf|Lucky Charms cereal->rack|beef broth->shelf|Raisin Bran cereal->rack
+84,0.75,Tropicana juice bottle->basket|broccoli->box|Triscuit crackers->shelf|trail mix->basket|zucchini->box|Coca-Cola can->floor|Smartwater->shelf|Red Bull can->floor
+85,0.88,Monster energy drink->rack|black pepper->small storage container|lemonade->rack|Nissin cup noodles->shelf|nutmeg->small storage container|Barilla pasta->shelf|Quaker oats->large storage box|Maruchan ramen noodles->shelf
+86,0.62,prunes->top shelf|pinto beans->middle shelf|Nature's Path cereal->bottom shelf|Sprite->floor|Raisin Bran cereal->top shelf|Mountain Dew->floor|dried goji berries->middle shelf|pecans->bottom shelf
+87,0.75,Nutter Butter cookies->top shelf|Campbell's chicken noodle soup->top shelf|case of soda->bottom shelf|star anise->drawer|thyme->drawer|Hershey's chocolate bar->middle shelf|instant rice->bottom shelf|case of pickle jars->bottom shelf
+88,0.88,tongs->drawer|canned barley soup->bottom shelf|pineapple->fruit bowl|jar of marinara sauce->top shelf|paper towels->drawer|turnips->top shelf|peaches->fruit bowl|butternut squash->top shelf
+89,0.38,canned sardines->top shelf|ranch dressing->basket|Nature Valley bar->floor|rice vinegar->leftmost shelf|canned adzuki beans->floor|Oberto beef jerky->top shelf|Sriracha hot sauce->basket|canola oil->leftmost shelf
+90,0.1,vegetable chips->rack|De Cecco pasta->top shelf|gummies->bottom shelf|sugar->right shelf|cake flour->left shelf|canned carrots->top shelf|Bob's Red Mill millet->rack|canned mackerel->bottom shelf|plums->left shelf|apricots->right shelf
+91,0.0,sesame oil->floor|beef jerky->shelf|sushi rice->top rack|herbal tea->floor|dried blueberries->cabinet|Lipton loose tea->storage box|penne->cabinet|rigatoni->shelf|mustard->top rack|basmati rice->floor
+92,0.0,cake flour->floor|canned beetroot->floor|fish stock->bottom shelf|instant cup noodles->cardboard box|baking chocolate->middle shelf|Del Monte canned pineapple chunks->top shelf|beef stock->cardboard box|vanilla extract->bottom shelf|Hershey's chocolate bar->middle shelf|Shin Ramyun noodles->top shelf
+93,1.0,Royal basmati rice->rack|orange->shelf 1|Starburst->basket|Tootsie Pops->basket|Vitamin Water->floor|Ocean Spray juice->floor|Cape Cod kettle chips->shelf 2|pineapple->shelf 1|Tostitos chips->shelf 2|Frosted Flakes cereal->rack
+94,0.8,canned cooked pork->top rack|Haribo gummy worms->top shelf|Dasani bottled water->middle shelf|Ferrero Rocher->top rack|canned pumpkin->top rack|Mott's fruit snacks->top shelf|Sprite->bottom shelf|Poland Spring bottled water->middle shelf|Godiva chocolate truffles->top rack|Arizona iced tea->bottom shelf
+95,0.9,spaghetti->top shelf|canned mushroom soup->drawer|canned crushed tomatoes->drawer|turmeric->plastic bin|angel hair->top shelf|Black Forest gummies->bottom shelf|Stacy's pita chips->floor|Uncle Ben's white rice->floor|black rice->floor|sage->plastic bin

@@ -1662,5 +1662,272 @@ def test_ml_per_class_threshold_gt30_recall_gain():
     assert micro_cls["f1"] - micro_fixed["f1"] >= 0.10
 
 
+# ---------- Guard 1: Action Witness & Idempotent Undo (Trial by Trace + UndoBench) ----------
+
+def test_action_witness_capture_and_idempotent_undo(tmp_path):
+    """验证动作前状态见证落盘与确定性幂等回滚顺序（松爪 -> 缩臂 -> 逆序侧移 -> undo_verified）。"""
+    from backend import action_witness as aw
+
+    log_file = str(tmp_path / "witness.jsonl")
+    arm = [195, -35]
+    calls = []
+
+    def fake_ctrl(path, method="GET", body=None, timeout=20):
+        calls.append((path, body))
+        if path == "/state":
+            return {"connected": True, "estop": False, "arm_pos": list(arm), "battery": 86,
+                    "chassis_pos": [0.2, 0.0, 0.0], "chassis_yaw": 0.0, "queue": {"size": 0}}
+        if path == "/arm":
+            arm[0] += int(body["x_mm"])
+            arm[1] += int(body["y_mm"])
+        return {"ok": True}
+
+    w = aw.capture_pre_action_witness(
+        action_kind="auto_grasp",
+        robot_state={"chassis_pos": [0.2, 0.0, 0.0], "chassis_yaw": 0.0,
+                     "arm_pos": [75, 58], "gripper_status": "open", "battery": 86, "queue": {"size": 1}},
+        z3_verdict={"ok": True, "status": "sat"},
+        log_path=log_file,
+    )
+    assert w.z3_verdict_hash != "none" and w.queue_size == 1 and w.battery_pct == 86.0
+
+    tracker = aw.WitnessTracker(w, log_path=log_file)
+    tracker.mark_arm_extended(True)
+    tracker.mark_gripper_closed(True)
+    tracker.record_lateral("right", 0.35, 0.22)
+    tracker.record_lateral("right", 0.20, 0.22)
+
+    res1 = tracker.undo(fake_ctrl, reason="unit_test_fault", sleep_fn=lambda _: None)
+    assert res1["ok"] is True and res1["undo_verified"] is True and res1["already_undone"] is False
+    assert res1["net_lateral_residual_m"] == pytest.approx(0.0, abs=1e-4)
+    # 回滚严格遵循：先松爪 -> 缩臂回 (75, 58) -> 逆序侧移 (先 -0.20 再 -0.35)
+    step_kinds = [s["step"] for s in res1["steps_executed"]]
+    assert step_kinds[0] == "open_gripper"
+    assert step_kinds.index("retract_arm") < step_kinds.index("reverse_lateral")
+    rev_moves = [s["dist_m"] for s in res1["steps_executed"] if s["step"] == "reverse_lateral"]
+    assert rev_moves == [0.2, 0.35]
+    assert arm == [75, 58]
+
+    # 幂等验证：二次调用不发出任何硬件指令
+    n_before = len(calls)
+    res2 = tracker.undo(fake_ctrl, reason="unit_test_fault_again", sleep_fn=lambda _: None)
+    assert res2["undo_verified"] is True and res2["already_undone"] is True
+    assert len(calls) == n_before
+
+    # JSONL 审计日志已同时落盘 witness 与 undo 记录
+    lines = [json.loads(x) for x in open(log_file, encoding="utf-8").read().splitlines() if x.strip()]
+    assert [r["event"] for r in lines] == ["pre_action_witness", "idempotent_undo"]
+
+
+def test_auto_grasp_witness_and_gripper_failure_rollback(tmp_path):
+    """验证机械爪未合拢时 auto_grasp 自动执行安全回滚，绝不半伸爪停机。"""
+    import cv2
+    import numpy as np
+    from backend import auto_grasp as ag
+
+    _, buf = cv2.imencode(".jpg", np.zeros((360, 640, 3), dtype=np.uint8))
+    fake_jpg = buf.tobytes()
+
+    arm = [75, 58]
+    grabs = []
+
+    def fake_ctrl(path, method="GET", body=None, timeout=20):
+        if path == "/state":
+            return {"connected": True, "mode": "real", "estop": False, "battery": 90,
+                    "arm_pos": list(arm), "gripper_status": "open", "queue": {"size": 0}}
+        if path == "/arm":
+            arm[0] += int(body["x_mm"])
+            arm[1] += int(body["y_mm"])
+            return {"ok": True}
+        if path == "/grab":
+            grabs.append(body["action"])
+            # 模拟闭合指令后真机回报仍为 open（夹爪未合拢故障）
+            return {"ok": True, "gripper_status": "open"}
+        return {"ok": True}
+
+    def fake_detect(jpg, prompt, max_dist):
+        return ([{
+            "label": "pouch", "score": 0.82, "box": [280, 190, 360, 270],
+            "dist_m": 0.26, "zone": "grasp_ready", "graspable": True, "est_width_cm": 12.0,
+        }], [])
+
+    ctrl = ag.AutoGraspController(
+        ctrl_fn=fake_ctrl, frame_fn=lambda: fake_jpg, detect_fn=fake_detect,
+        shot_dir=str(tmp_path / "grasp_undo"), root_dir=str(tmp_path),
+        sleep_fn=lambda _: None,
+    )
+    st = ctrl.run(query="收纳包", prompt="pouch .", confirm_real=True, dry_run=False)
+    assert st["status"] == "grasp_failed"
+    assert st["witness"] is not None and st["witness"]["z3_verdict_hash"] != "none"
+    assert st["undo"] is not None and st["undo"]["undo_verified"] is True
+    # 故障回滚后机械臂必须回到安全零位 (75, 58) 且最后一次夹爪动作为 open
+    assert arm == [75, 58]
+    assert grabs[-1] == "open"
+
+
+def test_obstacle_avoid_witness_and_shifted_lane_undo_verified(tmp_path):
+    """验证绕障侧扇区堵死时 obstacle_avoid 产出动作前见证与 undo_verified=True 回滚记录。"""
+    import cv2
+    import numpy as np
+    from backend import obstacle_avoid as oa
+
+    _, buf = cv2.imencode(".jpg", np.zeros((360, 640, 3), dtype=np.uint8))
+    fake_jpg = buf.tobytes()
+
+    blocked_scan = {
+        "blocked": True, "depth_guard_triggered": False, "nearest_m": 0.60,
+        "blocking": [{"label": "chair", "dist_m": 0.60, "box": [230, 120, 410, 290],
+                      "x_left_m": -0.16, "x_right_m": 0.16, "est_width_cm": 34.0}],
+        "side_objects": [], "sectors": {"left_m": 1.50, "center_m": 0.60, "right_m": 1.50},
+    }
+
+    def fake_ctrl(path, method="GET", body=None, timeout=20):
+        if path == "/state":
+            return {"connected": True, "mode": "real", "estop": False, "battery": 88,
+                    "chassis_pos": [0.0, 0.0, 0.0], "chassis_yaw": 0.0, "queue": {"size": 0}}
+        return {"ok": True}
+
+    leg = oa.execute_avoid_forward_leg(
+        total_dist_m=1.2, speed=0.28, cur_yaw=0.0,
+        ctrl_fn=fake_ctrl, frame_fn=lambda: fake_jpg, scan_fn=lambda _: blocked_scan,
+        shot_dir=str(tmp_path / "oa_wit"), root_dir=str(tmp_path),
+        sleep_fn=lambda _: None,
+    )
+    assert leg["ok"] is False and leg["status"] == "blocked_by_obstacle"
+    assert len(leg.get("witnesses") or []) == 1
+    assert leg.get("undo") is not None and leg["undo"]["undo_verified"] is True
+    assert leg["undo"]["net_lateral_residual_m"] == pytest.approx(0.0, abs=1e-4)
+
+
+def test_eval_tidybot_openai_compat_client_and_think_strip(monkeypatch):
+    """验证 eval_tidybot.py OpenAI 兼容客户端（适配 Betelgeuse Qwen4-35B-A3B）支持 completions、chat 回退与思维链剥离。"""
+    import urllib.error
+    from scripts import eval_tidybot as et
+
+    assert et._strip_think_tags("<think>思考过程\n多行</think>\nPut bottles on table.") == "Put bottles on table."
+    assert et._strip_think_tags("<think>截断未闭合") == "截断未闭合"
+
+    # 1) completions 正常返回
+    llm = et.OpenAICompatLLM("http://127.0.0.1:8088/v1", model_name="qwen4-35b-a3b", api_mode="auto")
+    called = []
+
+    def fake_post_ok(endpoint, payload):
+        called.append((endpoint, payload))
+        return {"choices": [{"text": ' "table")\npick_and_place("pill box", "nightstand")\n\nextra'}]}
+
+    monkeypatch.setattr(llm, "_post_json", fake_post_ok)
+    out = llm.gen('pick_and_place("water bottle",', max_new_tokens=64)
+    assert called[0][0] == "/completions"
+    assert '"table")' in out and "extra" not in out
+
+    # 2) completions 报 404 时自动回退 /chat/completions 并剥离 <think>
+    called.clear()
+
+    def fake_post_fallback(endpoint, payload):
+        called.append(endpoint)
+        if endpoint == "/completions":
+            raise urllib.error.HTTPError(url="http://x", code=404, msg="not found", hdrs=None, fp=None)
+        return {"choices": [{"message": {"content": "<think>analyze</think>Put clothes in hamper."}}]}
+
+    monkeypatch.setattr(llm, "_post_json", fake_post_fallback)
+    out2 = llm.gen("Summary:", max_new_tokens=64)
+    assert called == ["/completions", "/chat/completions"]
+    assert out2 == "Put clothes in hamper."
+
+
+def test_assess_frame_illumination_redline():
+    """验证基于 5070 162 帧暗光消融标定的照度安全红线（luma < 20 触发 very_dark_stop 告警）。"""
+    import io
+    from PIL import Image
+    from backend import ml
+
+    def _make_jpg(val: int) -> bytes:
+        buf = io.BytesIO()
+        Image.new("RGB", (64, 48), (val, val, val)).save(buf, format="JPEG")
+        return buf.getvalue()
+
+    dark = ml.assess_frame_illumination(_make_jpg(8))
+    assert dark["low_light_warning"] is True
+    assert dark["status"] == "very_dark_stop"
+    assert dark["mean_luma"] < ml.LOW_LIGHT_LUMA_REDLINE
+
+    dim = ml.assess_frame_illumination(_make_jpg(35))
+    assert dim["low_light_warning"] is False
+    assert dim["status"] == "dim"
+
+    ok = ml.assess_frame_illumination(_make_jpg(140))
+    assert ok["low_light_warning"] is False
+    assert ok["status"] == "ok"
+
+
+def test_tidy_rules_openai_compat_and_fallback(monkeypatch):
+    """验证 backend/ml.py tidy_rules 优先接入 LLM_API_BASE（Qwen4-35B），异常时安全回退规则归纳。"""
+    import io
+    import json as _json
+    import urllib.request
+    from backend import ml
+
+    examples = [("矿泉水瓶", "餐桌"), ("药盒", "床头柜")]
+    monkeypatch.setenv("LLM_API_BASE", "http://127.0.0.1:8088/v1")
+    monkeypatch.setenv("LLM_MODEL_NAME", "qwen4-35b-a3b")
+    monkeypatch.delenv("ENABLE_LLM", raising=False)
+
+    class _FakeResp:
+        def __init__(self, payload: dict):
+            self._buf = _json.dumps(payload, ensure_ascii=False).encode("utf-8")
+
+        def read(self):
+            return self._buf
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+    seen_urls = []
+
+    def fake_urlopen(req, timeout=30.0):
+        seen_urls.append(req.full_url)
+        return _FakeResp({
+            "choices": [{"message": {"content": "<think>归纳中</think>\n饮品放餐桌，常用药品放床头柜。"}}]
+        })
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    res = ml.tidy_rules(examples)
+    assert seen_urls == ["http://127.0.0.1:8088/v1/chat/completions"]
+    assert res["rules"] == "饮品放餐桌，常用药品放床头柜。"
+    assert "qwen4-35b-a3b" in res["model"]
+
+    # 远端断开时优雅回退至规则归纳
+    def fake_fail(req, timeout=30.0):
+        raise OSError("connection refused")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_fail)
+    fb = ml.tidy_rules(examples)
+    assert fb["model"] == "规则回退"
+    assert "餐桌" in fb["rules"] and "床头柜" in fb["rules"]
+
+
+def test_api_eval_surfaces_qwen4_and_5070_benchmarks(tmp_path, monkeypatch):
+    """验证 /api/eval 接口透出最新 Qwen4-35B F3 全量实测与 5070 专项评测结果（仅隔离 DB，读取真实 results/）。"""
+    monkeypatch.setattr(backend_db, "DB_PATH", str(tmp_path / "eval_api_test.db"))
+    backend_db.init()
+    client = TestClient(backend_app.app)
+    _login(client, "admin", "admin123")
+    r = client.get("/api/eval")
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert "F3 TidyBot(96 · Qwen4-35B)" in data
+    assert data["F3 TidyBot(96 · Qwen4-35B)"]["summarization_acc"] == 91.5
+    assert "F3 中文场景(40 · Qwen4-35B)" in data
+    assert data["F3 中文场景(40 · Qwen4-35B)"]["summarization_acc"] == 99.2
+    assert "5070 12GB 显存互斥" in data
+    assert "5070 暗光/模糊消融" in data
+
+
+
+
+
 
 

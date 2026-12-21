@@ -35,6 +35,44 @@ CREATE TABLE IF NOT EXISTS rule_versions(
   rules_text TEXT, canary_acc REAL, active INTEGER DEFAULT 0, note TEXT, created TEXT);
 CREATE TABLE IF NOT EXISTS audit(
   id INTEGER PRIMARY KEY, ts TEXT, user TEXT, action TEXT, detail TEXT);
+CREATE TABLE IF NOT EXISTS object_ledger(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  object_uid TEXT UNIQUE,
+  label_zh TEXT NOT NULL,
+  label_en TEXT DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'present',
+  x_m REAL NOT NULL,
+  y_m REAL NOT NULL,
+  z_m REAL NOT NULL DEFAULT 0.0,
+  room_hint TEXT DEFAULT '',
+  score REAL DEFAULT 0.0,
+  obs_count INTEGER DEFAULT 1,
+  miss_streak INTEGER DEFAULT 0,
+  first_seen_ts REAL NOT NULL,
+  last_seen_ts REAL NOT NULL,
+  cleared_ts REAL,
+  last_task_id INTEGER DEFAULT 0,
+  last_photo TEXT DEFAULT '',
+  meta_json TEXT DEFAULT '{}');
+CREATE TABLE IF NOT EXISTS object_observations(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  object_id INTEGER NOT NULL,
+  label_zh TEXT NOT NULL,
+  score REAL DEFAULT 0.0,
+  wx_m REAL NOT NULL,
+  wy_m REAL NOT NULL,
+  wz_m REAL NOT NULL DEFAULT 0.0,
+  dist_m REAL NOT NULL,
+  bbox_u_norm REAL NOT NULL,
+  robot_x_m REAL NOT NULL,
+  robot_y_m REAL NOT NULL,
+  robot_yaw_rad REAL NOT NULL,
+  ts REAL NOT NULL,
+  task_id INTEGER DEFAULT 0,
+  photo_path TEXT DEFAULT '');
+CREATE INDEX IF NOT EXISTS idx_object_ledger_status ON object_ledger(status);
+CREATE INDEX IF NOT EXISTS idx_object_ledger_label ON object_ledger(label_zh);
+CREATE INDEX IF NOT EXISTS idx_object_obs_object_id ON object_observations(object_id);
 """
 
 

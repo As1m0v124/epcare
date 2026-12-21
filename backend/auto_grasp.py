@@ -18,7 +18,7 @@ from typing import Callable, Optional
 import cv2
 import numpy as np
 
-from . import ml, z3_ep_safety_verifier as z3v
+from . import action_witness, ml, z3_ep_safety_verifier as z3v
 
 F_PX_640 = 212.0
 
@@ -335,7 +335,8 @@ class AutoGraspController:
         return True
 
     def execute_grasp_sequence(self, state: dict, mode: str, dry_run: bool = False,
-                               power: int = 80, lift_after: bool = True) -> bool:
+                               power: int = 80, lift_after: bool = True,
+                               tracker: Optional[action_witness.WitnessTracker] = None) -> bool:
         """执行安全分段夹取序列：张爪 → 前伸 → 下压 → 夹紧 → 抬升回缩。"""
         ok, st = self._check_alive(state, mode)
         if not ok:
@@ -349,11 +350,15 @@ class AutoGraspController:
             self.ctrl_fn("/grab", "POST", {"action": "open", "power": power})
             self._emit(state, "GRASP", f"张开机械爪（power={power}）")
             self.sleep_fn(0.85)
+        if tracker is not None:
+            tracker.mark_gripper_closed(False)
 
         # 2) 前伸再下压到地面目标位置（xy 顺序防撞机身）
         reach_chunks = plan_arm_trajectory(
             cur_arm, ARM_GRASP_POS, fallback_delta=(110, -90), order="xy"
         )
+        if tracker is not None and reach_chunks:
+            tracker.mark_arm_extended(True)
         if not self._execute_arm_chunks(reach_chunks, state, mode, dry_run, "前伸下压机械臂"):
             return False
 
@@ -365,8 +370,16 @@ class AutoGraspController:
             self._emit(state, "GRASP", f"[dry-run] 闭合机械爪夹取（power={power}）")
         else:
             res = self.ctrl_fn("/grab", "POST", {"action": "close", "power": power})
+            g_status = res.get("gripper_status") if isinstance(res, dict) else None
             self._emit(state, "GRASP", f"闭合机械爪夹取（power={power}）",
-                       gripper_status=res.get("gripper_status"))
+                       gripper_status=g_status)
+            if tracker is not None:
+                tracker.mark_gripper_closed(True)
+            # 若真机明确回报机械爪未合拢（仍为 open/error），触发失败回滚，禁止半伸爪离开
+            if g_status in ("open", "error", "failed"):
+                self._emit(state, "FAILED", f"机械爪未正常合拢（gripper_status={g_status}），触发安全回滚")
+                state["status"] = "grasp_failed"
+                return False
             self.sleep_fn(1.25)
 
         # 4) 抬升并回缩至稳定携带姿态（yx 顺序：先离地再回收）
@@ -380,6 +393,8 @@ class AutoGraspController:
             )
             if not self._execute_arm_chunks(lift_chunks, state, mode, dry_run, "抬升回缩机械臂"):
                 return False
+            if tracker is not None:
+                tracker.mark_arm_extended(False)
 
         return True
 
@@ -437,6 +452,26 @@ class AutoGraspController:
 
             self._emit(state, "PRECHECK",
                        f"前置自检通过（mode={mode}, surface={surface}, dry_run={dry_run}）")
+
+            # 动作前状态见证（Trial by Trace + UndoBench）
+            witness = action_witness.capture_pre_action_witness(
+                action_kind="auto_grasp",
+                robot_state=st0,
+                meta={"query": query, "surface": surface, "mode": mode, "dry_run": dry_run},
+            )
+            tracker = action_witness.WitnessTracker(witness)
+            state["witness"] = witness.to_dict()
+            state["undo"] = None
+
+            def _rollback(why: str):
+                undo_res = tracker.undo(
+                    self.ctrl_fn, reason=why, dry_run=dry_run, sleep_fn=self.sleep_fn
+                )
+                state["undo"] = undo_res
+                self._emit(state, "UNDO",
+                           f"执行确定性安全回滚（{why}，undo_verified={undo_res.get('undo_verified')}）",
+                           undo=undo_res)
+                return undo_res
 
             # -------- Phase 1: SEARCH（可选原地左右小幅扫视寻找目标） --------
             prev_center = None
@@ -511,6 +546,7 @@ class AutoGraspController:
                     if lost_streak >= 2:
                         self._emit(state, "FAILED", "视觉伺服连续 2 帧丢失目标，安全停车中止")
                         state["status"] = "lost_target"
+                        _rollback("visual_servo_lost_target")
                         return state
                     if not dry_run and mode == "real" and last_dist is not None and last_dist <= 0.42:
                         self._emit(state, "ALIGN", "近距目标疑似滑出画面底边，轻退 0.08m 重新找回")
@@ -573,6 +609,12 @@ class AutoGraspController:
                     break
 
                 self.ctrl_fn("/move", "POST", mv)
+                if abs(float(mv.get("y", 0.0))) > 1e-3:
+                    tracker.record_lateral(
+                        "right" if float(mv["y"]) > 0 else "left",
+                        abs(float(mv["y"])),
+                        float(mv.get("speed", 0.20)),
+                    )
                 self._emit(state, "ALIGN", f"第 {it_idx} 轮执行：{servo['reason']}", servo=servo, z3=z3_res)
 
                 # 回放模式下帧为历史循环静态图，不会随底盘指令产生真实位移：演练 1 轮伺服后直接进入抓取演示
@@ -609,12 +651,15 @@ class AutoGraspController:
                 "x": 0.0, "y": 0.0,
             }
             z3_grab = z3v.verify(grab_params, surface=surface, action="grab")
+            tracker.update_z3_verdict(z3_grab)
+            state["witness"] = tracker.witness.to_dict()
             state["z3_checks"].append({"iter": "grasp", "action": "grab", **z3_grab})
             if mode == "real" and not dry_run and not z3_grab["ok"]:
                 self._emit(state, "ABORTED",
                            f"Z3 抓取安全契约拒绝伸爪：{z3_grab['unsat_core']}（d={grab_params['d_pred']}m, du={du_final:+.3f}）",
                            z3=z3_grab)
                 state["status"] = "z3_rejected"
+                _rollback("z3_grab_rejected")
                 return state
             self._emit(state, "Z3_GATE",
                        f"抓取安全门控：status={z3_grab['status']} backend={z3_grab['backend']}"
@@ -622,7 +667,9 @@ class AutoGraspController:
                        z3=z3_grab)
 
             # -------- Phase 4: GRASP_SEQUENCE（安全分段夹取与抬升） --------
-            if not self.execute_grasp_sequence(state, mode, dry_run=dry_run, power=power, lift_after=True):
+            if not self.execute_grasp_sequence(state, mode, dry_run=dry_run, power=power,
+                                               lift_after=True, tracker=tracker):
+                _rollback(f"grasp_sequence_failed:{state.get('status')}")
                 return state
 
             # -------- Phase 5: POST_VERIFY（抓后留证与可选放下） --------

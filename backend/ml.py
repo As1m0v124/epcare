@@ -3,8 +3,11 @@
 全部懒加载 + 单例；模型权重来自本机 HF 缓存（离线）。
 """
 import io
+import json
 import os
+import re
 import threading
+import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("HF_HOME", os.path.join(ROOT, "cache", "hf"))
@@ -338,9 +341,96 @@ def detect(jpeg_bytes, text, box_threshold=None, text_threshold=None, with_depth
     return (items, []) if return_filtered else items
 
 
-# ---------- F3 规则归纳（可选本地 LLM，懒加载） ----------
+# 暗光照度安全红线（源自 5070 162 帧暗光/模糊消融：luma < 11 时 DA-V2 相对深度漂移 26.4%-70.8%）
+LOW_LIGHT_LUMA_REDLINE = 20.0
+DIM_LIGHT_LUMA_WARN = 45.0
+
+
+def assess_frame_illumination(jpeg_bytes, redline=LOW_LIGHT_LUMA_REDLINE, dim_warn=DIM_LIGHT_LUMA_WARN):
+    """评估帧平均亮度（0-255），低于安全红线时提示测距退化与停行/补光建议。"""
+    img = _pil(jpeg_bytes).convert("L")
+    mean_luma = float(np.asarray(img, dtype=np.float32).mean())
+    if mean_luma < float(redline):
+        status = "very_dark_stop"
+        warn = True
+        advice = f"画面照度过低（luma={mean_luma:.1f} < {redline:.0f}），单目深度漂移风险高，建议补光或降速停行"
+    elif mean_luma < float(dim_warn):
+        status = "dim"
+        warn = False
+        advice = f"室内弱光（luma={mean_luma:.1f}），按类别阈值保持召回优势"
+    else:
+        status = "ok"
+        warn = False
+        advice = "照度正常"
+    return {
+        "mean_luma": round(mean_luma, 1),
+        "low_light_warning": warn,
+        "redline_luma": float(redline),
+        "status": status,
+        "advice": advice,
+    }
+
+
+def _strip_think_tags(text: str) -> str:
+    cleaned = re.sub(r"<think>.*?</think>", "", str(text or ""), flags=re.DOTALL)
+    return cleaned.replace("<think>", "").replace("</think>", "").strip()
+
+
+# ---------- F3 规则归纳（支持 Betelgeuse OpenAI 兼容 Qwen4-35B 与本地 Qwen2.5-3B） ----------
+def _openai_compat_rules(examples, api_base, model_name="qwen4-35b-a3b", api_key="local", timeout=30.0):
+    prompt = (
+        "你是家庭收纳助手。根据下面的示例，用一句中文总结这户人家的收纳规律，"
+        "只输出一句总结，不要输出解释。\n"
+        + "\n".join(f"{o}放{p}" for o, p in examples)
+        + "\n总结："
+    )
+    url = api_base.rstrip("/") + "/chat/completions"
+    body = {
+        "model": model_name,
+        "messages": [
+            {"role": "system", "content": "只输出一句简洁中文收纳规律总结。"},
+            {"role": "user", "content": prompt},
+        ],
+        "max_tokens": 96,
+        "temperature": 0.0,
+        "chat_template_kwargs": {"enable_thinking": False},
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=float(timeout)) as resp:
+        raw = json.loads(resp.read().decode("utf-8", errors="replace"))
+    msg = ((raw.get("choices") or [{}])[0]).get("message") or {}
+    text = _strip_think_tags(msg.get("content") or "")
+    first_line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+    if not first_line:
+        raise ValueError("OpenAI 兼容服务返回空内容")
+    return {"rules": first_line, "model": f"{model_name}（OpenAI兼容）"}
+
+
 def tidy_rules(examples):
-    """examples: [(object, place), ...]。ENABLE_LLM=1 时用本地 Qwen 归纳，否则用规则回退。"""
+    """examples: [(object, place), ...]。
+
+    优先级：
+      1. 若配置 LLM_API_BASE（如 Betelgeuse :8088 Qwen4-35B-A3B），优先走 OpenAI 兼容推理；
+      2. 若 ENABLE_LLM=1，回退本地 Qwen2.5-3B；
+      3. 其余或失败时回退确定性规则归纳，确保离线与单测 100% 稳定。
+    """
+    api_base = os.environ.get("LLM_API_BASE", "").strip()
+    if api_base:
+        model_name = os.environ.get("LLM_MODEL_NAME", "qwen4-35b-a3b").strip() or "qwen4-35b-a3b"
+        api_key = os.environ.get("LLM_API_KEY", "local").strip() or "local"
+        try:
+            return _openai_compat_rules(examples, api_base, model_name=model_name, api_key=api_key)
+        except Exception as e:
+            if os.environ.get("ENABLE_LLM") != "1":
+                return _fallback_rules(examples, note=f"远端 LLM 不可用，已用规则回退（{e!r}）")
     if os.environ.get("ENABLE_LLM") == "1":
         try:
             return _llm_rules(examples)

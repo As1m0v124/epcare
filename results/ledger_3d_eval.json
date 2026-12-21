@@ -1,0 +1,138 @@
+{
+  "eval_version": "ledger_3d_memory_v1",
+  "ts": "2026-12-15T18:29:01",
+  "seed": 20261213,
+  "noise_model": {
+    "ranging_rel_sigma": 0.0412,
+    "odom_pos_sigma_m": 0.0076,
+    "odom_yaw_sigma_deg": 0.18,
+    "u_norm_sigma": 0.008
+  },
+  "events_total": {
+    "put_back": 5,
+    "moved": 5,
+    "cleared": 5,
+    "scenarios": 3
+  },
+  "baseline_frame_by_frame": {
+    "dedup_accuracy": 0.0,
+    "pos_error_cm": null,
+    "cleared_flip_f1": 0.0,
+    "full_patrol_dist_m": 19.0
+  },
+  "ledger_3d": {
+    "dedup_accuracy": 1.0,
+    "dedup_exact": "15/15",
+    "pos_error_mean_cm": 1.92,
+    "pos_error_p95_cm": 4.64,
+    "cleared_flip_precision": 1.0,
+    "cleared_flip_recall": 1.0,
+    "cleared_flip_f1": 1.0,
+    "cleared_flip_counts": {
+      "tp": 10,
+      "fp": 0,
+      "fn": 0
+    },
+    "query_latency_mean_ms": 0.49,
+    "query_latency_max_ms": 0.88,
+    "recheck_mean_dist_m": 1.64,
+    "route_saved_ratio_vs_19m": 0.9139
+  },
+  "targets_passed": {
+    "dedup_ge_95pct": true,
+    "pos_err_le_20cm": true,
+    "flip_f1_ge_85pct": true,
+    "query_lt_50ms": true
+  },
+  "scenarios": [
+    {
+      "scenario": "living_room_corridor",
+      "title": "客厅茶几与走廊（瓷砖）",
+      "events": {
+        "put_back": 2,
+        "moved": 1,
+        "cleared": 2
+      },
+      "flip_tp": 3,
+      "flip_fp": 0,
+      "flip_fn": 0,
+      "ledger_total_rows": 6
+    },
+    {
+      "scenario": "dining_and_sofa",
+      "title": "餐桌与沙发区（木地板）",
+      "events": {
+        "put_back": 1,
+        "moved": 2,
+        "cleared": 2
+      },
+      "flip_tp": 4,
+      "flip_fp": 0,
+      "flip_fn": 0,
+      "ledger_total_rows": 7
+    },
+    {
+      "scenario": "entryway_storage",
+      "title": "玄关与收纳柜（地垫过渡）",
+      "events": {
+        "put_back": 2,
+        "moved": 2,
+        "cleared": 1
+      },
+      "flip_tp": 3,
+      "flip_fp": 0,
+      "flip_fn": 0,
+      "ledger_total_rows": 7
+    }
+  ],
+  "sample_map_objects": [
+    {
+      "id": 6,
+      "label_zh": "纸箱",
+      "status": "present",
+      "x_m": 3.376,
+      "y_m": 1.168,
+      "obs_count": 2
+    },
+    {
+      "id": 2,
+      "label_zh": "收纳包",
+      "status": "present",
+      "x_m": 1.223,
+      "y_m": -0.182,
+      "obs_count": 6
+    },
+    {
+      "id": 1,
+      "label_zh": "水瓶",
+      "status": "present",
+      "x_m": 1.157,
+      "y_m": 0.105,
+      "obs_count": 6
+    },
+    {
+      "id": 5,
+      "label_zh": "纸箱",
+      "status": "moved_or_cleared",
+      "x_m": 3.183,
+      "y_m": 0.102,
+      "obs_count": 4
+    },
+    {
+      "id": 4,
+      "label_zh": "药盒",
+      "status": "moved_or_cleared",
+      "x_m": 2.286,
+      "y_m": -0.197,
+      "obs_count": 4
+    },
+    {
+      "id": 3,
+      "label_zh": "电线",
+      "status": "moved_or_cleared",
+      "x_m": 2.189,
+      "y_m": 0.162,
+      "obs_count": 4
+    }
+  ]
+}

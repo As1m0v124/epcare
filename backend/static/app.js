@@ -323,13 +323,25 @@ const ZONE_META = {
   background: { label: '背景', cls: '', color: '#94a3b8' },
 };
 
+function renderIllumBadge(illum) {
+  if (!illum || illum.mean_luma == null) return '';
+  if (illum.low_light_warning || illum.status === 'very_dark_stop') {
+    return ` · <span class="chip bad">⛔ 暗光红线 luma=${illum.mean_luma} &lt; ${illum.redline_luma ?? 20} 停行告警</span>`;
+  }
+  if (illum.status === 'dim') {
+    return ` · <span class="chip warn">🌙 室内弱光 luma=${illum.mean_luma}</span>`;
+  }
+  return ` · <span class="chip ok">☀️ 照度正常 luma=${illum.mean_luma}</span>`;
+}
+
 async function runDetect() {
   const q = $('#cq').value.trim() || '水瓶 纸箱 收纳包';
   const filter_bg = $('#cqFilterBg') ? $('#cqFilterBg').checked : true;
   try {
     const r = await api('/api/detect', { method: 'POST', body: JSON.stringify({ query: q, filter_bg, max_dist_m: 2.2 }) });
     const bgInfo = r.filtered_count ? ` · <span class="chip">已过滤背景 ${r.filtered_count} 个</span>` : '';
-    $('#detBox').innerHTML = `<div class="small">提示词：${r.prompt}${bgInfo}</div>` +
+    const illumInfo = renderIllumBadge(r.illumination);
+    $('#detBox').innerHTML = `<div class="small">提示词：${r.prompt}${bgInfo}${illumInfo}</div>` +
       (r.items.length
         ? r.items.map(i => {
           const zm = ZONE_META[i.zone] || ZONE_META.ground_target;
@@ -730,6 +742,37 @@ async function loadPatrolShots() {
   } catch (e) { setText(meta, '相册加载失败：' + e.message); }
 }
 
+let _sheetObjUrl = null;
+async function generatePatrolContactSheet() {
+  const box = $('#patrolSheetBox'), meta = $('#patrolSheetMeta'), img = $('#patrolSheetImg');
+  if (!box || !meta || !img) return;
+  const folder = $('#patrolShotFolder') ? $('#patrolShotFolder').value : '';
+  box.style.display = 'block';
+  meta.innerHTML = '<span class="chip acc">纯 CPU 64-bit dHash 去重并拼装 12 宫格图鉴中…</span>';
+  try {
+    const [stat, resp] = await Promise.all([
+      api('/api/patrol/dedup-preview', { method: 'POST', body: JSON.stringify({ folder: folder || null, max_hamming: 6 }) }),
+      fetch('/api/patrol/contact-sheet?dedup=true&max_hamming=6' + (folder ? '&folder=' + encodeURIComponent(folder) : ''), { credentials: 'include' }),
+    ]);
+    if (resp.status === 401) { showLogin(); throw new Error('未登录'); }
+    if (!resp.ok) { const t = await resp.text(); throw new Error(t.slice(0, 200)); }
+    const blob = await resp.blob();
+    if (_sheetObjUrl) URL.revokeObjectURL(_sheetObjUrl);
+    _sheetObjUrl = URL.createObjectURL(blob);
+    img.src = _sheetObjUrl;
+    const darkN = Number(resp.headers.get('X-Dark-Frames') || '0');
+    const ratioPct = Math.round((stat.dedup_ratio || 0) * 100);
+    const darkBadge = darkN > 0
+      ? ` · <span class="chip bad">⛔ 含暗光红线帧 ${darkN} 张</span>`
+      : ' · <span class="chip ok">☀️ 无暗光红线帧</span>';
+    meta.innerHTML = `<span class="chip ok">12 宫格图鉴就绪</span> 来源：<b>${stat.source}</b> · 输入 ${stat.total} 帧 → dHash 去重保留 ${stat.kept_count} 帧（剔除重复 ${stat.dropped_count} 帧，压缩率 ${ratioPct}%）· 展示 ${stat.sampled_count} 宫格${darkBadge}`;
+    toast(`已生成 12 宫格图鉴（${stat.total} → ${stat.sampled_count} 关键帧）`);
+  } catch (e) {
+    meta.innerHTML = `<span class="chip bad">生成失败</span> ${e.message}`;
+    toast('生成 12 宫格失败：' + e.message);
+  }
+}
+
 async function runReturnHome(mode) {
   const fwd = parseFloat($('#rtFwd')?.value || '0.35');
   const turn = parseFloat($('#rtTurn')?.value || '60');
@@ -817,6 +860,8 @@ function simulateStepsLocal(steps, startPose, fwd, turn) {
   return { pts, end: { x, y, yaw }, dist, sec };
 }
 
+let LEDGER_OBJECTS = [];
+
 function rtDrawPreview() {
   const cv = $('#routeCanvas');
   if (!cv) return;
@@ -833,7 +878,8 @@ function rtDrawPreview() {
   const retSteps = autoRet ? buildReturnStepsLocal(RT, retMode) : [];
   const retSim = autoRet ? simulateStepsLocal(retSteps, outSim.end, fwd, turn) : { pts: [], end: outSim.end, dist: 0, sec: 0 };
 
-  const allPts = [...outSim.pts, ...retSim.pts];
+  const ledgerPts = (LEDGER_OBJECTS || []).map(o => ({ x: Number(o.x_m || 0), y: Number(o.y_m || 0) }));
+  const allPts = [...outSim.pts, ...retSim.pts, ...ledgerPts];
   // 坐标系映射：机器人 +x 向上（画面上方），+y 向左（画面左方）
   const xs = allPts.map(p => -p.y);
   const ys = allPts.map(p => p.x);
@@ -892,6 +938,42 @@ function rtDrawPreview() {
   ctx.fillStyle = '#bfdbfe';
   ctx.font = '11px sans-serif';
   ctx.fillText('单程终点', ex + 8, ey + 4);
+
+  // LEDGER 3D persistent objects overlay (present / moved_or_cleared / stale)
+  for (const obj of (LEDGER_OBJECTS || [])) {
+    const [lx, ly] = toPx({ x: Number(obj.x_m || 0), y: Number(obj.y_m || 0) });
+    const st = obj.status || 'present';
+    ctx.save();
+    if (st === 'present') {
+      ctx.fillStyle = '#22c55e';
+      ctx.strokeStyle = '#dcfce7';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(lx, ly - 6); ctx.lineTo(lx + 6, ly); ctx.lineTo(lx, ly + 6); ctx.lineTo(lx - 6, ly);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#86efac';
+    } else if (st === 'moved_or_cleared') {
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([3, 2]);
+      ctx.beginPath(); ctx.arc(lx, ly, 6, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(lx - 3, ly - 3); ctx.lineTo(lx + 3, ly + 3);
+      ctx.moveTo(lx + 3, ly - 3); ctx.lineTo(lx - 3, ly + 3); ctx.stroke();
+      ctx.fillStyle = '#cbd5e1';
+    } else {
+      ctx.fillStyle = '#f59e0b';
+      ctx.strokeStyle = '#fef3c7';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([2, 2]);
+      ctx.beginPath(); ctx.arc(lx, ly, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#fde68a';
+    }
+    ctx.font = '11px sans-serif';
+    ctx.fillText(`${obj.label_zh || '物体'}#${obj.id}`, lx + 8, ly + 4);
+    ctx.restore();
+  }
 
   // Origin / Home Anchor dot
   const [ox, oy] = toPx({ x: 0, y: 0 });
@@ -1215,7 +1297,53 @@ async function loadPatrol() {
   rtRender();
   $('#taskTable tbody').innerHTML = tasks.slice(0, 30).map(t =>
     `<tr><td>#${t.id}</td><td>${t.kind}</td><td><span class="chip ${t.status === 'finished' ? 'ok' : (t.status === 'aborted' ? 'warn' : '')}">${t.status}</span></td><td>${t.created_by}</td><td>${t.created}</td><td>${t.kind === 'patrol' && t.status !== 'running' ? `<button class="btn-sm" onclick="runTask(${t.id})">演练</button>` : ''}</td></tr>`).join('');
-  await Promise.all([loadAnchor(), loadPatrolShots()]);
+  await Promise.all([loadAnchor(), loadPatrolShots(), loadLedgerObjects()]);
+}
+
+async function loadLedgerObjects() {
+  try {
+    const stFilter = $('#ledgerStatusFilter')?.value || '';
+    const qs = stFilter ? `?status=${encodeURIComponent(stFilter)}` : '';
+    const r = await api('/api/ledger/objects' + qs);
+    LEDGER_OBJECTS = r.objects || [];
+    const badge = $('#ledgerBadge');
+    if (badge) {
+      const c = r.counts || {};
+      badge.textContent = `共 ${r.count || 0}（在位 ${c.present || 0} · 移走 ${c.moved_or_cleared || 0} · 超时 ${c.stale || 0}）`;
+    }
+    const list = $('#ledgerList');
+    if (list) {
+      if (!LEDGER_OBJECTS.length) {
+        list.innerHTML = '暂无 3D 物体观测记录（开启 ENABLE_LEDGER_3D=1 巡检/找物或通过 /api/ledger/observe 写入后自动展示）。';
+      } else {
+        list.innerHTML = LEDGER_OBJECTS.slice(0, 12).map(o => {
+          const cls = o.status === 'present' ? 'ok' : (o.status === 'stale' ? 'warn' : '');
+          const hint = o.room_hint ? ` · ${o.room_hint}` : '';
+          return `<div class="row between row-tight" style="border-bottom:1px solid rgba(148,163,184,0.15);padding:3px 0">` +
+            `<span><b>${o.label_zh}</b> #${o.id} <span class="chip ${cls}">${o.status_zh || o.status}</span> ` +
+            `(${Number(o.x_m).toFixed(2)}m, ${Number(o.y_m).toFixed(2)}m)${hint} · 观测 ${o.obs_count}次</span>` +
+            `<button class="btn-sm" onclick="recheckLedgerObject(${o.id})">🎯 定向复巡</button></div>`;
+        }).join('');
+      }
+    }
+    rtDrawPreview();
+  } catch (e) {
+    LEDGER_OBJECTS = [];
+  }
+}
+
+async function recheckLedgerObject(objId) {
+  try {
+    const r = await api(`/api/ledger/recheck/${objId}`, { method: 'POST', body: JSON.stringify({}) });
+    if (r.steps && r.steps.length) {
+      RT = r.steps.map(s => ({ ...s }));
+      nav('patrol');
+      rtRender();
+      toast(`已生成「${r.label_zh}」定向复巡路线（${r.travel_dist_m}m，较全屋省 ${Math.round((r.saved_vs_full_patrol_ratio || 0) * 100)}%）`);
+    }
+  } catch (e) {
+    toast('生成定向复巡路线失败：' + e.message);
+  }
 }
 
 async function runPatrolLoop() {
@@ -1376,7 +1504,8 @@ async function taskFind() {
   try {
     const r = await api('/api/tasks/find', { method: 'POST', body: JSON.stringify({ query: q, filter_bg, max_dist_m: 2.2 }) });
     const bgInfo = r.filtered_count ? ` · <span class="chip">已过滤背景 ${r.filtered_count} 个</span>` : '';
-    $('#findResult').innerHTML = `<div>查询：${r.query}（任务 #${r.task_id}）${bgInfo}</div>` +
+    const illumInfo = renderIllumBadge(r.illumination);
+    $('#findResult').innerHTML = `<div>查询：${r.query}（任务 #${r.task_id}）${bgInfo}${illumInfo}</div>` +
       (r.items.length ? r.items.map(i => {
         const zm = ZONE_META[i.zone] || ZONE_META.ground_target;
         return `<div style="margin-top:3px"><span class="chip ${zm.cls}">${zm.label}</span> <b>${i.label}</b> · ${i.score} · ${i.dist_m ? i.dist_m + 'm' : '距离—'}</div>`;
@@ -1720,7 +1849,36 @@ async function ehRunZ3() {
   } catch (e) { $('#ehZ3Out').innerHTML = `<span class="chip bad">校验出错</span> ${e.message}`; }
 }
 
+async function ehTestIllum(syntheticLuma) {
+  const out = $('#ehIllumOut');
+  if (!out) return;
+  try {
+    const body = syntheticLuma === null ? {} : { synthetic_luma: syntheticLuma };
+    const r = await api('/api/eval-hub/test-illumination', { method: 'POST', body: JSON.stringify(body) });
+    const cls = r.low_light_warning ? 'bad' : (r.status === 'dim' ? 'warn' : 'ok');
+    out.innerHTML = `<span class="chip ${cls}">${r.status}</span> 来源 <b>${r.source}</b> · 平均亮度 <b>luma=${r.mean_luma}</b>（红线 &lt; ${r.redline_luma}）· ${r.advice}`;
+  } catch (e) {
+    out.innerHTML = `<span class="chip bad">照度检测失败</span> ${e.message}`;
+  }
+}
+
 // ---------- Device, Audit, Assistant ----------
+async function loadSecurityHygiene() {
+  const sum = $('#secHygieneSummary'), list = $('#secHygieneList');
+  if (!sum || !list) return;
+  try {
+    const r = await api('/api/security/hygiene');
+    sum.innerHTML = `<span class="chip ${r.ok ? 'ok' : 'bad'}">${r.ok ? '局域网安全基线通过' : '存在高风险项'}</span> ` +
+      `通过 <b>${r.pass_count}</b> · 提示 <b>${r.warn_count}</b> · 失败 <b>${r.fail_count}</b>`;
+    list.innerHTML = (r.checks || []).map(c => {
+      const cls = c.status === 'pass' ? 'ok' : (c.status === 'warn' ? 'warn' : 'bad');
+      return `<div style="margin:3px 0"><span class="chip ${cls}">${c.status.toUpperCase()}</span> <b>${c.check}</b>：${c.detail}</div>`;
+    }).join('');
+  } catch (e) {
+    sum.innerHTML = `<span class="chip bad">自检加载失败</span> ${e.message}`;
+  }
+}
+
 async function loadDevice() {
   const [st, a] = await Promise.all([api('/api/control/state'), api('/api/audit')]);
   setText($('#deviceState'), JSON.stringify(st, null, 2));
@@ -1728,6 +1886,7 @@ async function loadDevice() {
   if ($('#limYawScale') && st.yaw_scale != null) $('#limYawScale').value = Number(st.yaw_scale).toFixed(2);
   $('#ctrlAudit').innerHTML = (a.control || []).slice(-20).map(e =>
     `<div>${e.ts || ''} · ${e.event} ${JSON.stringify(Object.fromEntries(Object.entries(e).filter(([k]) => !['ts', 'event'].includes(k))))}</div>`).join('') || '暂无';
+  loadSecurityHygiene();
 }
 async function connectRobot(mode) {
   try {
@@ -1766,6 +1925,7 @@ async function askAssist() {
     const r = await api('/api/assistant?q=' + encodeURIComponent(q));
     let extra = '';
     if (r.action === 'find' && r.query) { $('#findQ').value = r.query; extra = ' <a href="#" onclick="nav(\'find\');taskFind();return false">去执行</a>'; }
+    if (r.action === 'ledger' && r.recheck_obj_id) { extra = ` <a href="#" onclick="recheckLedgerObject(${r.recheck_obj_id});return false">🎯 定向复巡</a>`; }
     if (r.action === 'patrol') extra = ' <a href="#" onclick="nav(\'patrol\');return false">去巡检页</a>';
     if (r.action === 'rules') extra = ' <a href="#" onclick="nav(\'rules\');return false">去录入示例</a>';
     log.innerHTML += `<div class="msg">${r.reply}${extra}</div>`;
