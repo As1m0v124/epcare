@@ -1,61 +1,62 @@
-# EPCare 项目资料索引（GitHub 审阅用）
+# EPCare 项目资料索引（GitHub 审阅与答辩总导航）
 
-> 最后同步：`2026-12-05` · 302 毕设「基于单目深度估计、开放词汇视觉定位与大模型偏好归纳的居家地面巡检整理机器人」
+> 最后同步：`2026-12-22` · 主分支 `main` 已合入 W1–W9 全部验证成果（洁净克隆 **70/70 pytest** + **真 Z3 10/10** + **ReproBridge ALL_CHECKS_OK** + **LAN 安全自检 0 FAIL**）
 
 ---
 
 ## 一、核心快速入口（审阅推荐顺序）
 
-| 类别 | 内容 | 入口链接 |
+| 类别 | 内容摘要 | 入口链接 |
 |---|---|---|
-| **总览** | 项目介绍、核心指标与启动方式 | [README.md](README.md)、[REPRO.md](REPRO.md) |
-| **本周提交（第 7 周）** | 12/08 正式进度报告（已定稿，仅保留进度报告与实测证据） | [submission/2026-12-08/01_进度报告.md](submission/2026-12-08/01_进度报告.md) |
-| **本周真机证据** | 真机巡检 `#34–#67`、自动返航 `0.76cm`、急停 `423` 审计与 `analyze_logs.py` 摘要 | [submission/2026-12-08/evidence/patrol_estop_verification.md](submission/2026-12-08/evidence/patrol_estop_verification.md) |
-| **本周测距标定** | 30 张跨材质（瓷砖+木地板）A/B/C 残差对比（C `4.12%` vs B `12.65%` vs A `145.37%`）与锁定参数 | [submission/2026-12-08/evidence/ranging_30pt_2026-12-05.md](submission/2026-12-08/evidence/ranging_30pt_2026-12-05.md)、[data/ep_ranging/calibration_lock.json](data/ep_ranging/calibration_lock.json) |
-| **本周检测优化** | 30 帧 GT `--by-class` 评测表（`mAP 0.1998 → 0.5155`）与 5 层前景/自爪过滤实测对比（背景 `-67.6%` / Top-1 `100%`） | [results/gt_eval.md](results/gt_eval.md)、[results/gt30_joint_compare.jpg](results/gt30_joint_compare.jpg)、[submission/2026-12-08/evidence/bg_filter_verification_2026-12-05.md](submission/2026-12-08/evidence/bg_filter_verification_2026-12-05.md) |
-| **单测与形式验证** | **`pytest` 30 项全绿** + Z3 C0–C5 `10/10` 变异体击杀 | [tests/test_epcare.py](tests/test_epcare.py)、[scripts/verify_epcare_z3_mutants.py](scripts/verify_epcare_z3_mutants.py) |
-| **跨主机交接** | 第 7 周 Mac ↔ RTX 5070 核验与现场待办清单 | [docs/handoff_week7_2026-12-05.md](docs/handoff_week7_2026-12-05.md) |
-| **技术报告 & 工程台账** | 技术报告草稿（v0.5）、双中台方案、问题台账（#1–#34）、每日日志、错题本 | [docs/technical_report_draft.md](docs/technical_report_draft.md)、[docs/dual_hub_plan.md](docs/dual_hub_plan.md)、[docs/known_issues.md](docs/known_issues.md)、[docs/worklog.md](docs/worklog.md)、[LESSONS.md](LESSONS.md) |
-| **AI 编程对话归档** | 本项目脱敏会话归档（含 10/20 – 11/29，Mac 侧已补齐） | [agent-sessions/INDEX.md](agent-sessions/INDEX.md)、[scripts/export_zcode_session.py](scripts/export_zcode_session.py) |
+| **项目总览与复现** | 架构图、W1–W9 全指标汇总、启动与 4 条门禁命令 | [README.md](README.md)、[REPRO.md](REPRO.md) |
+| **最新进度报告（W8–W9）** | 单文件内嵌 7 图进度报告 & 飞书汇报精简稿（含按类阈值/DART/LEDGER/Qwen4-35B/Sim2Real） | [docs/progress_report_20261215.md](docs/progress_report_20261215.md)、[docs/feishu_progress_20261213.md](docs/feishu_progress_20261213.md) |
+| **一键复算与论文图表** | 0.8s 复算全部 6 大基准套件 + 6 组 300 DPI PNG / 矢量 PDF 论文图 | [scripts/repro_all_metrics.py](scripts/repro_all_metrics.py)、[results/repro_summary.json](results/repro_summary.json)、[docs/paper_figures/](docs/paper_figures/) |
+| **单测、Z3 与安全门禁** | 洁净克隆 **70/70 pytest** + **真 Z3 C0–C5 10/10** + 局域网安全卫生自检 | [tests/](tests/)、[scripts/verify_epcare_z3_mutants.py](scripts/verify_epcare_z3_mutants.py)、[scripts/check_lan_security.py](scripts/check_lan_security.py) |
+| **W9 实操录屏 & 返车手册** | 3 分钟活控制台+终端录屏分镜、护膝单次真机清单与 5 轮闭环编排脚本 | [docs/w9_live_demo_recording_guide.md](docs/w9_live_demo_recording_guide.md)、[docs/real_robot_validation_checklist.md](docs/real_robot_validation_checklist.md)、[scripts/real_robot_w9_runner.py](scripts/real_robot_w9_runner.py) |
+| **核心实测数据集与锁文件** | 30 点跨材质测距锁（`4.12%`）、相机 FOV 锁、30 帧 GT 评测与 DART/Qwen4/LEDGER/暗光消融 JSON | [data/ep_ranging/calibration_lock.json](data/ep_ranging/calibration_lock.json)、[data/ep_ranging/camera_fov_lock.json](data/ep_ranging/camera_fov_lock.json)、[results/gt_eval.md](results/gt_eval.md) |
+| **技术报告 & 工程台账** | 技术报告草稿（含 ICRA 2025 学术对标）、问题台账、每日工作日志、错题本 | [docs/technical_report_draft.md](docs/technical_report_draft.md)、[docs/known_issues.md](docs/known_issues.md)、[docs/worklog.md](docs/worklog.md)、[LESSONS.md](LESSONS.md) |
+| **AI 编程对话归档** | 双主机脱敏会话全归档（`2026-10-20` – `2026-12-21`，0 泄露） | [agent-sessions/INDEX.md](agent-sessions/INDEX.md)、[scripts/export_antigravity_session.py](scripts/export_antigravity_session.py) |
 
 ---
 
-## 二、核心代码模块索引
+## 二、核心代码模块架构图谱
 
-| 模块 | 文件 | 职责 |
+| 子系统 | 关键文件 | 核心职责 |
 |---|---|---|
-| **控制服务 (`:8001`)** | [services/control/driver.py](services/control/driver.py)、[services/control/server.py](services/control/server.py) | 真机/回放双驱动、TCP 40921 H.264 解码与按帧 JPEG 缓存、40Hz 线性速度与全局 `target_yaw` 闭环、防堵转机械爪、有界队列、安全护栏与心跳保活 |
-| **业务后端 (`:8000`)** | [backend/app.py](backend/app.py)、[backend/db.py](backend/db.py) | 三角色登录鉴权、巡检基准点与路线数学倒推返航（`reverse`/`turn_back` + 末尾全向精微对准）、按时间文件夹自动定时抓拍、数据中台与评估中台 API、TidyBot 纠偏进化回滚 |
-| **AI 视觉与安全** | [backend/ml.py](backend/ml.py)、[backend/ranging_calib.py](backend/ranging_calib.py)、[backend/safety_z3.py](backend/safety_z3.py) | Depth Anything V2 + Grounding DINO 多类别同句 Prompt + 跨类 NMS + 标定锁定测距 + Z3 SMT 动作前契约校验 |
-| **模块化 Web GUI** | [backend/static/index.html](backend/static/index.html)、[backend/static/app.css](backend/static/app.css)、[backend/static/app.js](backend/static/app.js) | 12 页暗色工程工作台（6 项实时遥测 HUD、档位分段控制、2D 路线返航画布、按任务时间筛选相册、数据中台、评估中台竞技场、Z3 沙盒） |
-| **远程推理 (`:8010`)** | [services/infer/server.py](services/infer/server.py)、[docs/remote_infer.md](docs/remote_infer.md) | Windows RTX 5070 远程开放词汇检测/深度推理服务与 Mac 客户端 |
-| **CLI / MCP** | [cli/epcare.py](cli/epcare.py)、[mcp/epcare_mcp.py](mcp/epcare_mcp.py) | 命令行控制与 stdio MCP 工具接口 |
+| **机器人控制服务 (`:8001`)** | [services/control/driver.py](services/control/driver.py)、[services/control/server.py](services/control/server.py) | RealEP / Replay 双驱动、TCP 40921 H.264 PyAV 解码、40Hz 线速与全局 `target_yaw` 航向锁死、防堵转机械爪、有界队列 (`QMAX=2`)、急停 `423`、回环安全绑定 |
+| **Web 后端与数据层 (`:8000`)** | [backend/app.py](backend/app.py)、[backend/db.py](backend/db.py) | 三角色 Cookie 鉴权、安全响应头与 `/api/login` 防爆破限流、巡检基准点与路线倒推返航、双中台 API、12 宫格/安全自检/暗光演练接口、SQLite WAL 持久化 |
+| **感知与标定测距** | [backend/ml.py](backend/ml.py)、[backend/ranging_calib.py](backend/ranging_calib.py)、[backend/dart_detector.py](backend/dart_detector.py) | Depth Anything V2 + Grounding DINO 同句竞争/跨类 NMS/按类阈值/5 层前景过滤、`luma < 20` 暗光红线门控、DART (SAM3) 封装与 12GB 单槽位 `VramSlotManager` |
+| **持久 3D 记忆与自主闭环** | [backend/object_ledger.py](backend/object_ledger.py)、[backend/auto_grasp.py](backend/auto_grasp.py)、[backend/obstacle_avoid.py](backend/obstacle_avoid.py) | LEDGER 第一视角 3D 记忆/视锥消失翻转/定向复巡、自主视觉伺服对准夹取、大件三扇区净空评估与绕障回归中线 |
+| **形式化安全与幂等回滚** | [backend/z3_ep_safety_verifier.py](backend/z3_ep_safety_verifier.py)、[backend/action_witness.py](backend/action_witness.py) | Z3 SMT 动作前 C0–C5 安全契约求解器、动作前状态见证落盘与故障严格幂等回滚（松爪→缩臂→回中线） |
+| **W9 轻量多模态与安全卫生** | [backend/frame_dedup.py](backend/frame_dedup.py)、[backend/contact_sheet.py](backend/contact_sheet.py)、[backend/security_hygiene.py](backend/security_hygiene.py) | 纯 CPU 64-bit dHash 去重、4×3 12 宫格巡检图鉴、常量时间 API Key 比对、CORS 白名单收敛、滑窗限流与局域网安全卫生自检 |
+| **GPU 远程推理 (`:8010`)** | [services/infer/server.py](services/infer/server.py)、[scripts/start_betelgeuse_qwen4.ps1](scripts/start_betelgeuse_qwen4.ps1) | RTX 5070 开放词汇检测/DART/深度推理服务与本地 Betelgeuse `Qwen4-35B-A3B` 推理服务启动脚本 |
+| **12 页模块化前端** | [backend/static/index.html](backend/static/index.html)、[backend/static/app.css](backend/static/app.css)、[backend/static/app.js](backend/static/app.js) | 实时驾驶舱 HUD、巡检返航 2D 画布与 LEDGER 叠加、12 宫格图鉴、评估中台竞技场 + Z3 沙盒 + 暗光红线演练、设备与安全自检面板 |
+| **CLI / MCP / 测试套件** | [cli/epcare.py](cli/epcare.py)、[mcp/epcare_mcp.py](mcp/epcare_mcp.py)、[tests/](tests/) | 命令行工具、stdio MCP Server 与 5 文件共 70 项洁净克隆全绿单元测试 |
 
 ---
 
-## 三、历周提交包与历史证据归档
+## 三、历周进展与证据归档（W1–W9）
 
-| 周期 | 目录 | 核心交付内容 |
-|---|---|---|
-| **第 7 周（12/08）** | [submission/2026-12-08/01_进度报告.md](submission/2026-12-08/01_进度报告.md) | `--by-class` mAP `0.5155`（5070 稳态 `191.1ms`）、30 点跨材质测距（C `4.12%`）、5 层前景/自爪过滤（背景 `-67.6%`）、真机 `#34–#67`（返航 `0.76cm`）、急停 `423` 审计、`30/30` 单测与双主机完整会话归档 |
-| **第 6 周（12/01）** | [submission/2026-12-01/](submission/2026-12-01/) | Z3 `10/10` 变异体、数据中台与 `calibration_lock.json`、LocateAnything-3B 30 帧对照、`#25–#28` 方形巡检 |
-| **第 5 周（11/17）** | [submission/2026-11-17/](submission/2026-11-17/) | 30 帧 EP 人工 GT 集、F1/F2 消融实验、5070 远程推理、工程规范与校验和 |
-| **第 4 周（11/10）** | [submission/2026-11-10/](submission/2026-11-10/) | 36 并发堆积卡死复现/消除、舵机 20 步稳定性、9 点测距标定 pilot、巡检 `#24` |
-| **第 1–3 周** | [submission/2026-10-27/](submission/2026-10-27/)、[submission/2026-11-03/](submission/2026-11-03/)、[archive/](archive/) | 机械臂修复、三论文基准复现（NYU-D / DA-2K / COCO / RefCOCO / TidyBot）、10/25 与 11/08 里程碑全量快照 |
-
----
-
-## 四、没有入库的内容（体积 / 安全原因）
-
-- **模型权重与缓存**（`models/`、`cache/`）：数 GB，按 [REPRO.md](REPRO.md) 自动下载；
-- **大体积原始视频**（`.mp4/.mov`）：存本地与网盘，仓库仅留提纲、证据与链接校验登记（`submission/*/videos/README.md`）；
-- **原始公开数据集**（NYU / COCO / RefCOCO / TidyBot）：按 [REPRO.md](REPRO.md) 获取；
-- **敏感配置与运行日志**（`.env`、`db/secret`、`ep_sta_qrcode.png`、`logs/`）：受 `.gitignore` 保护，绝不入库。
+| 周期 | 主要里程碑与交付入口 |
+|---|---|
+| **第 9 周（12/19–12/22）** | 修复洁净克隆 `eval_tidybot.py` 导入 Bug、对齐 SAM3 `398.6ms` 口径、落地纯 CPU 去重/12 宫格图鉴/LAN 安全卫生与 W9 实操录屏/返车编排脚本，**洁净克隆 70/70 全绿并合入 `main`**；独立分支 `feat/android-app` 完成手机热点直连 Kotlin 客户端 |
+| **第 8 周（12/12–12/15）** | 按类阈值救回收纳包（`9.09% → 66.67%`）、DART SAM3 5070 全消融（`mAP 0.3075, 398.6ms`）、LEDGER 3D 记忆账本、Action Witness 幂等回滚、Sim2Real 20/20、162 帧暗光消融与 `luma<20` 红线、本地 `Qwen4-35B-A3B` F3 首超论文（`91.5%` / 中文 `99.2%`）、ReproBridge + 6 组 300 DPI 图（见 [docs/progress_report_20261215.md](docs/progress_report_20261215.md)） |
+| **第 7 周（12/08）** | [submission/2026-12-08/01_进度报告.md](submission/2026-12-08/01_进度报告.md)（`--by-class` mAP `0.5155`、30 点跨材质测距 `4.12%`、5 层前景过滤、真机 `#34–#67` 返航 `0.76cm`、急停 `423` 双视角实拍） |
+| **第 6 周（12/01）** | [submission/2026-12-01/](submission/2026-12-01/)（Z3 `10/10` 变异体、数据中台与 `calibration_lock.json`、LocateAnything-3B 30 帧对照、`#25–#28` 方形巡检） |
+| **第 5 周（11/17）** | [submission/2026-11-17/](submission/2026-11-17/)（30 帧 EP 人工 GT 集、F1/F2 消融、5070 远程推理、工程规范与校验和） |
+| **第 4 周（11/10）** | [submission/2026-11-10/](submission/2026-11-10/)（36 并发堆积卡死根治、舵机 20 步稳定性、9 点测距 pilot、巡检 `#24`） |
+| **第 1–3 周（10/20–11/08）** | [submission/2026-10-27/](submission/2026-10-27/)、[submission/2026-11-03/](submission/2026-11-03/)、[archive/](archive/)（机械臂维修、三论文基准复现、系统骨架与里程碑快照） |
 
 ---
 
-## 五、跨主机同步（Mac ↔ Windows RTX 5070）
+## 四、分支管理与剩余真机收口项
 
-1. 拉取最新代码：`git switch main && git pull --ff-only`；
-2. 跑 3 条自检命令（`pytest tests/test_epcare.py`、`verify_epcare_z3_mutants.py`、`eval_det_gt.py --by-class`）；
-3. 具体 5070 侧待办（补导 `11/30` 会话等）见 [docs/handoff_week7_2026-12-05.md](docs/handoff_week7_2026-12-05.md)。
+### Git 分支说明
+- **`main`**：主干交付分支，包含 W1–W9 全部验证通过的代码、结果、论文图与归档；
+- **`feat/tech-integration-202612`**：W8–W9 前沿技术融入开发分支（已完整合入 `main`）；
+- **`feat/android-app`**：手机独立热点直连 EP 的原生 Android 客户端开发分支（保持独立，待实机打包 APK 联调后按需合并）。
+
+### 待返车后完成的物理真机清单
+1. 运行 [scripts/real_robot_w9_runner.py](scripts/real_robot_w9_runner.py) 完成 `auto_grasp`（5 轮）、`obstacle_avoid`（5 轮）、`luma < 20` 遮光拦截（5 轮）与急停幂等回滚实机抽查，并回填 [docs/technical_report_draft.md](docs/technical_report_draft.md) 中 3 处 `0/5` 占位项；
+2. 补采真实弱光 / 地垫测距图片，通过 DataHub 金丝雀门禁更新 `calibration_lock.json`；
+3. 真机实拍 LEDGER 两回合消失翻转与「活控制台 + 真机实拍」演示视频。

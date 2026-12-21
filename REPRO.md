@@ -140,15 +140,16 @@ python scripts/repro_all_metrics.py
 # 2. 一键生成 300 DPI PNG + 矢量 PDF 论文图表（输出至 docs/paper_figures/）
 python scripts/plot_paper_figures.py --out-dir docs/paper_figures
 
-# 3. 完整单元测试与 Z3 形式化验证门禁（要求 HAVE_Z3=True 且 10/10 全击杀）
+# 3. 完整单元测试、Z3 形式化验证与局域网安全卫生门禁（洁净克隆无需 third_party/ 与 models/）
 python scripts/verify_epcare_z3_mutants.py
-pytest -v tests/test_epcare.py tests/test_dart_integration.py tests/test_object_ledger.py tests/test_sim2real_stress.py
+python scripts/check_lan_security.py
+pytest -v tests/
 
 # 4. Windows RTX 5070 独立 DART 环境安装（需先通过 HF facebook/sam3 门控并放置 models/sam3/sam3.pt）
 powershell -ExecutionPolicy Bypass -File scripts/setup_dart_env.ps1
-.venv-dart/Scripts/python.exe scripts/det_run.py --model dart --input-size 640 \
+.venv-dart/Scripts/python.exe scripts/det_run.py --model dart --input-size 1008 \
   --images submission/2026-11-17/evidence/gt30_frames \
-  --out results/det_dart_5070_gt30.jsonl --labels "水瓶,收纳包,纸箱"
+  --out results/det_dart_5070_gt30.jsonl --labels "水瓶,收纳包,纸箱" --box-thr 0.16 --nms-iou 0.5
 
 # 5. Windows RTX 5070 本地 Qwen4-35B-A3B (Betelgeuse) F3 TidyBot 升级对照评测
 powershell -ExecutionPolicy Bypass -File scripts/start_betelgeuse_qwen4.ps1
