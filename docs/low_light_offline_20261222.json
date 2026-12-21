@@ -1,0 +1,57 @@
+{
+  "date": "2026-12-22",
+  "branch": "feat/low-light-autonomy",
+  "status": "真机未验证",
+  "hardware_tested": false,
+  "merge_to_main": "deferred_until_hardware_verification",
+  "local_code_commit": "3acec8490411e44d2e67c0bed3aed5f811e90d35",
+  "github_code_commit": "c462946a700dcc5f550fc6ab93f91ad2c8b0878f",
+  "code_tree": "1d723d8f5cf73f57eb75f5969cd187008a68f6de",
+  "environment": "Windows / Python 3.12 / isolated DB / replay and simulated inputs",
+  "pytest": {
+    "command": "python -m pytest -q --tb=short -p no:cacheprovider tests/",
+    "summary": "132 passed, 5 warnings in 37.58s",
+    "passed": 132,
+    "failed": 0,
+    "warnings": 5
+  },
+  "reprobridge": {
+    "command": "python scripts/repro_all_metrics.py",
+    "repro_version": "reprobridge_epcare_v1",
+    "all_checks_ok": true,
+    "z3_mutants": {
+      "ok": true,
+      "have_z3": true,
+      "killed": "10/10",
+      "returncode": 0
+    },
+    "ledger_3d": {
+      "dedup_accuracy": 1.0,
+      "dedup_exact": "15/15",
+      "pos_error_mean_cm": 1.92,
+      "pos_error_p95_cm": 4.64,
+      "cleared_flip_precision": 1.0,
+      "cleared_flip_recall": 1.0,
+      "cleared_flip_f1": 1.0,
+      "cleared_flip_counts": {
+        "tp": 10,
+        "fp": 0,
+        "fn": 0
+      },
+      "query_latency_mean_ms": 0.87,
+      "query_latency_max_ms": 1.72,
+      "recheck_mean_dist_m": 1.64,
+      "route_saved_ratio_vs_19m": 0.9139
+    },
+    "sim2real_stress": {
+      "scenarios_total": 20,
+      "scenarios_passed": 20,
+      "pass_rate": 1.0,
+      "z3_checks_total": 128,
+      "z3_violations": 0,
+      "collisions": 0,
+      "undo_cases": 4,
+      "undo_verified_passed": 4
+    }
+  }
+}

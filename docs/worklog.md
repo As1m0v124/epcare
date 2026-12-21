@@ -712,3 +712,11 @@ NYU `.mat` 的图像与深度是转置存储（旋转+镜像），还原后 AbsR
 - 新增 `scripts/real_robot_w9_runner.py`（支持返车后一键顺序跑 5 轮 `auto_grasp` / 5 轮 `avoid_forward` / 5 轮 `luma<20` 遮光拦截 + 弱光/地毯补采并自动生成 JSON/Markdown 对照表；提供 `--dry-run-sim` 离线编排自检模式，绝不生成假真机文件）。
 - 新增 `docs/w9_live_demo_recording_guide.md`（`:8000` 实时控制台 + 终端一键验真 3 分钟实操录屏分镜与命令清单）。
 - 新增回归测试 `tests/test_w9_features.py`，并在独立洁净克隆（无 `third_party/`、`models/`）上验证 `pytest`、`verify_epcare_z3_mutants.py`、`repro_all_metrics.py`、`check_lan_security.py` 全绿后将 `feat/tech-integration-202612` 合并入 `main`。
+
+## 2026-12-22 · 暗光保护 B（真机未验证）
+
+本次工作位于 `feat/low-light-autonomy`。自主任务在极暗或失去有效画面时中止。补光后重新感知，经人工确认才执行剩余动作。底盘根据里程计算余程，抓取通过 LEDGER 和新帧复核。已伸臂或闭爪时保留手动接管。
+
+回放与模拟测试共 132 项通过，5 条弃用警告。既有 Z3 变异检查 10/10，Sim2Real 场景 20/20。真机验收仍待进行，验证通过后再合入 `main`。
+
+[验收单](low_light_verification_20261222.md) · [离线数据](low_light_offline_20261222.json) · [项目对话](../agent-sessions/2026-12-22/codex-epcare-2026-12-22.md)

@@ -1,0 +1,17 @@
+{
+  "date": "2026-12-22",
+  "project": "EPCare",
+  "source": "Codex",
+  "format": "redacted_dialogue_excerpts",
+  "complete_transcript": false,
+  "branch": "feat/low-light-autonomy",
+  "hardware_verification": "pending",
+  "merge_to_main": "deferred",
+  "file": "codex-epcare-2026-12-22.md",
+  "archived_entries": {
+    "user": 13,
+    "assistant": 21,
+    "assistant_summaries": 2
+  },
+  "tool_outputs_included": false
+}

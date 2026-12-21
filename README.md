@@ -1,5 +1,10 @@
 # EPCare · 基于 RoboMaster EP 的居家地面巡检整理机器人
 
+> [!WARNING]
+> **试验分支 · 暗光保护 B · 真机未验证**
+> 仅完成离线回归和仿真。真机验收通过前不合入 `main`。
+> [查看验收单](docs/low_light_verification_20261222.md) · [离线结果](docs/low_light_offline_20261222.json) · [项目对话](agent-sessions/2026-12-22/codex-epcare-2026-12-22.md)
+
 > **毕设题目**：基于单目深度估计、开放词汇视觉定位与大模型偏好归纳的居家地面巡检整理机器人系统设计与实现  
 > **最后梳理**：`2026-12-22`（W1–W9 离线/双机协同/前沿技术融入已全量合入 `main`，洁净克隆 **70/70 pytest 全绿** + **真 Z3 10/10** + **ReproBridge 0.76s 一键复算**）  
 > **审阅导航**：请先看 [PROJECT_INDEX.md](PROJECT_INDEX.md)（按角色/审阅目的整理的快速索引）与 [docs/progress_report_20261215.md](docs/progress_report_20261215.md)
