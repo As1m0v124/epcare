@@ -10,7 +10,8 @@
 |---|---|---|
 | **1 月 3 日真机验收与视频** | 靠墙 A/B 双区可贴墙标，元旦已安排补测。坐标与真机效果待测 | [执行计划](docs/final_validation_plan_20261222.md)、[墙标试贴样张](docs/images/epcare-apriltag-ab-a4.svg)、[每日场地表](docs/templates/daily_lab_areas.csv)、[逐轮记录表](docs/templates/zone_trials.csv)、[与大模型的对话记录](agent-sessions/2026-12-22/codex-epcare-plan-2026-12-22.md) |
 | **项目总览与复现** | 架构图、W1–W9 全指标汇总、启动与 4 条门禁命令 | [README.md](README.md)、[REPRO.md](REPRO.md) |
-| **最新进度报告（W8–W9）** | 单文件内嵌 7 图进度报告 & 飞书汇报精简稿（含按类阈值/DART/LEDGER/Qwen4-35B/Sim2Real） | [docs/progress_report_20261215.md](docs/progress_report_20261215.md)、[docs/feishu_progress_20261213.md](docs/feishu_progress_20261213.md) |
+| **12 月 22 日图文周报** | 巡检图鉴、暗光续行离线验证、检测结果与 6 个真机日安排。墙标与分区归位待现场验证 | [Markdown](docs/progress_report_20261222.md) · [PDF](docs/progress_report_20261222.pdf) |
+| **12 月 15 日技术报告（W8–W9）** | 单文件内嵌 7 图进度报告 & 飞书汇报精简稿（含按类阈值/DART/LEDGER/Qwen4-35B/Sim2Real） | [docs/progress_report_20261215.md](docs/progress_report_20261215.md)、[docs/feishu_progress_20261213.md](docs/feishu_progress_20261213.md) |
 | **一键复算与论文图表** | 0.8s 复算全部 6 大基准套件 + 6 组 300 DPI PNG / 矢量 PDF 论文图 | [scripts/repro_all_metrics.py](scripts/repro_all_metrics.py)、[results/repro_summary.json](results/repro_summary.json)、[docs/paper_figures/](docs/paper_figures/) |
 | **单测、Z3 与安全门禁** | 洁净克隆 **70/70 pytest** + **真 Z3 C0–C5 10/10** + 局域网安全卫生自检 | [tests/](tests/)、[scripts/verify_epcare_z3_mutants.py](scripts/verify_epcare_z3_mutants.py)、[scripts/check_lan_security.py](scripts/check_lan_security.py) |
 | **W9 实操录屏 & 返车手册** | 3 分钟活控制台+终端录屏分镜、护膝单次真机清单与 5 轮闭环编排脚本 | [docs/w9_live_demo_recording_guide.md](docs/w9_live_demo_recording_guide.md)、[docs/real_robot_validation_checklist.md](docs/real_robot_validation_checklist.md)、[scripts/real_robot_w9_runner.py](scripts/real_robot_w9_runner.py) |

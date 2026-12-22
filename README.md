@@ -2,7 +2,7 @@
 
 > **毕设题目**：基于单目深度估计、开放词汇视觉定位与大模型偏好归纳的居家地面巡检整理机器人系统设计与实现  
 > **最后梳理**：`2026-12-22`（W1–W9 离线/双机协同/前沿技术融入已全量合入 `main`，洁净克隆 **70/70 pytest 全绿** + **真 Z3 10/10** + **ReproBridge 0.76s 一键复算**）  
-> **审阅导航**：请先看 [PROJECT_INDEX.md](PROJECT_INDEX.md)（按角色/审阅目的整理的快速索引）与 [docs/progress_report_20261215.md](docs/progress_report_20261215.md)
+> **审阅导航**　[12 月 22 日图文周报](docs/progress_report_20261222.md) · [PDF 版](docs/progress_report_20261222.pdf) · [项目索引](PROJECT_INDEX.md) · [12 月 15 日技术报告](docs/progress_report_20261215.md)
 
 **2027 年 1 月 3 日交付目标**　完成按家庭偏好分区归位的软硬件联调、真机验证和演示视频录制。参见[验收计划与每日安排](docs/final_validation_plan_20261222.md)及[12 月 22 日与大模型的对话记录](agent-sessions/2026-12-22/codex-epcare-plan-2026-12-22.md)。以下为 W1–W9 的阶段成果，分区归位仍待实车验收。
 
