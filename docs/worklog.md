@@ -721,3 +721,5 @@ NYU `.mat` 的图像与深度是转置存储（旋转+镜像），还原后 AbsR
 - 确定[靠墙双区布局与分阶段验收](final_validation_plan_20261222.md#靠墙双区布置与首轮试验)，补充[设计对话摘录](../agent-sessions/2026-12-22/codex-epcare-zones-2026-12-22.md)。面墙左 A、右 B，首轮每区试放 5 次，再做家庭切换对照。12 月 23 日现场标定，当前无新增实测结果。
 - 新增[每日场地表](templates/daily_lab_areas.csv)和[逐轮记录表](templates/zone_trials.csv)。每天先确认瓷砖、木地板可用范围和通道，再复核两区及锚点。材质与收纳目的地分别记录。
 - 当日后续确认，实测按实验室可用环境安排。本轮覆盖瓷砖和木地板，保留正常光、弱光两组。已更新[测距采集协议](ranging_capture_protocol.md)。检测、测距和中文找物共用原图的方案仍待确认。
+- 已确认实验室墙面可贴 AprilTag，1 月 1 日可用车。按 6 个真机日约 36 小时安排，元旦补测 6 小时，1 月 2 日录制、3 日复验。见[更新后的日程](final_validation_plan_20261222.md#2-十二月到元旦的排期)与[墙标核验方法](final_validation_plan_20261222.md#墙面-apriltag-试贴与核验)。
+- [A4 试贴样张](images/epcare-apriltag-ab-a4.svg)渲染后可离线读出 ID 0 和 ID 1。墙标位置、两区坐标、实车识别与停靠精度均待现场验证，未改动控制程序。
