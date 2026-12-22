@@ -59,7 +59,7 @@
 
 ### W9 真机检查项
 
-后续按[自主整理与真机验收计划](docs/final_validation_plan_20261222.md)安排。地垫实测调整待导师批准，故障恢复与极暗分类分开统计。
+后续按[自主整理与真机验收计划](docs/final_validation_plan_20261222.md)安排。地面实测按实验室条件覆盖瓷砖和木地板，跨任务共用原图待确认。故障恢复与极暗分类分开统计。
 1. 运行 [scripts/real_robot_w9_runner.py](scripts/real_robot_w9_runner.py) 完成 `auto_grasp`（5 轮）、`obstacle_avoid`（5 轮）、`luma < 20` 遮光拦截（5 轮）与急停幂等回滚实机抽查，并按实际试验类型更新[报告草稿](docs/technical_report_draft.md)；
-2. 补采真实弱光测距图片，地垫项按导师意见处理。经 DataHub 评估后再决定是否更新 `calibration_lock.json`；
+2. 补采瓷砖、木地板两种地面的真实弱光测距图片。经 DataHub 评估后再决定是否更新 `calibration_lock.json`；
 3. 真机实拍 LEDGER 两回合消失翻转与「活控制台 + 真机实拍」演示视频。

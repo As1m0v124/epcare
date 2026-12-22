@@ -78,7 +78,7 @@
 - ✅ **W9 无小车周收口（12/19–12/22）**：修复洁净克隆 `eval_tidybot.py` 导入 Bug、全仓对齐 SAM3 `398.6 ms` 口径、落地纯 CPU dHash 去重 + 12 宫格图鉴 + 局域网安全卫生加固与实时控制台新交互、完成隔离洁净克隆 `70/70` 验真并合入 `main`；另在独立分支 `feat/android-app` 完成手机热点直连 EP 的原生 Kotlin 安卓客户端骨架与 15/15 单测；
 - ⏳ **待返车后补齐的物理真机项（绝不伪造数据）**：
   1. `auto_grasp`（5 轮）、`obstacle_avoid`（5 轮）、遮光 `luma < 20` 拦截（5 轮）与急停幂等回滚真机实拍抽查（编排脚本已就绪：[scripts/real_robot_w9_runner.py](scripts/real_robot_w9_runner.py)）；
-  2. 补采真实弱光样本，地垫实验调整待导师确认。经 DataHub 对照评估后决定是否更新标定；
+  2. 按现场条件补采瓷砖、木地板的真实弱光样本。经 DataHub 对照评估后决定是否更新标定；
   3. LEDGER 3D 两回合真机实拍验证与真机/活控制台同框实操视频补录；
   4. `feat/android-app` 为辅助端，有余力时打包 APK 并实机联调。
 
