@@ -1,6 +1,6 @@
 # EPCare 项目资料索引（GitHub 审阅与答辩总导航）
 
-> 最后同步：`2026-12-22` · 主分支 `main` 已合入 W1–W9 全部验证成果（洁净克隆 **70/70 pytest** + **真 Z3 10/10** + **ReproBridge ALL_CHECKS_OK** + **LAN 安全自检 0 FAIL**）
+> 最后同步：`2026-12-25` · 主分支 `main` 已合入 W1–W9 全部验证成果（洁净克隆 **70/70 pytest** + **真 Z3 10/10** + **ReproBridge ALL_CHECKS_OK** + **LAN 安全自检 0 FAIL**）
 
 ---
 
@@ -8,7 +8,8 @@
 
 | 类别 | 内容摘要 | 入口链接 |
 |---|---|---|
-| **1 月 3 日真机验收与视频** | 靠墙 A/B 双区可贴墙标，元旦已安排补测。坐标与真机效果待测 | [执行计划](docs/final_validation_plan_20261222.md)、[墙标试贴样张](docs/images/epcare-apriltag-ab-a4.svg)、[每日场地表](docs/templates/daily_lab_areas.csv)、[逐轮记录表](docs/templates/zone_trials.csv)、[与大模型的对话记录](agent-sessions/2026-12-22/codex-epcare-plan-2026-12-22.md) |
+| **12 月 24 日图文进度** | 4 场、11 条记录。两次指定区搬运完成，停车保护待台架复验，自主整理待测 | [进度与实拍](docs/progress_report_20261224.md)、[晚间复测](docs/lab_20261223_evening.md)、[采集协议](docs/ranging_capture_protocol.md)、[原图登记表](docs/templates/image_task_index.csv) |
+| **1 月 3 日真机验收与视频** | 靠墙 A/B 墙标已实测，区界和实际落点待量。元旦可用车补测 | [执行计划](docs/final_validation_plan_20261222.md)、[墙标试贴样张](docs/images/epcare-apriltag-ab-a4.svg)、[每日场地表](docs/templates/daily_lab_areas.csv)、[逐轮记录表](docs/templates/zone_trials.csv)、[与大模型的对话记录](agent-sessions/2026-12-22/codex-epcare-plan-2026-12-22.md) |
 | **项目总览与复现** | 架构图、W1–W9 全指标汇总、启动与 4 条门禁命令 | [README.md](README.md)、[REPRO.md](REPRO.md) |
 | **12 月 22 日图文周报** | 巡检图鉴、暗光续行离线验证、检测结果与 6 个真机日安排。墙标与分区归位待现场验证 | [Markdown](docs/progress_report_20261222.md) · [PDF](docs/progress_report_20261222.pdf) |
 | **12 月 15 日技术报告（W8–W9）** | 单文件内嵌 7 图进度报告 & 飞书汇报精简稿（含按类阈值/DART/LEDGER/Qwen4-35B/Sim2Real） | [docs/progress_report_20261215.md](docs/progress_report_20261215.md)、[docs/feishu_progress_20261213.md](docs/feishu_progress_20261213.md) |
@@ -17,7 +18,7 @@
 | **W9 实操录屏 & 返车手册** | 3 分钟活控制台+终端录屏分镜、护膝单次真机清单与 5 轮闭环编排脚本 | [docs/w9_live_demo_recording_guide.md](docs/w9_live_demo_recording_guide.md)、[docs/real_robot_validation_checklist.md](docs/real_robot_validation_checklist.md)、[scripts/real_robot_w9_runner.py](scripts/real_robot_w9_runner.py) |
 | **核心实测数据集与锁文件** | 30 点跨材质测距锁（`4.12%`）、相机 FOV 锁、30 帧 GT 评测与 DART/Qwen4/LEDGER/暗光消融 JSON | [data/ep_ranging/calibration_lock.json](data/ep_ranging/calibration_lock.json)、[data/ep_ranging/camera_fov_lock.json](data/ep_ranging/camera_fov_lock.json)、[results/gt_eval.md](results/gt_eval.md) |
 | **技术报告 & 工程台账** | 技术报告草稿（含 ICRA 2025 学术对标）、问题台账、每日工作日志、错题本 | [docs/technical_report_draft.md](docs/technical_report_draft.md)、[docs/known_issues.md](docs/known_issues.md)、[docs/worklog.md](docs/worklog.md)、[LESSONS.md](LESSONS.md) |
-| **AI 编程对话归档** | 分日期查看项目对话，含 12 月 22 日 Codex 排期讨论 | [agent-sessions/INDEX.md](agent-sessions/INDEX.md)、[scripts/export_antigravity_session.py](scripts/export_antigravity_session.py) |
+| **AI 编程对话归档** | 分日期查看项目对话，含排期、双区设计和 12 月 24 日数据复用讨论 | [agent-sessions/INDEX.md](agent-sessions/INDEX.md)、[scripts/export_antigravity_session.py](scripts/export_antigravity_session.py) |
 
 ---
 
@@ -60,7 +61,7 @@
 
 ### W9 真机检查项
 
-后续按[自主整理与真机验收计划](docs/final_validation_plan_20261222.md)安排。地面实测按实验室条件覆盖瓷砖和木地板，跨任务共用原图待确认。故障恢复与极暗分类分开统计。
+后续按[自主整理与真机验收计划](docs/final_validation_plan_20261222.md)安排。停车保护通过台架复验前暂停地面自动搬运。实地覆盖瓷砖和木地板，导师已同意三项任务共用原图、分别计数。故障恢复与极暗分类分开统计。
 1. 运行 [scripts/real_robot_w9_runner.py](scripts/real_robot_w9_runner.py) 完成 `auto_grasp`（5 轮）、`obstacle_avoid`（5 轮）、`luma < 20` 遮光拦截（5 轮）与急停幂等回滚实机抽查，并按实际试验类型更新[报告草稿](docs/technical_report_draft.md)；
 2. 补采瓷砖、木地板两种地面的真实弱光测距图片。经 DataHub 评估后再决定是否更新 `calibration_lock.json`；
 3. 真机实拍 LEDGER 两回合消失翻转与「活控制台 + 真机实拍」演示视频。
