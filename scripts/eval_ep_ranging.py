@@ -9,8 +9,8 @@
   B. 地平面标定：Z = a/(v - y_h)，用训练图拟合 a、y_h（等价于标定相机高度/俯仰）
   C. 深度标定：1/Z = a*disparity + b，用 Depth Anything V2 的相对深度拟合尺度/偏移
 
-按图片切分训练/测试（默认每 3 张取 1 张测试），避免同图泄漏。
-样本 <6 张时只报告 A，并明确标注“样本不足，不作结论”。
+正式评测传 --index，沿用共用原图的 train/test 划分，val 不参与拟合或测试。
+不传 --index 保留历史试采模式，按距离和地面分层抽样，仅供自检。
 
 用法:
   ai312/bin/python scripts/eval_ep_ranging.py                 # MPS（先停掉后端/控制服务更稳）
@@ -111,17 +111,63 @@ def load_points(csv_path, data_dir):
     return pts, len(rows), missing
 
 
+def legacy_test_files(pts, every):
+    from collections import defaultdict
+    groups = defaultdict(list)
+    for p in pts:
+        groups[(p.get("surface", ""), round(p["gt"], 1))].append(p["file"])
+    test_files = {fn for fs in groups.values() if len(fs) >= 2 for fn in fs[::every]}
+    files = sorted({p["file"] for p in pts})
+    if not test_files and len(files) >= 6:
+        test_files = set(files[::every])
+    return test_files
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--csv", default=os.path.join(HERE, "data", "ep_ranging", "measurements.csv"))
+    ap.add_argument("--csv", help="默认读取 --data 下的 measurements.csv")
     ap.add_argument("--data", default=os.path.join(HERE, "data", "ep_ranging"))
-    ap.add_argument("--out", default=os.path.join(HERE, "results", "ep_ranging_eval.json"))
-    ap.add_argument("--test-every", type=int, default=3, help="每 N 张取 1 张做测试")
+    ap.add_argument("--out")
+    split = ap.add_mutually_exclusive_group()
+    split.add_argument("--index", help="正式评测使用的 image_task_index.csv")
+    split.add_argument("--test-every", type=int, help="试采模式的抽样步长，默认 3")
+    ap.add_argument("--check-only", action="store_true", help="仅核对登记表和测量数据，不加载模型")
     ap.add_argument("--cpu", action="store_true", help="用 CPU 推理，避免与在线服务抢 MPS")
     args = ap.parse_args()
 
-    pts, n_rows, missing = load_points(args.csv, args.data)
-    print(f"CSV {n_rows} 条，可评测 {len(pts)} 条（缺图/缺点击标注 {missing} 条）")
+    args.csv = args.csv or os.path.join(args.data, "measurements.csv")
+    if args.index:
+        from scripts.ranging_index import reviewed_points
+        try:
+            pts, audit = reviewed_points(args.index, args.csv, os.path.join(args.data, "images"))
+        except (OSError, ValueError) as exc:
+            ap.error(str(exc))
+        print(json.dumps(audit, ensure_ascii=False, indent=2))
+        if args.check_only:
+            return
+        if not args.out:
+            ap.error("正式评测请用 --out 指定独立结果文件")
+        if not args.out.endswith(".json") or any(os.path.exists(p) for p in
+                                                 (args.out, os.path.splitext(args.out)[0] + ".md")):
+            ap.error("请使用未占用的 .json 文件名，保留旧结果和同名报告")
+        if audit["by_split"]["train"]["points"] < 5 or not audit["by_split"]["test"]["points"]:
+            ap.error("登记表至少需要 5 个训练点和 1 个测试点，不会自动重新抽样")
+        pts = [p for p in pts if p["split"] != "val"]
+        test_files = {p["file"] for p in pts if p["split"] == "test"}
+        split_info = {"method": "index", "audit": audit}
+        split_detail = "按登记表分组，val 留出"
+    else:
+        if args.check_only:
+            ap.error("--check-only 需要 --index")
+        args.out = args.out or os.path.join(HERE, "results", "ep_ranging_eval.json")
+        every = 3 if args.test_every is None else args.test_every
+        if every < 2:
+            ap.error("抽样步长至少为 2")
+        pts, n_rows, missing = load_points(args.csv, args.data)
+        print(f"CSV {n_rows} 条，可评测 {len(pts)} 条（缺图/缺点击标注 {missing} 条）")
+        test_files = legacy_test_files(pts, every)
+        split_info = {"method": "pilot", "test_every": every}
+        split_detail = f"试采分层抽样，步长 {every}"
     if not pts:
         print("没有可评测的点：先用 collect_ranging_data.py 在图上点物体与地面接触点。")
         return
@@ -137,9 +183,15 @@ def main():
         by_file.setdefault(p["file"], []).append(p)
     files = sorted(by_file)
     for fn in files:
-        raw = open(by_file[fn][0]["img"], "rb").read()
+        with open(by_file[fn][0]["img"], "rb") as f:
+            raw = f.read()
         _, dmap = ml.depth_map(raw, colorize=False)
         h, w = dmap.shape[:2]
+        if args.index:
+            from PIL import Image
+            with Image.open(by_file[fn][0]["img"]) as img:
+                if (w, h) != img.size:
+                    ap.error(f"{fn} 深度图和贴地点原图大小不一致")
         for p in by_file[fn]:
             u = min(max(p["u"], 0), w - 1)
             v = min(max(p["v"], 0), h - 1)
@@ -149,18 +201,6 @@ def main():
             dv = v - h / 2.0
             p["z_fixed"] = f * CAM_H / dv if dv > 10 else None
 
-    # 按真实距离分层切分：每个距离组各留约 1/test_every 张测试，保证测试覆盖近/中/远
-    from collections import defaultdict
-    groups = defaultdict(list)
-    for p in pts:
-        groups[(p.get("surface", ""), round(p["gt"], 1))].append(p["file"])
-    test_files = set()
-    for key, fs in groups.items():
-        if len(fs) >= 2:
-            test_files.update(set(fs[:: args.test_every]))
-    if not test_files and len(files) >= 6:
-        test_files = set(files[:: args.test_every])
-    test_files = {f for f in test_files if f in files}
     train = [p for p in pts if p["file"] not in test_files]
     test = [p for p in pts if p["file"] in test_files]
     calib = {"n_files": len(files), "n_points": len(pts), "test_files": len(test_files)}
@@ -174,7 +214,7 @@ def main():
     print(res_a)
 
     results = {"dataset": "EP ranging", "n_files": len(files), "n_points": len(pts),
-               "split": {"train_points": len(train), "test_points": len(test), "test_every": args.test_every},
+               "split": {"train_points": len(train), "test_points": len(test), **split_info},
                "A_fixed_pinhole": res_a, "calibration": calib}
 
     if len(train) >= 5 and len(test) > 0:
@@ -214,13 +254,16 @@ def main():
         print("\n样本不足（训练点 <5 或测试点 0）：只报告 A；采集 ≥20 张后再拟合 B/C。")
         results["note"] = "样本不足，B/C 未拟合；当前数字仅作管线自检，不作结论"
 
-    os.makedirs(os.path.dirname(args.out), exist_ok=True)
-    json.dump(results, open(args.out, "w"), ensure_ascii=False, indent=2)
+    if len(files) < 20 or not args.index:
+        results["note"] = "试采抽样或有效图不足 20 张，仅供流程自检，不作正式结论"
+    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+    with open(args.out, "w", encoding="utf-8") as f:
+        json.dump(results, f, ensure_ascii=False, indent=2)
 
     # 同时输出可直接贴进周报的 Markdown 表
     md = [f"# EP 居家测距集评测（{time.strftime('%Y-%m-%d')}）", "",
           f"- 图片 {results['n_files']} 张 / 标注点 {results['n_points']} 条",
-          f"- 切分：训练 {results['split']['train_points']} 点，测试 {results['split']['test_points']} 点（每 {args.test_every} 张取 1 张测试）", ""]
+          f"- {split_detail}，训练 {len(train)} 点，测试 {len(test)} 点", ""]
     rows_md = [("A 固定针孔（现有假设）", results["A_fixed_pinhole"])]
     if "B_ground_calibrated" in results:
         rows_md.append(("B 地平面标定", results["B_ground_calibrated"]))
@@ -232,7 +275,8 @@ def main():
     if results.get("note"):
         md += ["", f"> {results['note']}"]
     md_path = os.path.splitext(args.out)[0] + ".md"
-    open(md_path, "w", encoding="utf-8").write("\n".join(md) + "\n")
+    with open(md_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(md) + "\n")
     print(f"\n已保存 {args.out} 和 {md_path}")
 
 

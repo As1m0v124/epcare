@@ -2605,6 +2605,17 @@ def get_rules(request: Request):
 @app.post("/api/rules")
 def add_rules(request: Request, payload: dict = Body(...)):
     u = require(request)
+    return save_rules(payload, u["username"])
+
+
+def _induce_rules(pairs):
+    try:
+        return ml.tidy_rules(pairs)
+    except RuntimeError as exc:
+        raise HTTPException(503, "本地模型归纳失败，原家庭版本未变") from exc
+
+
+def save_rules(payload, username):
     examples_raw = payload.get("examples", [])
     pairs = _parse_rule_pairs(examples_raw)
     if tidy.conflicting(pairs):
@@ -2612,7 +2623,7 @@ def add_rules(request: Request, payload: dict = Body(...)):
     if len(pairs) < 2:
         raise HTTPException(400, "至少给两条示例（以冒号或“放”分隔，如 降压药:床头柜）")
     household = str(payload.get("household") or "默认家庭").strip() or "默认家庭"
-    res = ml.tidy_rules(pairs)
+    res = _induce_rules(pairs)
     mapping = {o: p for o, p in pairs}
     acc, _, _ = _eval_mapping_acc(mapping, pairs)
     now_ts = db.now()
@@ -2631,7 +2642,7 @@ def add_rules(request: Request, payload: dict = Body(...)):
              res["rules"], acc, 1, f"初始归纳（{len(pairs)} 条示例）", now_ts))
         c.execute("INSERT INTO tidy_rule_models(version_id,model) VALUES(?,?)",
                   (version_row.lastrowid, res.get("model")))
-    db.audit(u["username"], "tidy_rules", res.get("model", ""))
+    db.audit(username, "tidy_rules", res.get("model", ""))
     return {"id": cur.lastrowid, "rules": res["rules"], "model": res.get("model", ""),
             "version": max_v + 1, "mapping": mapping}
 
@@ -2732,7 +2743,7 @@ def evolve_rules(request: Request, payload: dict = Body(...)):
     if not canary_passed and not force:
         raise HTTPException(409, f"影子金丝雀不通过：候选准确率 {new_acc:.2%} < 线上 {old_acc:.2%}")
 
-    res = ml.tidy_rules(list(cand_mapping.items()))
+    res = _induce_rules(list(cand_mapping.items()))
     now_ts = db.now()
     with db.conn() as c:
         max_v = c.execute(

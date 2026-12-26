@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Cache-Control" content="no-store">
 <title>EPCare · 居家地面巡检整理机器人</title>
-<link rel="stylesheet" href="/static/app.css?v=20261205g">
-<link rel="stylesheet" href="/static/tidy.css?v=20261226">
+<link rel="stylesheet" href="/static/app.css?v=20261226b">
+<link rel="stylesheet" href="/static/tidy.css?v=20261226b">
 </head>
 <body>
 
@@ -457,13 +457,14 @@
           <div class="tidy-inputs">
             <label>家庭与规则版本<select id="tidyProfile"></select></label>
             <label>物品<input id="tidyItem" value="空水瓶" list="tidyItems" maxlength="80" required></label>
-            <datalist id="tidyItems"><option>空水瓶</option><option>收纳包</option><option>小黑纸盒</option></datalist>
+            <datalist id="tidyItems"><option>空水瓶</option><option>收纳包</option><option>小黑纸盒</option><option>运动水瓶</option><option>帆布袋</option></datalist>
             <label>回放场景<select id="tidyCase"></select></label>
             <button class="btn-acc" type="submit">运行回放</button>
           </div>
           <div class="row between">
             <label class="small"><input id="tidyInfer" type="checkbox"> 无精确映射时尝试本地 Qwen</label>
             <button id="tidyCompare" class="btn-sm" type="button">对比甲乙预设</button>
+            <button id="tidyActive" class="btn-acc" type="button" hidden>对比甲乙生效规则</button>
           </div>
         </fieldset>
       </form>
@@ -768,7 +769,7 @@
 </div>
 
 <div id="toast"></div>
-<script src="/static/app.js?v=20261226"></script>
-<script src="/static/tidy.js?v=20261226"></script>
+<script src="/static/app.js?v=20261226b"></script>
+<script src="/static/tidy.js?v=20261226b"></script>
 </body>
 </html>

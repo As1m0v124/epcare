@@ -8,6 +8,7 @@
 
 | 类别 | 内容摘要 | 入口链接 |
 |---|---|---|
+| **12 月 26 日晚家庭对照** | Qwen4-35B 实际推断，运动回放。三批 56 次同类选区、24 次规则外复核，6 个归档检测标签。测距脚本支持按登记表分组 | [实验与复跑命令](docs/household_validation_20261226.md)、[原始问答](docs/lab_20261226_qwen/)、[测距核查](docs/ranging_capture_protocol.md)、[项目对话](agent-sessions/2026-12-26/codex-epcare-household-2026-12-26.md) |
 | **12 月 26 日独立联调** | 实验室本机已通过停车保护验证，版本待同步。双区回放 16 个用例符合预期 | [图文报告](docs/progress_report_20261226.md)、[逐例结果](docs/lab_20261226_replay.json)、[墙标复核](docs/lab_20261226_tags.csv)、[核图清单](docs/templates/ranging_review_20261205.csv) |
 | **12 月 24 日图文进度** | 4 场、11 条记录。两次指定区搬运完成，自主整理待测 | [进度与实拍](docs/progress_report_20261224.md)、[晚间复测](docs/lab_20261223_evening.md)、[采集协议](docs/ranging_capture_protocol.md)、[原图登记表](docs/templates/image_task_index.csv) |
 | **1 月 3 日真机验收与视频** | 靠墙 A/B 墙标已实测，区界和实际落点待量。元旦可用车补测 | [执行计划](docs/final_validation_plan_20261222.md)、[墙标试贴样张](docs/images/epcare-apriltag-ab-a4.svg)、[每日场地表](docs/templates/daily_lab_areas.csv)、[逐轮记录表](docs/templates/zone_trials.csv)、[与大模型的对话记录](agent-sessions/2026-12-22/codex-epcare-plan-2026-12-22.md) |

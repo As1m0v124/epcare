@@ -84,14 +84,14 @@ def _observe(ledger, item, x, y, *, first=False):
     return ledger.ingest_frame(robot_x, y, 0, [obs], verify_frustum=False)
 
 
-def replay(profile, item, zones, scenario="normal", predict=None):
+def replay(profile, item, zones, scenario="normal", predict=None, *, strategy="direct"):
     if scenario not in CASES:
         raise ValueError("未知回放场景")
     if scenario == "unknown":
         profile = replace(profile, mapping={item: "C"})
     if scenario == "conflict":
         profile = replace(profile, mapping={item: "A", f" {item} ": "B"})
-    decision = select_zone(profile, item, zones, predict)
+    decision = select_zone(profile, item, zones, predict, strategy=strategy)
     zone = decision["zone"]
     robot = SimulatedRobot(item, scenario)
     result = dict(mode="simulation", scenario=scenario, decision=decision,

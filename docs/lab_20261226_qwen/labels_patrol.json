@@ -1,0 +1,274 @@
+{
+  "mode": "archived_labels_only",
+  "source": "det_gdino_30.jsonl",
+  "frames": 30,
+  "label_counts": {
+    "cardboard box": 59,
+    "chair": 24,
+    "storage bag": 91,
+    "cable": 47,
+    "slippers": 1
+  },
+  "households": [
+    {
+      "profile": {
+        "household": "家庭甲",
+        "version": 1,
+        "mapping": {
+          "矿泉水瓶": "A",
+          "饮料瓶": "A",
+          "眼镜袋": "B",
+          "收纳袋": "B"
+        },
+        "summary": "矿泉水瓶和饮料瓶等瓶类物品放在A区，眼镜袋和收纳袋等袋类物品放在B区。",
+        "summary_model": "qwen4-35b-a3b",
+        "preset": false
+      },
+      "summary_prompt": "根据以下家庭示例，用一句中文归纳哪些类别的物品各放在哪个区。不要为其他物品编造规则。只输出一句话。\n{\"矿泉水瓶\": \"A\", \"饮料瓶\": \"A\", \"眼镜袋\": \"B\", \"收纳袋\": \"B\"}",
+      "rows": [
+        {
+          "label": "cable",
+          "calls": [
+            {
+              "prompt": "你做物品同类匹配。只从示例列表复制一个与待收物品同类、用途最接近的物品原名。同类可以有不同叫法。没有同类、规则冲突或无法判断时只输出 ?。只输出原名或 ?，禁止输出区域、解释或标点。\n{\"示例\": [\"矿泉水瓶\", \"饮料瓶\", \"眼镜袋\", \"收纳袋\"], \"待收物品\": \"cable\"}\n答案：",
+              "raw": "?",
+              "model": "qwen4-35b-a3b"
+            }
+          ],
+          "decision": {
+            "household": "家庭甲",
+            "version": 1,
+            "preset": false,
+            "item": "cable",
+            "summary_model": "qwen4-35b-a3b",
+            "model": "qwen4-35b-a3b",
+            "zone": null,
+            "source": "manual",
+            "reason": "家庭示例不足以确定收纳区，请人工确认"
+          }
+        },
+        {
+          "label": "cardboard box",
+          "calls": [
+            {
+              "prompt": "你做物品同类匹配。只从示例列表复制一个与待收物品同类、用途最接近的物品原名。同类可以有不同叫法。没有同类、规则冲突或无法判断时只输出 ?。只输出原名或 ?，禁止输出区域、解释或标点。\n{\"示例\": [\"矿泉水瓶\", \"饮料瓶\", \"眼镜袋\", \"收纳袋\"], \"待收物品\": \"cardboard box\"}\n答案：",
+              "raw": "?",
+              "model": "qwen4-35b-a3b"
+            }
+          ],
+          "decision": {
+            "household": "家庭甲",
+            "version": 1,
+            "preset": false,
+            "item": "cardboard box",
+            "summary_model": "qwen4-35b-a3b",
+            "model": "qwen4-35b-a3b",
+            "zone": null,
+            "source": "manual",
+            "reason": "家庭示例不足以确定收纳区，请人工确认"
+          }
+        },
+        {
+          "label": "chair",
+          "calls": [
+            {
+              "prompt": "你做物品同类匹配。只从示例列表复制一个与待收物品同类、用途最接近的物品原名。同类可以有不同叫法。没有同类、规则冲突或无法判断时只输出 ?。只输出原名或 ?，禁止输出区域、解释或标点。\n{\"示例\": [\"矿泉水瓶\", \"饮料瓶\", \"眼镜袋\", \"收纳袋\"], \"待收物品\": \"chair\"}\n答案：",
+              "raw": "?",
+              "model": "qwen4-35b-a3b"
+            }
+          ],
+          "decision": {
+            "household": "家庭甲",
+            "version": 1,
+            "preset": false,
+            "item": "chair",
+            "summary_model": "qwen4-35b-a3b",
+            "model": "qwen4-35b-a3b",
+            "zone": null,
+            "source": "manual",
+            "reason": "家庭示例不足以确定收纳区，请人工确认"
+          }
+        },
+        {
+          "label": "slippers",
+          "calls": [
+            {
+              "prompt": "你做物品同类匹配。只从示例列表复制一个与待收物品同类、用途最接近的物品原名。同类可以有不同叫法。没有同类、规则冲突或无法判断时只输出 ?。只输出原名或 ?，禁止输出区域、解释或标点。\n{\"示例\": [\"矿泉水瓶\", \"饮料瓶\", \"眼镜袋\", \"收纳袋\"], \"待收物品\": \"slippers\"}\n答案：",
+              "raw": "?",
+              "model": "qwen4-35b-a3b"
+            }
+          ],
+          "decision": {
+            "household": "家庭甲",
+            "version": 1,
+            "preset": false,
+            "item": "slippers",
+            "summary_model": "qwen4-35b-a3b",
+            "model": "qwen4-35b-a3b",
+            "zone": null,
+            "source": "manual",
+            "reason": "家庭示例不足以确定收纳区，请人工确认"
+          }
+        },
+        {
+          "label": "storage bag",
+          "calls": [
+            {
+              "prompt": "你做物品同类匹配。只从示例列表复制一个与待收物品同类、用途最接近的物品原名。同类可以有不同叫法。没有同类、规则冲突或无法判断时只输出 ?。只输出原名或 ?，禁止输出区域、解释或标点。\n{\"示例\": [\"矿泉水瓶\", \"饮料瓶\", \"眼镜袋\", \"收纳袋\"], \"待收物品\": \"storage bag\"}\n答案：",
+              "raw": "收纳袋",
+              "model": "qwen4-35b-a3b"
+            },
+            {
+              "prompt": "家庭收纳规律如下。\n矿泉水瓶和饮料瓶等瓶类物品放在A区，眼镜袋和收纳袋等袋类物品放在B区。\n请只回答收纳区的字母。如果没有规定，请回答 ?。\n收纳袋应该放在哪个区？\n",
+              "raw": "B",
+              "model": "qwen4-35b-a3b"
+            }
+          ],
+          "decision": {
+            "household": "家庭甲",
+            "version": 1,
+            "preset": false,
+            "item": "storage bag",
+            "summary_model": "qwen4-35b-a3b",
+            "model": "qwen4-35b-a3b",
+            "zone": "B",
+            "source": "model",
+            "reason": null,
+            "reference_item": "收纳袋",
+            "summary_verified": true
+          }
+        }
+      ]
+    },
+    {
+      "profile": {
+        "household": "家庭乙",
+        "version": 1,
+        "mapping": {
+          "矿泉水瓶": "B",
+          "饮料瓶": "B",
+          "眼镜袋": "A",
+          "收纳袋": "A"
+        },
+        "summary": "矿泉水瓶和饮料瓶等瓶类物品放在B区，眼镜袋和收纳袋等袋类物品放在A区。",
+        "summary_model": "qwen4-35b-a3b",
+        "preset": false
+      },
+      "summary_prompt": "根据以下家庭示例，用一句中文归纳哪些类别的物品各放在哪个区。不要为其他物品编造规则。只输出一句话。\n{\"矿泉水瓶\": \"B\", \"饮料瓶\": \"B\", \"眼镜袋\": \"A\", \"收纳袋\": \"A\"}",
+      "rows": [
+        {
+          "label": "cable",
+          "calls": [
+            {
+              "prompt": "你做物品同类匹配。只从示例列表复制一个与待收物品同类、用途最接近的物品原名。同类可以有不同叫法。没有同类、规则冲突或无法判断时只输出 ?。只输出原名或 ?，禁止输出区域、解释或标点。\n{\"示例\": [\"矿泉水瓶\", \"饮料瓶\", \"眼镜袋\", \"收纳袋\"], \"待收物品\": \"cable\"}\n答案：",
+              "raw": "?",
+              "model": "qwen4-35b-a3b"
+            }
+          ],
+          "decision": {
+            "household": "家庭乙",
+            "version": 1,
+            "preset": false,
+            "item": "cable",
+            "summary_model": "qwen4-35b-a3b",
+            "model": "qwen4-35b-a3b",
+            "zone": null,
+            "source": "manual",
+            "reason": "家庭示例不足以确定收纳区，请人工确认"
+          }
+        },
+        {
+          "label": "cardboard box",
+          "calls": [
+            {
+              "prompt": "你做物品同类匹配。只从示例列表复制一个与待收物品同类、用途最接近的物品原名。同类可以有不同叫法。没有同类、规则冲突或无法判断时只输出 ?。只输出原名或 ?，禁止输出区域、解释或标点。\n{\"示例\": [\"矿泉水瓶\", \"饮料瓶\", \"眼镜袋\", \"收纳袋\"], \"待收物品\": \"cardboard box\"}\n答案：",
+              "raw": "?",
+              "model": "qwen4-35b-a3b"
+            }
+          ],
+          "decision": {
+            "household": "家庭乙",
+            "version": 1,
+            "preset": false,
+            "item": "cardboard box",
+            "summary_model": "qwen4-35b-a3b",
+            "model": "qwen4-35b-a3b",
+            "zone": null,
+            "source": "manual",
+            "reason": "家庭示例不足以确定收纳区，请人工确认"
+          }
+        },
+        {
+          "label": "chair",
+          "calls": [
+            {
+              "prompt": "你做物品同类匹配。只从示例列表复制一个与待收物品同类、用途最接近的物品原名。同类可以有不同叫法。没有同类、规则冲突或无法判断时只输出 ?。只输出原名或 ?，禁止输出区域、解释或标点。\n{\"示例\": [\"矿泉水瓶\", \"饮料瓶\", \"眼镜袋\", \"收纳袋\"], \"待收物品\": \"chair\"}\n答案：",
+              "raw": "?",
+              "model": "qwen4-35b-a3b"
+            }
+          ],
+          "decision": {
+            "household": "家庭乙",
+            "version": 1,
+            "preset": false,
+            "item": "chair",
+            "summary_model": "qwen4-35b-a3b",
+            "model": "qwen4-35b-a3b",
+            "zone": null,
+            "source": "manual",
+            "reason": "家庭示例不足以确定收纳区，请人工确认"
+          }
+        },
+        {
+          "label": "slippers",
+          "calls": [
+            {
+              "prompt": "你做物品同类匹配。只从示例列表复制一个与待收物品同类、用途最接近的物品原名。同类可以有不同叫法。没有同类、规则冲突或无法判断时只输出 ?。只输出原名或 ?，禁止输出区域、解释或标点。\n{\"示例\": [\"矿泉水瓶\", \"饮料瓶\", \"眼镜袋\", \"收纳袋\"], \"待收物品\": \"slippers\"}\n答案：",
+              "raw": "?",
+              "model": "qwen4-35b-a3b"
+            }
+          ],
+          "decision": {
+            "household": "家庭乙",
+            "version": 1,
+            "preset": false,
+            "item": "slippers",
+            "summary_model": "qwen4-35b-a3b",
+            "model": "qwen4-35b-a3b",
+            "zone": null,
+            "source": "manual",
+            "reason": "家庭示例不足以确定收纳区，请人工确认"
+          }
+        },
+        {
+          "label": "storage bag",
+          "calls": [
+            {
+              "prompt": "你做物品同类匹配。只从示例列表复制一个与待收物品同类、用途最接近的物品原名。同类可以有不同叫法。没有同类、规则冲突或无法判断时只输出 ?。只输出原名或 ?，禁止输出区域、解释或标点。\n{\"示例\": [\"矿泉水瓶\", \"饮料瓶\", \"眼镜袋\", \"收纳袋\"], \"待收物品\": \"storage bag\"}\n答案：",
+              "raw": "收纳袋",
+              "model": "qwen4-35b-a3b"
+            },
+            {
+              "prompt": "家庭收纳规律如下。\n矿泉水瓶和饮料瓶等瓶类物品放在B区，眼镜袋和收纳袋等袋类物品放在A区。\n请只回答收纳区的字母。如果没有规定，请回答 ?。\n收纳袋应该放在哪个区？\n",
+              "raw": "A",
+              "model": "qwen4-35b-a3b"
+            }
+          ],
+          "decision": {
+            "household": "家庭乙",
+            "version": 1,
+            "preset": false,
+            "item": "storage bag",
+            "summary_model": "qwen4-35b-a3b",
+            "model": "qwen4-35b-a3b",
+            "zone": "A",
+            "source": "model",
+            "reason": null,
+            "reference_item": "收纳袋",
+            "summary_verified": true
+          }
+        }
+      ]
+    }
+  ]
+}

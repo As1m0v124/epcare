@@ -191,6 +191,17 @@ nav a.on {
   font-weight: 600;
 }
 
+@media (max-width: 620px) {
+  header { padding: 8px 12px; gap: 6px; flex-wrap: wrap; }
+  .header-right { gap: 5px; }
+  .layout, .layout.aside-hidden { grid-template-columns: minmax(0, 1fr); padding: 10px; gap: 8px; }
+  nav { position: static; flex-direction: row; overflow-x: auto; min-width: 0; padding-bottom: 4px; }
+  nav a { flex: none; white-space: nowrap; }
+  nav .nav-group { display: none; }
+  .layout.aside-open aside { max-width: calc(100vw - 28px); }
+  #v-rules .grid > *, #v-rules .row > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+}
+
 main { min-width: 0; }
 .view { display: none; }
 .view.on { display: block; }

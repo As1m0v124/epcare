@@ -1,5 +1,6 @@
 """登录后的双区管理和离线联调入口。无真机执行路径。"""
 import json
+import os
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
@@ -74,6 +75,13 @@ def _resolve(req):
     return profile, zones
 
 
+def _inference(req):
+    if not req.infer:
+        return {}
+    return dict(predict=ml.predict_tidy_zone,
+                strategy="verified" if os.environ.get("EPCARE_TIDY_QWEN_PORT") else "direct")
+
+
 def build_router(require):
     router = APIRouter(prefix="/api/tidy")
 
@@ -88,6 +96,7 @@ def build_router(require):
                                  "WHERE active=1 ORDER BY household"):
                 profiles.append(dict(row, preset=False))
         return dict(revision=revision, zones=zones, tags=TAGS, profiles=profiles,
+                    local_qwen=bool(os.environ.get("EPCARE_TIDY_QWEN_PORT")),
                     cases=CASES, editable=user["role"] in ("caregiver", "admin"))
 
     @router.put("/zones")
@@ -110,7 +119,9 @@ def build_router(require):
     def choose(request: Request, req: Choice):
         require(request)
         profile, zones = _resolve(req)
-        decision = select_zone(profile, req.item, zones, ml.predict_tidy_zone if req.infer else None)
+        decision = select_zone(profile, req.item, zones, **_inference(req))
+        if req.infer:
+            _resolve(req)  # Reject stale versions if the layout changed during generation.
         return dict(revision=req.revision, decision=decision)
 
     @router.post("/replay")
@@ -119,8 +130,9 @@ def build_router(require):
         if req.scenario not in CASES:
             raise HTTPException(400, "未知回放场景")
         profile, zones = _resolve(req)
-        result = replay(profile, req.item, zones, req.scenario,
-                        ml.predict_tidy_zone if req.infer else None)
-        return dict(revision=req.revision, zones=zones, **result)
+        result = replay(profile, req.item, zones, req.scenario, **_inference(req))
+        if req.infer:
+            _resolve(req)
+        return dict(revision=req.revision, zones=zones, summary=profile.summary, **result)
 
     return router

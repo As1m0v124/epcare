@@ -111,6 +111,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(web, "ctrl", forbidden)
     monkeypatch.delenv("LLM_API_BASE", raising=False)
     monkeypatch.delenv("ENABLE_LLM", raising=False)
+    monkeypatch.delenv("EPCARE_TIDY_QWEN_PORT", raising=False)
     with TestClient(web.app) as c:
         yield c
 
@@ -122,6 +123,69 @@ def login(client, user, role):
 def trial(**kwargs):
     return {**dict(household="家庭甲", preset=True, version=1,
                    revision=0, item="空水瓶"), **kwargs}
+
+
+def test_loopback_rules_and_replay(client, monkeypatch):
+    from backend import tidy_local
+    from backend.tidy import DEMO_EXAMPLES
+
+    login(client, "review", "caregiver")
+    monkeypatch.setenv("EPCARE_TIDY_QWEN_PORT", "18888")
+    monkeypatch.setenv("LLM_API_BASE", "https://invalid.example/v1")
+    monkeypatch.setattr(web.ml, "_openai_compat_rules", forbidden)
+    monkeypatch.setattr(web.ml, "_local_completion", forbidden)
+    calls = []
+
+    def complete(port, prompt, summary=False):
+        assert str(port) == "18888"
+        calls.append(prompt)
+        if summary:
+            return "瓶放 A，袋放 B。", tidy_local.MODEL
+        if "瓶放 A，袋放 B。" in prompt:
+            assert "矿泉水瓶" in prompt and "空水瓶" not in prompt
+            return "A", tidy_local.MODEL
+        assert '"A"' not in prompt and '"B"' not in prompt
+        return ("?" if "遥控器" in prompt else "矿泉水瓶"), tidy_local.MODEL
+
+    monkeypatch.setattr(tidy_local, "complete", complete)
+    body = dict(household="家庭甲", examples=[f"{k}:{v}" for k, v in DEMO_EXAMPLES["家庭甲"].items()])
+    saved = client.post("/api/rules", json=body).json()
+    assert saved["model"] == tidy_local.MODEL
+    assert "空水瓶" not in calls[0]
+    assert client.get("/api/tidy/setup").json()["local_qwen"]
+
+    def run(item):
+        return client.post("/api/tidy/replay", json=trial(preset=False, infer=True, item=item))
+
+    assert run("饮料瓶").json()["decision"]["source"] == "mapping"
+    assert len(calls) == 1
+    r = run("空水瓶").json()
+    assert r["outcome"] == "completed" and r["ledger"]["zone"] == "A"
+    assert r["decision"]["source"] == "model"
+    assert r["decision"]["reference_item"] == "矿泉水瓶"
+    assert r["decision"]["summary_verified"] is True
+    assert r["summary"] == saved["rules"]
+    unknown = run("遥控器").json()
+    assert unknown["decision"]["source"] == "manual" and not unknown["commands"]
+    assert unknown["decision"]["model"] == tidy_local.MODEL
+
+    def unavailable(*args, **kwargs):
+        raise OSError("service down")
+
+    monkeypatch.setattr(tidy_local, "complete", unavailable)
+    assert client.post("/api/rules", json=body).status_code == 503
+    err = run("空水瓶").json()
+    assert err["decision"]["version"] == 1 and not err["commands"]
+    assert err["decision"]["model"] is None
+    assert run("饮料瓶").json()["decision"]["zone"] == "A"
+
+    def update_during_inference(*args):
+        with db.conn() as c:
+            c.execute("UPDATE rule_versions SET active=0")
+        return "A", tidy_local.MODEL
+
+    monkeypatch.setattr(tidy_local, "complete", update_during_inference)
+    assert run("空水瓶").status_code == 409
 
 
 def test_permissions_and_layout_revisions(client):

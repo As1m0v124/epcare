@@ -422,6 +422,15 @@ def tidy_rules(examples):
       2. 若 ENABLE_LLM=1，回退本地 Qwen2.5-3B；
       3. 其余或失败时回退确定性规则归纳，确保离线与单测 100% 稳定。
     """
+    port = os.environ.get("EPCARE_TIDY_QWEN_PORT")
+    if port:
+        from . import tidy_local
+        # Explicit experiment mode. Never activate a fallback rule as a model result.
+        try:
+            rules, model = tidy_local.complete(port, tidy_local.summary_prompt(examples), summary=True)
+        except (ValueError, OSError) as exc:
+            raise RuntimeError("本地 Qwen 归纳失败，保留原家庭版本") from exc
+        return {"rules": rules, "model": model}
     api_base = os.environ.get("LLM_API_BASE", "").strip()
     if api_base:
         model_name = os.environ.get("LLM_MODEL_NAME", "qwen4-35b-a3b").strip() or "qwen4-35b-a3b"
@@ -459,6 +468,10 @@ def _llm_rules(examples):
 
 def predict_tidy_zone(prompt):
     """只复用已配置的本地 Qwen，不调用外部服务或把规则回退标为推断。"""
+    port = os.environ.get("EPCARE_TIDY_QWEN_PORT")
+    if port:
+        from . import tidy_local
+        return tidy_local.complete(port, prompt)
     if os.environ.get("ENABLE_LLM") != "1" or not os.path.isdir(QWEN_DIR):
         raise RuntimeError("本地 Qwen 未配置")
     return _local_completion(prompt, zone=True)

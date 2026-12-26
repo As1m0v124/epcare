@@ -1,0 +1,82 @@
+[
+  {
+    "revision": 0,
+    "zones": {
+      "A": {
+        "name": "左侧收纳区",
+        "enabled": true
+      },
+      "B": {
+        "name": "右侧收纳区",
+        "enabled": true
+      }
+    },
+    "summary": "矿泉水瓶和饮料瓶等瓶子类物品放在A区，眼镜袋和收纳袋等袋类物品放在B区。",
+    "mode": "simulation",
+    "scenario": "normal",
+    "decision": {
+      "household": "家庭甲",
+      "version": 1,
+      "preset": false,
+      "item": "小黑纸盒",
+      "summary_model": "qwen4-35b-a3b",
+      "model": "qwen4-35b-a3b",
+      "zone": null,
+      "source": "manual",
+      "reason": "家庭示例不足以确定收纳区，请人工确认"
+    },
+    "outcome": "review",
+    "steps": [
+      {
+        "stage": "选区",
+        "ok": false,
+        "detail": "家庭示例不足以确定收纳区，请人工确认"
+      }
+    ],
+    "ledger": {
+      "status": "unchanged"
+    },
+    "commands": [],
+    "distances_m": []
+  },
+  {
+    "revision": 0,
+    "zones": {
+      "A": {
+        "name": "左侧收纳区",
+        "enabled": true
+      },
+      "B": {
+        "name": "右侧收纳区",
+        "enabled": true
+      }
+    },
+    "summary": "眼镜袋和收纳袋等物品放在A区，矿泉水瓶和饮料瓶等物品放在B区。",
+    "mode": "simulation",
+    "scenario": "normal",
+    "decision": {
+      "household": "家庭乙",
+      "version": 1,
+      "preset": false,
+      "item": "小黑纸盒",
+      "summary_model": "qwen4-35b-a3b",
+      "model": "qwen4-35b-a3b",
+      "zone": null,
+      "source": "manual",
+      "reason": "家庭示例不足以确定收纳区，请人工确认"
+    },
+    "outcome": "review",
+    "steps": [
+      {
+        "stage": "选区",
+        "ok": false,
+        "detail": "家庭示例不足以确定收纳区，请人工确认"
+      }
+    ],
+    "ledger": {
+      "status": "unchanged"
+    },
+    "commands": [],
+    "distances_m": []
+  }
+]

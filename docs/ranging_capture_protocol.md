@@ -66,12 +66,21 @@ ai312/bin/python scripts/collect_ranging_data.py --out data/ep_ranging --n 200 \
 
 ## 五、采完评测
 
+12 月 26 日起，正式评测可直接使用共用原图登记表。把[预填的 30 行历史记录](templates/image_task_index_20261205.csv)复制到实验数据目录作为起点，和新图合并时按文件名去重。预填行均为待核，核完再填状态。正式测距需要原图、相机姿态记录和现场测量依据。
+
+- `--data` 目录下放 `images/` 和 `measurements.csv`。两张表的 `file` 使用相对 `images/` 的路径，可带 `images/` 前缀。多批次同名文件需保留批次子目录。测量表每行对应一件物品，留存原始记录，另用清理过的副本参加评测。
+- 同一机位与摆放条件下的相邻帧用同一 `scene_id`。一次连续拍摄用同一 `batch_id`。在看效果前填好 `split`，使用 `train` 标定、`val` 调参、`test` 独立测试。同一场景或同一批次均不能跨组。
+- 只要三项中有一项标为“有效”，[校验程序](../scripts/ranging_index.py)就检查原图、编号、分组和解码后的重复像素。测距单独按“有效”状态检查地面、光照、真实距离、贴地点及点数。相似机位、接触点是否准确和标注本身的真实性仍要人工核查。检测和找物标注质量另验。
+
 ```bash
-# 先停掉在线服务，避免和 MPS 抢（或加 --cpu 慢一点）
-ai312/bin/python scripts/eval_ep_ranging.py
+# 仅读表、核图并列出四种条件的有效数和总缺口，不加载权重
+python -m scripts.eval_ep_ranging --data data/ep_ranging --index data/ep_ranging/image_task_index.csv --check-only
+
+# 核实分组后跑模型。请为每次评测使用新的输出文件名
+python -m scripts.eval_ep_ranging --data data/ep_ranging --index data/ep_ranging/image_task_index.csv --out results/ep_ranging_indexed_01.json
 ```
 
-输出 `results/ep_ranging_eval.json`，对比：
+正式模式保留每组原图编号，验证集不参加拟合或最终打分。输出 JSON 和同名 Markdown 报告，比较以下方法。
 
 | 方法 | 说明 |
 |---|---|
@@ -79,7 +88,7 @@ ai312/bin/python scripts/eval_ep_ranging.py
 | B 地平面标定 | 拟合 `Z = a/(v - y_h)`，等价于标定相机高度/俯仰 |
 | C 深度标定 | 拟合 `1/Z = a*disparity + b`（Depth Anything V2 相对深度） |
 
-评测指标为 AbsRel、RMSE、δ1（`max(est/gt, gt/est) < 1.25`）。按场景和批次分组，同一场景的相邻帧随原图统一划分，三项任务沿用相同分组。[当前评测脚本](../scripts/eval_ep_ranging.py#L152-L165)按地面和距离分层抽样，尚未读取登记表的 `split`。正式评测前须使实际划分与登记表一致，并排查跨组重复。
+评测指标为 AbsRel、RMSE、δ1（`max(est/gt, gt/est) < 1.25`）。[评测脚本](../scripts/eval_ep_ranging.py)不传 `--index` 时仍沿用旧的分层试采模式，不能据此认定正式数据已隔离。检查报告中每种方法实际参与计算的点数，记录无法预测的情况。
 **样本 <20 张时只作管线自检，不写结论。**
 
 ## 六、数据纪律（避免白采）

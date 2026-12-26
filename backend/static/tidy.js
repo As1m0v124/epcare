@@ -6,6 +6,9 @@ window.tidyPanel = (() => {
   const profile = $('#tidyProfile');
   const scenario = $('#tidyCase');
   const saveFile = $('#tidyExport');
+  const activeButton = $('#tidyActive');
+  const activeHomes = () => ['家庭甲', '家庭乙'].map(name =>
+    setup.profiles.find(p => !p.preset && p.household === name));
   const zones = ['A', 'B'];
   let setup, results = [], epoch = 0, dirty = false;
 
@@ -64,16 +67,22 @@ window.tidyPanel = (() => {
       const data = await api('/api/tidy/setup');
       if (id !== epoch) return;
       setup = data;
+      activeButton.hidden = !activeHomes().every(Boolean);
+      if (!current && setup.local_qwen && !activeButton.hidden) {
+        $('#tidyInfer').checked = true;
+      }
       profile.replaceChildren(...data.profiles.map(p => new Option(
         p.household + (p.preset ? ' · 预设' : ' · 当前') + ' v' + p.version,
         JSON.stringify([p.preset, p.household]))));
       if ([...profile.options].some(o => o.value === current)) profile.value = current;
+      else if (setup.local_qwen && !activeButton.hidden) profile.value = JSON.stringify([false, '家庭甲']);
       scenario.replaceChildren(...Object.entries(data.cases).map(([k, v]) => new Option(v, k)));
       for (const key of zones) {
         $('#tidyName' + key).value = data.zones[key].name;
         $('#tidyEnabled' + key).checked = data.zones[key].enabled;
       }
-      clear('预设用于规则对照。小黑纸盒的去向仅作演示。' +
+      clear((setup.local_qwen ? '生效规则由本机 Qwen 从家庭示例归纳。预设对照单独统计。' :
+        '预设用于规则对照。小黑纸盒的去向仅作演示。') +
         (setup.editable ? '' : ' 当前账号仅可查看区域设置。'));
     } catch (e) {
       if (id === epoch) clear(explain(e));
@@ -98,8 +107,15 @@ window.tidyPanel = (() => {
       steps.append(li);
     });
     const ledger = {unchanged: '账本未改', placed: '已记录模拟落点', needs_review: '位置待核'};
-    box.append(head, node('div', [source, d.model, ledger[r.ledger.status]].filter(Boolean).join(' · '), 'small'),
-      steps, node('div', r.steps.at(-1).detail, 'small'));
+    box.append(head, node('div', [source, d.model, ledger[r.ledger.status]].filter(Boolean).join(' · '), 'small'));
+    if (!d.preset && r.summary) {
+      box.append(node('div', [d.summary_model, r.summary].filter(Boolean).join(' · '), 'tidy-rule'));
+    }
+    if (d.reference_item) {
+      box.append(node('div', '匹配示例「' + d.reference_item + '」 · ' +
+        (d.summary_verified ? '归纳规则与示例一致' : '请核对归纳规则'), 'small'));
+    }
+    box.append(steps, node('div', r.steps.at(-1).detail, 'small'));
     return box;
   }
 
@@ -108,10 +124,11 @@ window.tidyPanel = (() => {
     const item = $('#tidyItem').value.trim();
     if (!item) return clear('请填写物品名。');
     const id = ++epoch;
-    const list = compare ? setup.profiles.filter(p => p.preset) : [setup.profiles[profile.selectedIndex]];
+    const list = compare === 'active' ? activeHomes() : compare === 'preset'
+      ? setup.profiles.filter(p => p.preset) : [setup.profiles[profile.selectedIndex]];
     const args = {item, infer: $('#tidyInfer').checked, revision: setup.revision, scenario: scenario.value};
     busy(true);
-    clear('正在回放…');
+    clear(compare === 'active' ? '正在核对两户生效规则…' : '正在回放…');
     try {
       const next = [];
       for (const p of list) {
@@ -123,7 +140,7 @@ window.tidyPanel = (() => {
       results = next;
       displayMap();
       $('#tidyTrace').replaceChildren(...results.map(trace));
-      status.textContent = (compare ? '甲乙预设对照' : '单次回放') + ' · ' +
+      status.textContent = (compare === 'active' ? '甲乙生效规则对照' : compare ? '甲乙预设对照' : '单次回放') + ' · ' +
         setup.cases[args.scenario] + ' · 仅写入临时账本';
       saveFile.disabled = false;
     } catch (e) {
@@ -134,7 +151,8 @@ window.tidyPanel = (() => {
   }
 
   $('#tidyRun').onsubmit = e => { e.preventDefault(); simulate(false); };
-  $('#tidyCompare').onclick = () => simulate(true);
+  $('#tidyCompare').onclick = () => simulate('preset');
+  activeButton.onclick = () => simulate('active');
   $('#tidyRun').oninput = () => clear('参数已更改，请重新回放。');
   $('#tidyRefresh').onclick = () => refresh(true);
   $('#tidyZones').oninput = () => {
@@ -167,6 +185,7 @@ window.tidyPanel = (() => {
   function reset() {
     ++epoch;
     setup = undefined;
+    activeButton.hidden = true;
     dirty = false;
     profile.replaceChildren();
     $('#tidyRun').reset();

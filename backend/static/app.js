@@ -1548,6 +1548,11 @@ async function remoteFind() {
 }
 
 // ---------- Rules (TidyBot Evolution) ----------
+function ruleText(value) {
+  const span = document.createElement('span');
+  span.textContent = String(value ?? '');
+  return span.innerHTML.replace(/\n/g, '<br>');
+}
 async function loadRules() {
   window.tidyPanel?.refresh();
   const hh = ($('#ruleHouse') && $('#ruleHouse').value.trim()) || '默认家庭';
@@ -1557,18 +1562,18 @@ async function loadRules() {
       api('/api/rules/evolution?household=' + encodeURIComponent(hh)),
     ]);
     $('#ruleList').innerHTML = rules.length
-      ? rules.map(r => `<div class="subpanel" style="margin-bottom:8px"><div class="small">${r.created} · ${r.household}</div><div>${r.rules_text.replace(/\n/g, '<br>')}</div></div>`).join('')
+      ? rules.map(r => `<div class="subpanel" style="margin-bottom:8px"><div class="small">${r.created} · ${ruleText(r.household)}</div><div>${ruleText(r.rules_text)}</div></div>`).join('')
       : '还没有规则';
     const corrs = evo.corrections || [];
     $('#corrList').innerHTML = corrs.length ? corrs.map(c => {
       const badge = c.seen_count >= 3 ? `<span class="chip ok">硬规则 Seen ${c.seen_count}x</span>` : `<span class="chip">Seen ${c.seen_count}x</span>`;
-      return `<div style="margin:4px 0">${badge} <b>${c.item}</b> ${c.predicted_place ? '(' + c.predicted_place + ' → ' : ''}<b>${c.correct_place}</b>${c.predicted_place ? ')' : ''}</div>`;
+      return `<div style="margin:4px 0">${badge} <b>${ruleText(c.item)}</b> ${c.predicted_place ? '(' + ruleText(c.predicted_place) + ' → ' : ''}<b>${ruleText(c.correct_place)}</b>${c.predicted_place ? ')' : ''}</div>`;
     }).join('') : '暂无纠偏样本';
     const vers = evo.versions || [];
     $('#ruleVersions').innerHTML = vers.length ? vers.map(v => {
       const tag = v.active ? `<span class="chip ok">ACTIVE v${v.version}</span>` : `<span class="chip">v${v.version}</span> <button class="btn-sm" onclick="rollbackRule(${v.id})">一键回滚</button>`;
-      const acc = v.canary_acc != null ? ` · 准确率 ${(v.canary_acc * 100).toFixed(1)}%` : '';
-      return `<div class="subpanel" style="margin-bottom:8px"><div>${tag}${acc} <span class="small">${v.created}</span></div><div class="small">${v.note || ''}</div><div>${(v.rules_text || '').replace(/\n/g, '<br>')}</div></div>`;
+      const acc = v.canary_acc != null ? ` · 已知映射符合率 ${(v.canary_acc * 100).toFixed(1)}%` : '';
+      return `<div class="subpanel" style="margin-bottom:8px"><div>${tag}${acc} <span class="small">${v.created}</span></div><div class="small">${ruleText(v.note)}</div><div>${ruleText(v.rules_text)}</div></div>`;
     }).join('') : '还没有版本化规则';
   } catch (_) {}
 }
@@ -1576,7 +1581,7 @@ async function induceRules() {
   const lines = $('#ruleEx').value.split('\n').map(s => s.trim()).filter(Boolean);
   try {
     const r = await api('/api/rules', { method: 'POST', body: JSON.stringify({ examples: lines, household: $('#ruleHouse').value || '默认家庭' }) });
-    $('#ruleResult').innerHTML = `<div class="chip">${r.model} · v${r.version || 1}</div><div>${r.rules.replace(/\n/g, '<br>')}</div>`;
+    $('#ruleResult').innerHTML = `<div class="chip">${ruleText(r.model)} · v${r.version || 1}</div><div>${ruleText(r.rules)}</div>`;
     loadRules();
   } catch (e) { toast('归纳失败：' + e.message); }
 }

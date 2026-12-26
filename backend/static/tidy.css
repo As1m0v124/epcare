@@ -21,6 +21,8 @@
 #tidyMap span, #tidyStatus, #tidyTrace strong { overflow-wrap: anywhere; }
 #tidyMap small { display: block; margin-top: 4px; color: var(--muted); }
 #tidyTrace > div { margin: 10px 0; }
+#tidyActive[hidden] { display: none; }
+#tidyTrace .tidy-rule { margin-top: 8px; line-height: 1.6; overflow-wrap: anywhere; font-size: 13px; }
 #tidyTrace ol {
   display: flex; flex-wrap: wrap; gap: 6px; padding: 0;
   margin: 10px 0; list-style: none;

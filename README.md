@@ -1,7 +1,8 @@
 # EPCare · 基于 RoboMaster EP 的居家地面巡检整理机器人
 
 > **毕设题目**：基于单目深度估计、开放词汇视觉定位与大模型偏好归纳的居家地面巡检整理机器人系统设计与实现  
-> **最后梳理**　2026 年 12 月 26 日。本分支 99 项离线测试通过，主线既有记录为 70 项。双区回放结果见下方入口。
+> **最后梳理**　2026 年 12 月 26 日晚。本分支 132 项离线测试通过，主线既有记录为 70 项。结果按版本分列。
+> **最新实验**　[本机 Qwen 双区实验与逐条证据](docs/household_validation_20261226.md)覆盖 28 个新名称和 12 个未覆盖名称，运动为软件模拟。正式测距可使用[登记表分组](docs/ranging_capture_protocol.md#五采完评测)。
 > **审阅导航**　[12 月 24 日图文进度](docs/progress_report_20261224.md) · [12 月 22 日图文周报](docs/progress_report_20261222.md) · [PDF 版](docs/progress_report_20261222.pdf) · [项目索引](PROJECT_INDEX.md) · [12 月 15 日技术报告](docs/progress_report_20261215.md)
 
 **12 月 26 日独立联调**　项目负责人确认实验室本机通过停车保护真机验证，复验代码暂未上传。本分支新增[双区回放与实拍复核](docs/progress_report_20261226.md)。执行 `python -m scripts.serve_tidy_demo` 后打开[本机联调页](http://127.0.0.1:18826/#tidy)，可演练同物换区与中止处理。回放数据不计入真机验收。导师已同意[三项实验共用原图、分别计数](docs/ranging_capture_protocol.md)。
