@@ -1,0 +1,9 @@
+file,phase,opencv,expected,decoded_x_px,missing,unexpected,result,note
+01_tags_std_pose_vis.jpg,空载参考,5.0.0,,,,,排除,已绘制标注，排除
+02_box_in_zone_A.jpg,小黑盒放置后,5.0.0,0 1,0@305.8 1@517.0,,,相符,双标无遮挡
+03_bottle_carry_tags.jpg,携瓶途中,5.0.0,0 1,0@402.8 1@625.0,,,相符,瓶盖靠近 A，B 靠近右画沿
+04_bottle_and_box_AB.jpg,两物放置后,5.0.0,0 1,0@34.0 1@285.0,,,相符,A 靠近左画沿
+05_tidy2_memory_arrived.jpg,折返找物,5.0.0,,,,,相符,画面内无墙标
+06_fast_grasp_8s59_lifted.jpg,夹起空瓶,5.0.0,,,,,相符,画面内无墙标
+07_verify_start_to_A_16s52.jpg,BA02 放置后,5.0.0,0 1,1@413.2,0,,漏检,瓶口与 A 标下缘重叠
+08_verify_A_to_B_19s89.jpg,TAB01 放置后,5.0.0,0 1,0@160.2,1,,漏检,瓶盖与 B 标右下部重叠

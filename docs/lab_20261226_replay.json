@@ -1,0 +1,303 @@
+{
+  "mode": "simulation",
+  "passed": 16,
+  "total": 16,
+  "trials": [
+    {
+      "household": "家庭甲",
+      "version": 1,
+      "item": "空水瓶",
+      "scenario": "normal",
+      "source": "mapping",
+      "expected_zone": "A",
+      "zone": "A",
+      "last_stage": "返航",
+      "detail": "回到仿真原点",
+      "outcome": "completed",
+      "ledger": "placed",
+      "checks": [
+        "SAT",
+        "SAT",
+        "SAT"
+      ],
+      "passed": true
+    },
+    {
+      "household": "家庭甲",
+      "version": 1,
+      "item": "收纳包",
+      "scenario": "normal",
+      "source": "mapping",
+      "expected_zone": "B",
+      "zone": "B",
+      "last_stage": "返航",
+      "detail": "回到仿真原点",
+      "outcome": "completed",
+      "ledger": "placed",
+      "checks": [
+        "SAT",
+        "SAT",
+        "SAT"
+      ],
+      "passed": true
+    },
+    {
+      "household": "家庭甲",
+      "version": 1,
+      "item": "小黑纸盒",
+      "scenario": "normal",
+      "source": "mapping",
+      "expected_zone": "B",
+      "zone": "B",
+      "last_stage": "返航",
+      "detail": "回到仿真原点",
+      "outcome": "completed",
+      "ledger": "placed",
+      "checks": [
+        "SAT",
+        "SAT",
+        "SAT"
+      ],
+      "passed": true
+    },
+    {
+      "household": "家庭乙",
+      "version": 1,
+      "item": "空水瓶",
+      "scenario": "normal",
+      "source": "mapping",
+      "expected_zone": "B",
+      "zone": "B",
+      "last_stage": "返航",
+      "detail": "回到仿真原点",
+      "outcome": "completed",
+      "ledger": "placed",
+      "checks": [
+        "SAT",
+        "SAT",
+        "SAT"
+      ],
+      "passed": true
+    },
+    {
+      "household": "家庭乙",
+      "version": 1,
+      "item": "收纳包",
+      "scenario": "normal",
+      "source": "mapping",
+      "expected_zone": "A",
+      "zone": "A",
+      "last_stage": "返航",
+      "detail": "回到仿真原点",
+      "outcome": "completed",
+      "ledger": "placed",
+      "checks": [
+        "SAT",
+        "SAT",
+        "SAT"
+      ],
+      "passed": true
+    },
+    {
+      "household": "家庭乙",
+      "version": 1,
+      "item": "小黑纸盒",
+      "scenario": "normal",
+      "source": "mapping",
+      "expected_zone": "A",
+      "zone": "A",
+      "last_stage": "返航",
+      "detail": "回到仿真原点",
+      "outcome": "completed",
+      "ledger": "placed",
+      "checks": [
+        "SAT",
+        "SAT",
+        "SAT"
+      ],
+      "passed": true
+    },
+    {
+      "household": "家庭甲",
+      "version": 1,
+      "item": "空水瓶",
+      "scenario": "unknown",
+      "source": "manual",
+      "expected_zone": null,
+      "zone": null,
+      "last_stage": "选区",
+      "detail": "目标区域未知",
+      "outcome": "review",
+      "ledger": "unchanged",
+      "checks": [],
+      "passed": true
+    },
+    {
+      "household": "家庭甲",
+      "version": 1,
+      "item": "空水瓶",
+      "scenario": "conflict",
+      "source": "manual",
+      "expected_zone": null,
+      "zone": null,
+      "last_stage": "选区",
+      "detail": "家庭规则冲突",
+      "outcome": "review",
+      "ledger": "unchanged",
+      "checks": [],
+      "passed": true
+    },
+    {
+      "household": "家庭甲",
+      "version": 1,
+      "item": "空水瓶",
+      "scenario": "empty",
+      "source": "mapping",
+      "expected_zone": "A",
+      "zone": "A",
+      "last_stage": "抓取",
+      "detail": "未确认物品离地",
+      "outcome": "review",
+      "ledger": "unchanged",
+      "checks": [
+        "SAT",
+        "SAT",
+        "SAT"
+      ],
+      "passed": true
+    },
+    {
+      "household": "家庭甲",
+      "version": 1,
+      "item": "空水瓶",
+      "scenario": "blocked",
+      "source": "mapping",
+      "expected_zone": "A",
+      "zone": "A",
+      "last_stage": "运输",
+      "detail": "路径受阻，保持夹持并请求接管",
+      "outcome": "review",
+      "ledger": "needs_review",
+      "checks": [
+        "SAT",
+        "SAT",
+        "SAT"
+      ],
+      "passed": true
+    },
+    {
+      "household": "家庭甲",
+      "version": 1,
+      "item": "空水瓶",
+      "scenario": "dropped",
+      "source": "mapping",
+      "expected_zone": "A",
+      "zone": "A",
+      "last_stage": "运输",
+      "detail": "夹持丢失，物品位置待核",
+      "outcome": "review",
+      "ledger": "needs_review",
+      "checks": [
+        "SAT",
+        "SAT",
+        "SAT"
+      ],
+      "passed": true
+    },
+    {
+      "household": "家庭甲",
+      "version": 1,
+      "item": "空水瓶",
+      "scenario": "wrong_tag",
+      "source": "mapping",
+      "expected_zone": "A",
+      "zone": "A",
+      "last_stage": "停靠",
+      "detail": "墙标与目标区域不符，禁止释放",
+      "outcome": "review",
+      "ledger": "needs_review",
+      "checks": [
+        "SAT",
+        "SAT",
+        "SAT"
+      ],
+      "passed": true
+    },
+    {
+      "household": "家庭甲",
+      "version": 1,
+      "item": "空水瓶",
+      "scenario": "release",
+      "source": "mapping",
+      "expected_zone": "A",
+      "zone": "A",
+      "last_stage": "放置",
+      "detail": "未确认释放，账本待核",
+      "outcome": "review",
+      "ledger": "needs_review",
+      "checks": [
+        "SAT",
+        "SAT",
+        "SAT"
+      ],
+      "passed": true
+    },
+    {
+      "household": "家庭甲",
+      "version": 1,
+      "item": "空水瓶",
+      "scenario": "outside",
+      "source": "mapping",
+      "expected_zone": "A",
+      "zone": "A",
+      "last_stage": "放置",
+      "detail": "物品投影越界，落点待核",
+      "outcome": "review",
+      "ledger": "needs_review",
+      "checks": [
+        "SAT",
+        "SAT",
+        "SAT"
+      ],
+      "passed": true
+    },
+    {
+      "household": "家庭甲",
+      "version": 1,
+      "item": "空水瓶",
+      "scenario": "hidden_tag",
+      "source": "mapping",
+      "expected_zone": "A",
+      "zone": "A",
+      "last_stage": "放置",
+      "detail": "目标标被遮挡，不能凭另一侧墙标推定入区",
+      "outcome": "review",
+      "ledger": "needs_review",
+      "checks": [
+        "SAT",
+        "SAT",
+        "SAT"
+      ],
+      "passed": true
+    },
+    {
+      "household": "家庭甲",
+      "version": 1,
+      "item": "空水瓶",
+      "scenario": "return",
+      "source": "mapping",
+      "expected_zone": "A",
+      "zone": "A",
+      "last_stage": "返航",
+      "detail": "模拟返航偏差超出 5 cm，保留已核实的落点",
+      "outcome": "review",
+      "ledger": "placed",
+      "checks": [
+        "SAT",
+        "SAT",
+        "SAT"
+      ],
+      "passed": true
+    }
+  ]
+}

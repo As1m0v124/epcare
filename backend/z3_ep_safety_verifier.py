@@ -12,7 +12,7 @@ z3 不可用时退化为**精确数值判定**（约束都是具体参数上的�
   C4 急停与电量       : not estop 且 battery >= 15
   C5 队列与步长       : queue_size < 2 且 |x|<=1.0 且 |y|<=1.0
 """
-import os
+import math
 
 try:
     import z3  # type: ignore
@@ -34,12 +34,24 @@ QUEUE_MAX = 2
 STEP_MAX = 1.0
 
 
+def _grasp_offset(params):
+    """历史字段 du_px 实为框中心横偏除以图宽。缺测不能视为刚好居中。"""
+    value = params.get("du_px")
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        du = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return du if math.isfinite(du) else None
+
+
 def _constraints(p, surface, sigma, mu, k, action="move"):
     d = p.get("d_pred")
     v = float(p.get("speed_m_s", 0.0))
     tau = float(p.get("latency_s", 0.0))
     arm_dx = float(p.get("arm_dx_mm", 0.0))
-    du = float(p.get("du_px", 0.0))
+    du = _grasp_offset(p)
     battery = float(p.get("battery_pct", 100))
     estop = bool(p.get("estop", False))
     q = int(p.get("queue_size", 0))
@@ -62,7 +74,7 @@ def _constraints(p, surface, sigma, mu, k, action="move"):
             "C0_RANGING_NON_NULL_GUARD": (d is not None and d > 0),
             "C3_ARM_GRASP_REACH_ENVELOPE": (
                 d is not None and ARM_RANGE[0] <= d <= ARM_RANGE[1]
-                and abs(du) <= ARM_DU_MAX and abs(arm_dx) <= ARM_DX_MAX),
+                and du is not None and abs(du) <= ARM_DU_MAX and abs(arm_dx) <= ARM_DX_MAX),
         })
     return out, {"braking_dist_m": round(brake, 3),
                  "safe_dist_lower_m": round(safe, 3) if safe is not None else None}
@@ -111,7 +123,8 @@ def verify(params: dict, surface: str = "tile", k: float = 2.0,
             track(d > 0, "C0_RANGING_NON_NULL_GUARD", "d")
             track(z3.And(d >= r(ARM_RANGE[0]), d <= r(ARM_RANGE[1])),
                   "C3_ARM_GRASP_REACH_ENVELOPE", "range")
-            track(z3.Abs(r(float(params.get("du_px", 0)))) <= r(ARM_DU_MAX),
+            du = _grasp_offset(params)
+            track(z3.BoolVal(False) if du is None else z3.Abs(r(du)) <= r(ARM_DU_MAX),
                   "C3_ARM_GRASP_REACH_ENVELOPE", "du")
             track(z3.Abs(r(float(params.get("arm_dx_mm", 0)))) <= r(ARM_DX_MAX),
                   "C3_ARM_GRASP_REACH_ENVELOPE", "armdx")

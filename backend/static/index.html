@@ -6,6 +6,7 @@
 <meta http-equiv="Cache-Control" content="no-store">
 <title>EPCare · 居家地面巡检整理机器人</title>
 <link rel="stylesheet" href="/static/app.css?v=20261205g">
+<link rel="stylesheet" href="/static/tidy.css?v=20261226">
 </head>
 <body>
 
@@ -446,6 +447,53 @@
   <!-- 5. 家庭收纳习惯 -->
   <section class="view" id="v-rules">
     <h2>家庭收纳习惯 · TidyBot 纠偏进化闭环</h2>
+    <div id="tidy" class="panel">
+      <div class="row between row-tight">
+        <strong>双区归位联调</strong>
+        <span class="chip acc">离线模拟 · 不控制机器人</span>
+      </div>
+      <form id="tidyRun">
+        <fieldset disabled>
+          <div class="tidy-inputs">
+            <label>家庭与规则版本<select id="tidyProfile"></select></label>
+            <label>物品<input id="tidyItem" value="空水瓶" list="tidyItems" maxlength="80" required></label>
+            <datalist id="tidyItems"><option>空水瓶</option><option>收纳包</option><option>小黑纸盒</option></datalist>
+            <label>回放场景<select id="tidyCase"></select></label>
+            <button class="btn-acc" type="submit">运行回放</button>
+          </div>
+          <div class="row between">
+            <label class="small"><input id="tidyInfer" type="checkbox"> 无精确映射时尝试本地 Qwen</label>
+            <button id="tidyCompare" class="btn-sm" type="button">对比甲乙预设</button>
+          </div>
+        </fieldset>
+      </form>
+      <div id="tidyMap" aria-label="面墙左 A 右 B"></div>
+      <div class="row between">
+        <span class="small" id="tidyStatus" role="status">正在读取双区设置…</span>
+        <button id="tidyExport" type="button" class="btn-sm" disabled>导出回放 JSON</button>
+      </div>
+      <div id="tidyTrace" aria-live="polite"></div>
+      <details id="tidySettings">
+        <summary>收纳区设置</summary>
+        <form id="tidyZones">
+          <fieldset disabled>
+            <div class="row">
+              <label>A 区名称 <input id="tidyNameA" maxlength="32" required></label>
+              <label><input id="tidyEnabledA" type="checkbox"> 可用</label>
+            </div>
+            <div class="row">
+              <label>B 区名称 <input id="tidyNameB" maxlength="32" required></label>
+              <label><input id="tidyEnabledB" type="checkbox"> 可用</label>
+            </div>
+            <button class="btn-sm" type="submit">保存双区设置</button>
+          </fieldset>
+        </form>
+        <div class="row between small">
+          <span>仅供联调，两个家庭共用。现场坐标需另行标定。</span>
+          <button id="tidyRefresh" class="btn-sm" type="button">重新读取</button>
+        </div>
+      </details>
+    </div>
     <div class="grid g2">
       <div class="panel">
         <h3>家属示例（每行一条：物品:位置）</h3>
@@ -643,7 +691,7 @@
         <label class="small">队列 <input id="z3Q" type="number" value="0" style="width:52px"></label>
         <label class="small">步长x(m) <input id="z3X" type="number" step="0.1" value="0.3" style="width:62px"></label>
         <label class="small">arm_dx(mm) <input id="z3Arm" type="number" value="40" style="width:62px"></label>
-        <label class="small">du_px <input id="z3Du" type="number" step="0.02" value="0.04" style="width:62px"></label>
+        <label class="small">归一化横偏 <input id="z3Du" type="number" step="any" value="0.04" style="width:82px"></label>
         <label class="small"><input id="z3Estop" type="checkbox"> 急停</label>
         <button class="btn-acc btn-sm" onclick="ehRunZ3()">校验契约</button>
       </div>
@@ -720,6 +768,7 @@
 </div>
 
 <div id="toast"></div>
-<script src="/static/app.js?v=20261221a"></script>
+<script src="/static/app.js?v=20261226"></script>
+<script src="/static/tidy.js?v=20261226"></script>
 </body>
 </html>

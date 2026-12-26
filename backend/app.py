@@ -33,6 +33,8 @@ from . import (
     obstacle_avoid,
     ranging_calib,
     security_hygiene,
+    tidy,
+    tidy_api,
 )
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -169,6 +171,9 @@ def require(request: Request, min_role="family"):
     if ROLE_ORDER[user["role"]] < ROLE_ORDER[min_role]:
         raise HTTPException(403, "权限不足")
     return user
+
+
+app.include_router(tidy_api.build_router(require))
 
 
 _CTRL_SESSION = requests.Session()
@@ -2602,6 +2607,8 @@ def add_rules(request: Request, payload: dict = Body(...)):
     u = require(request)
     examples_raw = payload.get("examples", [])
     pairs = _parse_rule_pairs(examples_raw)
+    if tidy.conflicting(pairs):
+        raise HTTPException(409, "同一物品对应多个位置，请先修正示例")
     if len(pairs) < 2:
         raise HTTPException(400, "至少给两条示例（以冒号或“放”分隔，如 降压药:床头柜）")
     household = str(payload.get("household") or "默认家庭").strip() or "默认家庭"
@@ -2617,11 +2624,13 @@ def add_rules(request: Request, payload: dict = Body(...)):
             "SELECT COALESCE(MAX(version), 0) v FROM rule_versions WHERE household=?",
             (household,)).fetchone()["v"]
         c.execute("UPDATE rule_versions SET active=0 WHERE household=?", (household,))
-        c.execute(
+        version_row = c.execute(
             "INSERT INTO rule_versions(household, version, mapping_json, rules_text, canary_acc, active, note, created) "
             "VALUES(?,?,?,?,?,?,?,?)",
             (household, max_v + 1, json.dumps(mapping, ensure_ascii=False),
              res["rules"], acc, 1, f"初始归纳（{len(pairs)} 条示例）", now_ts))
+        c.execute("INSERT INTO tidy_rule_models(version_id,model) VALUES(?,?)",
+                  (version_row.lastrowid, res.get("model")))
     db.audit(u["username"], "tidy_rules", res.get("model", ""))
     return {"id": cur.lastrowid, "rules": res["rules"], "model": res.get("model", ""),
             "version": max_v + 1, "mapping": mapping}
@@ -2737,6 +2746,8 @@ def evolve_rules(request: Request, payload: dict = Body(...)):
              res["rules"], new_acc, 1,
              f"纠偏进化（应用 {len(applied)} 条，准确率 {old_acc:.0%}→{new_acc:.0%}）", now_ts))
         ver_id = cur.lastrowid
+        c.execute("INSERT INTO tidy_rule_models(version_id,model) VALUES(?,?)",
+                  (ver_id, res.get("model")))
         for r in applied:
             c.execute("UPDATE rule_corrections SET promoted=1 WHERE id=?", (r["id"],))
         c.execute(

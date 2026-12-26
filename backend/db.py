@@ -33,6 +33,10 @@ CREATE TABLE IF NOT EXISTS rule_corrections(
 CREATE TABLE IF NOT EXISTS rule_versions(
   id INTEGER PRIMARY KEY, household TEXT, version INTEGER, mapping_json TEXT,
   rules_text TEXT, canary_acc REAL, active INTEGER DEFAULT 0, note TEXT, created TEXT);
+CREATE TABLE IF NOT EXISTS tidy_layout(
+  id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, zones TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS tidy_rule_models(
+  version_id INTEGER PRIMARY KEY, model TEXT);
 CREATE TABLE IF NOT EXISTS audit(
   id INTEGER PRIMARY KEY, ts TEXT, user TEXT, action TEXT, detail TEXT);
 CREATE TABLE IF NOT EXISTS object_ledger(

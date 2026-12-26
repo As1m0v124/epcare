@@ -1,6 +1,6 @@
 # EPCare 项目资料索引（GitHub 审阅与答辩总导航）
 
-> 最后同步：`2026-12-25` · 主分支 `main` 已合入 W1–W9 全部验证成果（洁净克隆 **70/70 pytest** + **真 Z3 10/10** + **ReproBridge ALL_CHECKS_OK** + **LAN 安全自检 0 FAIL**）
+> 最后同步于 2026 年 12 月 26 日。本分支是独立联调版本。主分支 `main` 已合入 W1–W9 验证成果（洁净克隆 **70/70 pytest** + **真 Z3 10/10** + **ReproBridge ALL_CHECKS_OK** + **LAN 安全自检 0 FAIL**）
 
 ---
 
@@ -8,7 +8,8 @@
 
 | 类别 | 内容摘要 | 入口链接 |
 |---|---|---|
-| **12 月 24 日图文进度** | 4 场、11 条记录。两次指定区搬运完成，停车保护待台架复验，自主整理待测 | [进度与实拍](docs/progress_report_20261224.md)、[晚间复测](docs/lab_20261223_evening.md)、[采集协议](docs/ranging_capture_protocol.md)、[原图登记表](docs/templates/image_task_index.csv) |
+| **12 月 26 日独立联调** | 实验室本机已通过停车保护验证，版本待同步。双区回放 16 个用例符合预期 | [图文报告](docs/progress_report_20261226.md)、[逐例结果](docs/lab_20261226_replay.json)、[墙标复核](docs/lab_20261226_tags.csv)、[核图清单](docs/templates/ranging_review_20261205.csv) |
+| **12 月 24 日图文进度** | 4 场、11 条记录。两次指定区搬运完成，自主整理待测 | [进度与实拍](docs/progress_report_20261224.md)、[晚间复测](docs/lab_20261223_evening.md)、[采集协议](docs/ranging_capture_protocol.md)、[原图登记表](docs/templates/image_task_index.csv) |
 | **1 月 3 日真机验收与视频** | 靠墙 A/B 墙标已实测，区界和实际落点待量。元旦可用车补测 | [执行计划](docs/final_validation_plan_20261222.md)、[墙标试贴样张](docs/images/epcare-apriltag-ab-a4.svg)、[每日场地表](docs/templates/daily_lab_areas.csv)、[逐轮记录表](docs/templates/zone_trials.csv)、[与大模型的对话记录](agent-sessions/2026-12-22/codex-epcare-plan-2026-12-22.md) |
 | **项目总览与复现** | 架构图、W1–W9 全指标汇总、启动与 4 条门禁命令 | [README.md](README.md)、[REPRO.md](REPRO.md) |
 | **12 月 22 日图文周报** | 巡检图鉴、暗光续行离线验证、检测结果与 6 个真机日安排。墙标与分区归位待现场验证 | [Markdown](docs/progress_report_20261222.md) · [PDF](docs/progress_report_20261222.pdf) |
@@ -61,7 +62,7 @@
 
 ### W9 真机检查项
 
-后续按[自主整理与真机验收计划](docs/final_validation_plan_20261222.md)安排。停车保护通过台架复验前暂停地面自动搬运。实地覆盖瓷砖和木地板，导师已同意三项任务共用原图、分别计数。故障恢复与极暗分类分开统计。
+后续按[自主整理与真机验收计划](docs/final_validation_plan_20261222.md)安排。停车保护通过结论仅适用于实验室已测版本。实地覆盖瓷砖和木地板，导师已同意三项任务共用原图、分别计数。故障恢复与极暗分类分开统计。
 1. 运行 [scripts/real_robot_w9_runner.py](scripts/real_robot_w9_runner.py) 完成 `auto_grasp`（5 轮）、`obstacle_avoid`（5 轮）、`luma < 20` 遮光拦截（5 轮）与急停幂等回滚实机抽查，并按实际试验类型更新[报告草稿](docs/technical_report_draft.md)；
 2. 补采瓷砖、木地板两种地面的真实弱光测距图片。经 DataHub 评估后再决定是否更新 `calibration_lock.json`；
 3. 真机实拍 LEDGER 两回合消失翻转与「活控制台 + 真机实拍」演示视频。

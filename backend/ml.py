@@ -451,6 +451,20 @@ def _fallback_rules(examples, note=""):
 
 
 def _llm_rules(examples):
+    prompt = ("你是家庭收纳助手。根据下面的示例，用一句中文总结这户人家的收纳规律，"
+              "只输出一句总结。\n" + "\n".join(f"{o}放{p}" for o, p in examples) + "\n总结：")
+    text, model = _local_completion(prompt)
+    return {"rules": text.split("\n")[0], "model": model}
+
+
+def predict_tidy_zone(prompt):
+    """只复用已配置的本地 Qwen，不调用外部服务或把规则回退标为推断。"""
+    if os.environ.get("ENABLE_LLM") != "1" or not os.path.isdir(QWEN_DIR):
+        raise RuntimeError("本地 Qwen 未配置")
+    return _local_completion(prompt, zone=True)
+
+
+def _local_completion(prompt, *, zone=False):
     from transformers import AutoModelForCausalLM, AutoTokenizer
     with _lock:
         if "qwen" not in _cache:
@@ -459,12 +473,18 @@ def _llm_rules(examples):
                 QWEN_DIR, torch_dtype=torch.float16, low_cpu_mem_usage=True).to(DEVICE).eval()
             _cache["qwen"] = (tok, model)
     tok, model = _cache["qwen"]
-    prompt = ("你是家庭收纳助手。根据下面的示例，用一句中文总结这户人家的收纳规律，"
-              "只输出一句总结。\n" + "\n".join(f"{o}放{p}" for o, p in examples) + "\n总结：")
-    ids = tok(prompt, return_tensors="pt", truncation=True, max_length=512).to(DEVICE)
+    if zone:
+        prompt = tok.apply_chat_template([{"role": "user", "content": prompt}],
+                                         tokenize=False, add_generation_prompt=True)
+        ids = tok(prompt, return_tensors="pt", add_special_tokens=False)
+        if ids["input_ids"].shape[1] > 1024:
+            raise ValueError("规则过长，不能截断后选区")
+        ids = ids.to(DEVICE)
+    else:
+        ids = tok(prompt, return_tensors="pt", truncation=True, max_length=512).to(DEVICE)
     with GPU_LOCK:
         with torch.no_grad():
-            out = model.generate(**ids, max_new_tokens=60, do_sample=False,
+            out = model.generate(**ids, max_new_tokens=8 if zone else 60, do_sample=False,
                                  pad_token_id=tok.eos_token_id)
     text = tok.decode(out[0][ids["input_ids"].shape[1]:], skip_special_tokens=True).strip()
-    return {"rules": text.split("\n")[0], "model": "Qwen2.5-3B-Instruct（本地）"}
+    return text, "Qwen2.5-3B-Instruct（本地）"

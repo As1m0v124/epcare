@@ -1,0 +1,40 @@
+#tidy { margin-bottom: 14px; }
+#tidy fieldset { margin: 0; border: 0; padding: 0; min-width: 0; }
+#tidy .tidy-inputs {
+  display: grid; gap: 10px; margin: 14px 0 10px;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, .78fr) minmax(0, 1fr) auto;
+  align-items: end;
+}
+#tidy .tidy-inputs label { color: var(--muted); font-size: 12px; }
+#tidy .tidy-inputs :is(input,select) {
+  display: block; width: 100%; margin-top: 5px; color: var(--text); font-size: 14px;
+}
+#tidyMap { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+#tidyMap > div { display: flex; gap: 12px; align-items: center; min-width: 0; padding: 14px; }
+#tidyMap b {
+  display: grid; place-items: center; width: 38px; height: 38px; border-radius: 8px;
+  font-size: 20px; background: var(--surface-3); flex: none;
+}
+#tidyMap .target { border-color: var(--ok); background: var(--ok-bg); }
+#tidyMap .target b { background: var(--ok); color: var(--bg); }
+#tidyMap .off { opacity: .6; }
+#tidyMap span, #tidyStatus, #tidyTrace strong { overflow-wrap: anywhere; }
+#tidyMap small { display: block; margin-top: 4px; color: var(--muted); }
+#tidyTrace > div { margin: 10px 0; }
+#tidyTrace ol {
+  display: flex; flex-wrap: wrap; gap: 6px; padding: 0;
+  margin: 10px 0; list-style: none;
+}
+#tidyTrace li { padding: 4px 8px; border-radius: 4px; font-size: 12px; }
+#tidyTrace .pass { color: #7de8c6; background: var(--ok-bg); }
+#tidyTrace .pause { color: #fcd34d; background: var(--warn-bg); }
+#tidySettings { padding-top: 10px; border-top: 1px solid var(--line); }
+#tidySettings summary { cursor: pointer; color: var(--acc-hi); font-size: 13px; }
+#tidySettings input:not([type=checkbox]) { max-width: 100%; }
+@media (max-width: 930px) {
+  #tidy .tidy-inputs { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  #tidyMap > div { flex-wrap: wrap; }
+}
+@media (max-width: 620px) {
+  #tidy .tidy-inputs, #tidyMap { grid-template-columns: 1fr; }
+}

@@ -105,6 +105,7 @@ async function api(path, opt = {}) {
 
 // ---------- Auth & Navigation ----------
 function showLogin() {
+  window.tidyPanel?.reset();
   stopFrames();
   stopStatePolling();
   setDisplay($('#app'), 'none');
@@ -122,7 +123,7 @@ async function login() {
     state.me = await api('/api/me');
     setText($('#who'), `${state.me.username} · ${state.me.role}`);
     logEvent('login', { ok: true, role: state.me.role });
-    nav('dashboard');
+    nav(location.hash === '#tidy' ? 'rules' : 'dashboard');
     startStatePolling();
   } catch (e) {
     logEvent('login', { ok: false, error: String(e.message || e).slice(0, 200) });
@@ -1548,6 +1549,7 @@ async function remoteFind() {
 
 // ---------- Rules (TidyBot Evolution) ----------
 async function loadRules() {
+  window.tidyPanel?.refresh();
   const hh = ($('#ruleHouse') && $('#ruleHouse').value.trim()) || '默认家庭';
   try {
     const [rules, evo] = await Promise.all([
@@ -1839,7 +1841,8 @@ async function ehRunZ3() {
     speed_m_s: Number($('#z3V').value), latency_s: Number($('#z3Tau').value),
     battery_pct: Number($('#z3Bat').value), queue_size: Number($('#z3Q').value),
     x: Number($('#z3X').value), y: 0,
-    arm_dx_mm: Number($('#z3Arm').value), du_px: Number($('#z3Du').value),
+    arm_dx_mm: Number($('#z3Arm').value),
+    du_px: $('#z3Du').value === '' ? null : Number($('#z3Du').value),
     estop: $('#z3Estop').checked,
   };
   try {
@@ -1939,6 +1942,6 @@ api('/api/me').then(u => {
   setDisplay($('#app'), 'block');
   state.me = u;
   setText($('#who'), `${u.username} · ${u.role}`);
-  nav('dashboard');
+  nav(location.hash === '#tidy' ? 'rules' : 'dashboard');
   startStatePolling();
 }).catch(() => {});
