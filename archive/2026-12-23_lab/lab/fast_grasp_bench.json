@@ -1,0 +1,74 @@
+{
+  "total_s": 11.55,
+  "phases": [
+    [
+      "detect_1 (no-depth)",
+      0.601,
+      "score=0.837 y2=150.9 d_B=1.19m lat=-0.010m"
+    ],
+    [
+      "approach_diag_fast",
+      2.153,
+      "from d=1.19m -> ~0.42m @0.40m/s"
+    ],
+    [
+      "detect_2 (close)",
+      0.677,
+      "score=0.879 y2=186.6 d_B=0.77m lat=+0.014m"
+    ],
+    [
+      "close_diag_trim",
+      1.892,
+      "x=+0.350m y=+0.014m"
+    ],
+    [
+      "open+reach_2step_diag",
+      3.019,
+      "steps=[(58, -33), (30, -30), (30, -30)]"
+    ],
+    [
+      "creep_into_jaws",
+      0.92,
+      "x=+0.13m @0.18m/s"
+    ],
+    [
+      "close_gripper",
+      0.993,
+      "ok=True"
+    ],
+    [
+      "lift_2step_diag",
+      1.293,
+      "steps=[(-31, 39), (-58, 26)]"
+    ]
+  ],
+  "end_state": {
+    "connected": true,
+    "mode": "real",
+    "estop": false,
+    "speed_limit": 0.6,
+    "max_move": 1.0,
+    "arm_limit_mm": 60,
+    "yaw_scale": 1.02,
+    "battery": 97,
+    "arm_pos": [
+      114,
+      58
+    ],
+    "gripper_status": "normal",
+    "chassis_pos": [
+      -6.06934,
+      2.27443,
+      0.0
+    ],
+    "chassis_yaw": 99.72,
+    "last_error": "",
+    "telemetry_age_s": 0.0,
+    "keepalive_failures": 0,
+    "queue": {
+      "size": 0,
+      "max": 2,
+      "legacy": false
+    }
+  }
+}

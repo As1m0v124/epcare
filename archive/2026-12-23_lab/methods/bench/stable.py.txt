@@ -1,0 +1,35 @@
+from link import *
+import cv2,numpy as np,math
+def capture(label,seconds):
+    rows=[];old=None;prev=None;point=None;st0=None
+    folder=Path(label);folder.mkdir(exist_ok=False)
+    with (folder/'records.jsonl').open('x') as g:
+        for i in range(5*seconds):
+            start=time.monotonic()
+            t=state()
+            f=session.get(base+'frame.jpg',timeout=.65)
+            f.raise_for_status()
+            b=f.content
+            im=cv2.imdecode(np.frombuffer(b,np.uint8),0)
+            if len(rows)==0:
+                st0=t
+                prev=im
+                mask=np.ones_like(im)*255;mask[225:]=0
+                point=cv2.goodFeaturesToTrack(prev,250,.008,6,mask=mask,blockSize=5)
+            q,ok,err=cv2.calcOpticalFlowPyrLK(prev,im,point,None,winSize=(23,23),maxLevel=3)
+            back,bok,_=cv2.calcOpticalFlowPyrLK(im,prev,q,None,winSize=(23,23),maxLevel=3)
+            flag=(ok*bok).ravel()==1
+            flag &= (np.linalg.norm((back-point).reshape(-1,2),axis=1)<.75)&(err.ravel()<16)
+            flow=np.linalg.norm((q-point).reshape(-1,2)[flag],axis=1)
+            ft=None
+            if i%5==0:
+                ft=f'{i//5:03d}.jpg';(folder/ft).write_bytes(b)
+            row=dict(time=stamp(),st=t,file=ft,fresh=b!=old,n=len(flow),motion_px=float(np.median(flow)) if len(flow)>=30 else None)
+            rows.append(row);g.write(json.dumps(row)+'\n');g.flush()
+            if i%25==0:print(row['time'],t['chassis_yaw'],t['telemetry_age_s'],row['n'],row['motion_px'],flush=True)
+            old=b; time.sleep(max(0,start+.2-time.monotonic()))
+    return rows
+def summarize(rows):
+    s=[r['st'] for r in rows]
+    return dict(n=len(s),updated=sum(r['fresh'] for r in rows),yaw_span_deg=round(np.ptp([r['chassis_yaw'] for r in s]),3),max_odom_mm=round(1000*max(math.dist(r['chassis_pos'][:2],s[0]['chassis_pos'][:2]) for r in s),3),max_age=max(r['telemetry_age_s'] for r in s),max_motion_px=max(r['motion_px'] if r['motion_px']!=None else 999 for r in rows),min_n=min(r['n'] for r in rows))
+if __name__=='__main__':print(summarize(capture(sys.argv[1],int(sys.argv[2]))))

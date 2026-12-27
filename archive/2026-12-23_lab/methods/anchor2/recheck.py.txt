@@ -1,0 +1,19 @@
+from pathlib import Path
+import json, datetime, cv2, numpy as np, requests, math, time, zipfile
+d=Path(__file__).resolve().parent
+orig=json.loads((d/'measurements.json').read_text())
+a=orig['anchor']; assert a==json.loads(Path('<PROJECT>/data/routes/_anchor.json').read_text())
+s=requests.Session(); s.trust_env=False
+det=cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_APRILTAG_36h11))
+def get(route):
+ r=s.get('<CONTROL_URL>/'+route,timeout=3); r.raise_for_status();return r
+b=get('frame.jpg').content; st=get('state').json(); ts=datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+corners,ids,_=det.detectMarkers(cv2.imdecode(np.frombuffer(b,np.uint8),0))
+centers={str(i):c.reshape(4,2).mean(axis=0).tolist() for c,i in zip(corners,ids.flatten())}
+dis=math.dist(st['chassis_pos'][:2],a['chassis_pos'][:2])*100; yaw=st['chassis_yaw']-a['chassis_yaw']
+print(ts,centers,dis,yaw,st['telemetry_age_s'])
+p=d.parents[1]/'outputs'/'EPCare-O-20261223-193642.zip'
+with zipfile.ZipFile(p,'a',zipfile.ZIP_DEFLATED) as z:
+ z.writestr('recheck.jpg',b)
+ z.writestr('recheck.json',json.dumps(dict(time=ts,state=st,centers_px=centers,odom_diff_cm=dis,yaw_diff_deg=yaw),indent=2))
+with zipfile.ZipFile(p) as z: assert z.testzip() is None

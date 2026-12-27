@@ -1,0 +1,24 @@
+import json,datetime,requests,time,pathlib
+s=requests.Session();s.trust_env=False
+def get(path):
+    assert path in ('state','frame.jpg')
+    r=s.get('<CONTROL_URL>/'+path,timeout=1)
+    r.raise_for_status()
+    return r
+with open('series.jsonl','x') as f:
+    for i in range(12):
+        t=datetime.datetime.now().astimezone().isoformat(timespec='milliseconds')
+        row={'time':t}
+        try:
+            row['state']=get('state').json()
+            if not row['state']['estop']:raise RuntimeError('lock changed')
+            data=get('frame.jpg').content
+            file='check-%02d.jpg'%i
+            pathlib.Path(file).write_bytes(data)
+            row['file']=file
+            print(t,row['state'].get('telemetry_age_s'),file,len(data),flush=True)
+        except Exception as ex:
+            row['error']=str(ex)
+        f.write(json.dumps(row)+'\n');f.flush()
+        if not row.get('state',{}).get('estop'):break
+        time.sleep(.45)

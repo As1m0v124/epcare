@@ -1,0 +1,128 @@
+"""Session-limited, supervised, single-bottle evidence capture. Defaults to observation."""
+import datetime,time,json,math,os,sys,requests,statistics
+from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+from vision import detect,cv2,np
+proj=Path('<PROJECT>')
+sys.path.insert(0,str(proj))
+from backend.z3_ep_safety_verifier import verify
+here=Path(__file__).resolve().parent
+out=here/'trial';out.mkdir(exist_ok=True)
+audit=proj/'logs/control_audit.jsonl'
+anchor_path=proj/'data/routes/_anchor.json'
+def now():return datetime.datetime.now().astimezone().isoformat(timespec='milliseconds')
+def check(ok,msg):
+    if not ok:raise RuntimeError(msg)
+def log(event,**data):
+    with (out/'events.jsonl').open('a') as f:f.write(json.dumps(dict(t=now(),event=event,**data))+'\n')
+def last():
+    with audit.open('rb') as f:
+        f.seek(max(0,audit.stat().st_size-4096))
+        return json.loads(f.read().splitlines()[-1])
+def session():
+    s=requests.Session();s.trust_env=False
+    return s
+s=session()
+url='<CONTROL_URL>'
+def get(path):
+    r=s.get(url+'/'+path,timeout=.55);r.raise_for_status();return r
+def post(path,req):
+    r=session().post(url+'/'+path,json=req,timeout=5);r.raise_for_status();return r.json()
+def diff(a,b):return (a['chassis_yaw']-b['chassis_yaw']+180)%360-180
+def dist(a,b):return math.dist(a['chassis_pos'][:2],b['chassis_pos'][:2])
+def state():
+    t=get('state').json()
+    check(t['connected'] and t['mode']=='real' and not t['estop'] and not t['last_error'],'stopped or disconnected')
+    check(t['battery']>=30 and 0<=t['telemetry_age_s']<=.2 and not t['queue']['legacy'] and not t['queue']['size'],'stale/queue/battery')
+    check(t['arm_pos'] and t['chassis_pos'] and t['chassis_yaw']!=None and t['speed_limit']>=.12,'missing pose')
+    check(abs(diff(t,origin))<5.0 and dist(t,origin)<.93,'changed pose')
+    check(json.loads(anchor_path.read_bytes())==setup['old_anchor'],'anchor changed')
+    return t
+def frame():
+    data=get('frame.jpg').content;im=cv2.imdecode(np.frombuffer(data,np.uint8),1)
+    check(im is not None and im.shape==(360,640,3) and 48<im.mean()<230,'bad image')
+    return data,im
+def observe(name):
+    imgs=[];tags=[];reds=[];sts=[]
+    for i in range(3):
+        if i:time.sleep(.12)
+        sts.append(state())
+        b,im=frame(); imgs.append(b)
+        tag,red=detect(im)
+        tags.append(tag);reds.append(red)
+    check(len(set(imgs))>1 and dist(sts[0],sts[-1])<.008 and abs(diff(sts[0],sts[-1]))<.6,'not still or video frozen')
+    hits={}
+    for k in set.intersection(*(set(m) for m in tags)):
+        a=np.array([m[k] for m in tags])
+        if np.ptp(a[:,0])<5 and np.ptp(a[:,3])<5:hits[k]=list(np.median(a,0))
+    red=list(np.median(np.array(reds),0)) if all(reds) else None
+    file=str(time.time_ns())+'-'+name+'.jpg';(out/file).write_bytes(imgs[1]);(here/'latest.jpg').write_bytes(imgs[1])
+    p=dict(st=sts[-1],file=file,tags=hits,red=red)
+    log('sample',name=name,**p)
+    print(name,now()[11:19],json.dumps(hits),json.dumps(red),sts[-1]['arm_pos'],sts[-1]['chassis_yaw'],round(dist(sts[-1],origin),3),flush=True)
+    return p
+def act(stage,num,op,a,b,clear,pre):
+    check(os.environ.get('EP_CASE')=='20261223-bottle-A' and now().startswith('2026-12-23T20:'),'not armed')
+    before=state()
+    check(last()==audit_ref[0] and before['queue']['size']==0,'external control')
+    check(dist(before,pre['st'])<.008 and abs(diff(before,pre['st']))<.6,'pose changed before motion')
+    check(.18<=clear<=1.4,'invalid clearance')
+    params=dict(d_pred=clear,latency_s=.35,battery_pct=before['battery'],estop=before['estop'],queue_size=before['queue']['size'])
+    if op=='move':
+        m=math.hypot(a,b);check(a*b==0 and .014<=m<=.1201,'step bounds')
+        params.update(x=a,y=b,speed_m_s=.12)
+        req=dict(x=a,y=b,z=0,speed=.12,wait=True)
+        deadline=m/.12+.74
+    elif op=='arm':
+        check((a==0 or b==0) and 10<=max(abs(a),abs(b))<=min(50,before['arm_limit_mm']),'arm step')
+        x,y=before['arm_pos']
+        check(73<=x+a<=205 and -39<=y+b<=70 and (y+b>0 or x+a>=172),'arm workspace')
+        req=dict(x_mm=a,y_mm=b,wait=True); deadline=3.6
+        params.update(arm_dx_mm=max(abs(a),abs(b)))
+    else:
+        check(op=='grab' and a in ('open','close') and b in (80,85),'invalid grab')
+        req=dict(action=a,power=b);deadline=2.0
+        if a=='close':params.update(du_px=(pre['red'][0]-320)/640)
+    result=verify(params,surface='tile',action='grab' if op=='grab' and a=='close' else 'move')
+    check(result['backend']=='z3' and result['ok'],str(result))
+    log('request',stage=stage,num=num,op=op,req=req,params=params,guard=result)
+    bt,im=frame();started=time.monotonic();changed=started;n=0
+    with ThreadPoolExecutor(1) as pool:
+        future=pool.submit(post,op,req)
+        try:
+            while not future.done():
+                time.sleep(.055)
+                st=state();tm=time.monotonic()
+                check(tm-started<deadline and abs(diff(st,before))<3.2,'timeout or unexpected rotation')
+                check(dist(st,before)<(m+.035 if op=='move' else .017),'excess travel')
+                data,im=frame()
+                if bt!=data:changed=tm;bt=data
+                check(tm-changed<.37,'video stalled')
+                n+=1
+            res=future.result()
+            check(res.get('ok'),'command rejected')
+            time.sleep(.38 if op=='move' else (1.65 if op=='grab' else .28))
+            after=state();e=last()
+            check(e['event']==op and (e['action']==a if op=='grab' else e['x']==a and e['y']==b),'external action')
+            audit_ref[0]=e
+            dr=dist(before,after)
+            log('completed',stage=stage,num=num,elapsed=time.monotonic()-started,reply=res,n_checks=n,st=after,displacement_m=dr)
+            if op=='move':check(.003<dr and abs(dr-m)<.034 and abs(diff(before,after))<3,'distance mismatch')
+            if op=='arm':check(math.dist([before['arm_pos'][0]+a,before['arm_pos'][1]+b],after['arm_pos'])<=10,'arm position mismatch')
+        except BaseException as exc:
+            log('halt',reason=str(exc))
+            if not future.done() or op=='move':
+                try:post('estop',{})
+                except Exception as err:log('stop_error',reason=str(err))
+            raise
+    return observe(stage+'-'+str(num))
+def setup_run():
+    p=out/'setup.json'
+    if not p.exists():
+        t=get('state').json()
+        check(t.get('telemetry_age_s',999)<.2 and t['arm_pos']==[122,60] and abs(t['chassis_yaw']+139.41)<.6 and not t['estop'],'setup pose')
+        check(math.dist(t['chassis_pos'][:2],[-5.7036,.6189])<.012,'setup position')
+        p.write_text(json.dumps(dict(t=now(),origin=t,old_anchor=json.loads(anchor_path.read_text())),indent=2))
+    return json.loads(p.read_text())
+setup=setup_run();origin=setup['origin'];audit_ref=[last()]
+if __name__=='__main__':observe('view')

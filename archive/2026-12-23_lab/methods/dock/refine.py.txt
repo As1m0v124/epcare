@@ -1,0 +1,23 @@
+from test_empty import *
+from pose import relative
+def read(label):
+    h,st=observe(label)
+    check('O' in h and .63<h['O']['range_m']<.81,'O not observed')
+    row=json.loads((out/'trial.jsonl').read_text().splitlines()[-1])
+    est=relative(cv2.imread(str(out/row['frame']),0))
+    dy=st['chassis_pos'][1]-anchor['chassis_pos'][1];dx=st['chassis_pos'][0]-anchor['chassis_pos'][0]
+    rad=math.radians(st['chassis_yaw'])
+    fwd=dx*math.cos(rad)+dy*math.sin(rad)
+    right=-dx*math.sin(rad)+dy*math.cos(rad)
+    log('pose',label=label,pose=est,odom_body=[fwd,right],odom_norm=math.hypot(fwd,right),frame=row['frame'])
+    print('8 corners',est,'body fwd/right cm',round(100*fwd,2),round(100*right,2))
+    check(est['spread_m']<.058 and abs(est['forward_m'])<.12 and abs(est['yaw_deg'])<12,'uncertain')
+    return h,st,est,fwd,right
+if __name__=='__main__':
+    phase=sys.argv[1]
+    h,st,est,fwd,right=read(phase+'-pre')
+    if phase=='recover-lateral':
+        check(.041<right<.168 and min(a[0] for a in est['models'])>.029 and abs(est['right_m']-right)<.06,'no corroborated correction')
+        step(h,st,0,-min(.066,min(est['right_m'],right)-.018),'O',phase)
+        nh,ns,ne,nf,nr=read(phase+'-post')
+        check(abs(nr)<abs(right) and abs(ne['right_m'])<abs(est['right_m']),'position mismatch')

@@ -1,0 +1,6 @@
+FAILED tests/test_stop_feedback.py::test_loss_of_first_two_stop_packets
+FAILED tests/test_stop_feedback.py::test_stale_component_blocks_admission[_pos_ts]
+FAILED tests/test_stop_feedback.py::test_stale_component_blocks_admission[_att_ts]
+FAILED tests/test_stop_feedback.py::test_stale_component_blocks_admission[_last_frame_ts]
+FAILED tests/test_stop_feedback.py::test_clear_refuses_stale_real_link
+5 failed, 2 passed, 7 deselected, 2 warnings in 0.77s

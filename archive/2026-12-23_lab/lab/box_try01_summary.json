@@ -1,0 +1,21 @@
+{
+  "item": "slim_black_box",
+  "grasp_ok": true,
+  "carry_ok": true,
+  "carry_tags_visible": [
+    0,
+    1
+  ],
+  "zone_a_dock_world": [
+    -4.44177,
+    5.41358,
+    156.19
+  ],
+  "zone_a_dock_rel_to_anchor_O": {
+    "rel_forward_m": 0.584,
+    "rel_right_m": -0.389,
+    "rel_left_m": 0.389,
+    "yaw_diff_deg": 1.42
+  },
+  "note": "Box stood upright dead-center under Tag A (ID=0) after open + retract + backup; open takes ~1.4s so wait 1.5s + back 0.10m before retracting arm."
+}

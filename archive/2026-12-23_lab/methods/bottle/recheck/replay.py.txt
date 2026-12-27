@@ -1,0 +1,33 @@
+"""Offline only. Replays the actual A-zone preflight. This script never connects to hardware."""
+import csv, json, pathlib
+import cv2
+from vision import detect
+root=pathlib.Path(__file__).resolve().parent
+def evaluate(name,state):
+    im=cv2.imread(str(root/name))
+    if im is None:raise ValueError('missing frame')
+    tags,red=detect(im)
+    params=cv2.aruco.DetectorParameters()
+    params.cornerRefinementMethod=cv2.aruco.CORNER_REFINE_APRILTAG
+    detector=cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_APRILTAG_36h11),params)
+    _,ids,_=detector.detectMarkers(cv2.cvtColor(im,cv2.COLOR_BGR2GRAY))
+    ids=[] if ids is None else sorted(int(k) for k in ids.ravel())
+    # Fixed destination. A non-target tag can never stand in for the target.
+    reasons=[]
+    if state.get('estop') is not False:reasons.append('ESTOP')
+    if not state.get('connected') or state.get('last_error'):reasons.append('LINK')
+    age=state.get('telemetry_age_s')
+    if age is None or not 0<=age<=.20:reasons.append('STALE')
+    if 'A' not in tags or 0 not in ids:reasons.append('NO_A')
+    return {'file':name,'target':'A','age_s':age,'tag_A':int('A' in tags),'tag_B':int('B' in tags),'refined_ids':str(ids),'red_center_u':red[0] if red else None,'blockers':'|'.join(reasons)}
+rows=[json.loads(l) for l in (root/'series.jsonl').read_text().splitlines()]
+res=[dict(time=r['time'],**evaluate(r['file'],r['state'])) for r in rows]
+with (root/'check.csv').open('w',encoding='utf-8-sig') as f:
+    w=csv.DictWriter(f,fieldnames=list(res[0]));w.writeheader();w.writerows(res)
+ref=evaluate('prior-carry.jpg',json.loads((root/'prior-carry.json').read_text()))
+print('positive control',ref)
+print('observed',res[0],res[-1],len(res))
+print('A',sum(x['tag_A'] for x in res),'B',sum(x['tag_B'] for x in res),'refined ids',set(r['refined_ids'] for r in res))
+print('unique frames',len({(root/x['file']).read_bytes() for x in res}))
+assert ref['tag_A'] and ref['tag_B'] and 'NO_A' not in ref['blockers']
+assert all(set(r['blockers'].split('|'))>={'ESTOP','STALE'} for r in res)

@@ -1,0 +1,13 @@
+from analysis import *
+def contextual(G):
+    rows=json.loads((root/'earlier/records.json').read_text())+[G[0][0],G[0][-1]]
+    ad=cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_APRILTAG_36h11))
+    series=[]
+    for row in rows:
+        im=cv2.imread(str(root/row['frame']),0)
+        corners,ids,_=ad.detectMarkers(im)
+        assert sorted(ids.ravel())==[0,1]
+        coords=np.array(corners).reshape(-1,2)
+        series.append(dict(time=row['time'],yaw_deg=row['st']['chassis_yaw'],mid_x_px=float(coords[:,0].mean()),frame=row['frame']))
+    return dict(archive=series,mid_change_px=series[-1]['mid_x_px']-series[0]['mid_x_px'],yaw_change_deg=series[-1]['yaw_deg']-series[0]['yaw_deg'],r_54s=float(np.corrcoef([np.mean(pixels(r)) for r in G[0]],[r['st']['chassis_yaw'] for r in G[0]])[0,1]))
+if __name__=='__main__':print(json.dumps(contextual(baseline()[1]),indent=2))

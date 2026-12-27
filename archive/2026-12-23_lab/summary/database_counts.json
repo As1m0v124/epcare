@@ -1,0 +1,66 @@
+{
+  "row_counts": {
+    "tasks": 72,
+    "alerts": 4,
+    "rooms": 4,
+    "landmarks": 7,
+    "rules": 10,
+    "audit": 5173,
+    "rule_corrections": 0,
+    "rule_versions": 0,
+    "object_ledger": 8,
+    "object_observations": 15
+  },
+  "task_status": [
+    {
+      "kind": "auto_grasp",
+      "status": "lost_target",
+      "count": 1
+    },
+    {
+      "kind": "fetch",
+      "status": "finished",
+      "count": 2
+    },
+    {
+      "kind": "find",
+      "status": "found",
+      "count": 10
+    },
+    {
+      "kind": "patrol",
+      "status": "aborted",
+      "count": 1
+    },
+    {
+      "kind": "patrol",
+      "status": "finished",
+      "count": 15
+    },
+    {
+      "kind": "patrol",
+      "status": "planned",
+      "count": 4
+    },
+    {
+      "kind": "return_home",
+      "status": "aborted",
+      "count": 3
+    },
+    {
+      "kind": "return_home",
+      "status": "finished",
+      "count": 1
+    },
+    {
+      "kind": "route",
+      "status": "aborted",
+      "count": 6
+    },
+    {
+      "kind": "route",
+      "status": "finished",
+      "count": 29
+    }
+  ]
+}

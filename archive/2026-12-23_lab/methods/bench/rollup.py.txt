@@ -1,0 +1,13 @@
+import json,math,re,statistics,datetime
+from pathlib import Path
+for f in ['bench-ping.txt','ping4.txt']:
+ t=Path(f).read_text()
+ rt=[float(i) for i in re.findall(r'time[=<]([\d.]+) ms',t)]
+ print(f,len(rt),statistics.mean(rt),sorted(rt)[math.ceil(.95*len(rt))-1],max(rt),t.splitlines()[-2:])
+for seg in ('observe3','observe4','observe5'):
+ r=[json.loads(i) for i in (Path(seg)/'records.jsonl').read_text().splitlines()]
+ sts=[a['st'] for a in r if a['st'].get('chassis_pos') is not None]
+ y=[s['chassis_yaw'] for s in sts]
+ d=[math.dist(s['chassis_pos'][:2],sts[0]['chassis_pos'][:2])*1000 for s in sts]
+ print(seg, r[0]['time'],r[-1]['time'],len(r),len(sts),'yaw',min(y),max(y),'mm max,end',round(max(d),3),round(d[-1],3),'max_age',max(s['telemetry_age_s'] for s in sts),'e-stop',set(s['estop'] for s in sts),'queue',set(s['queue']['size'] for s in sts),'etc',set(s['last_error'] for s in sts),'jpg',sum(bool(a['fresh']) for a in r[1:]),'flow',max(a['motion_px'] for a in r if a['motion_px'] is not None),r[-1]['motion_px'])
+ for a in r[::50]:print(a['time'][11:19],a['st']['chassis_pos'],a['st']['chassis_yaw'],round(a['motion_px'],2))

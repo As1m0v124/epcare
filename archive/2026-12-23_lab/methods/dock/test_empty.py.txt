@@ -1,0 +1,141 @@
+"""Local supervised empty-robot test for the specific cleared session. Read-only by default."""
+import time,json,math,sys,os,datetime,threading,requests,cv2,numpy as np,statistics as stats
+from pathlib import Path
+from locate import detect,FX,BASE,HOME_SEP
+from concurrent.futures import ThreadPoolExecutor
+project=Path('<PROJECT>')
+sys.path.insert(0,str(project))
+from backend.z3_ep_safety_verifier import verify
+out=Path(__file__).resolve().parent/'run'
+out.mkdir(exist_ok=True)
+ap=project/'data/routes/_anchor.json'
+audit=project/'logs/control_audit.jsonl'
+base='<CONTROL_URL>'
+def client():
+    s=requests.Session()
+    s.trust_env=False
+    return s
+s=client()
+def now():return datetime.datetime.now().astimezone().isoformat(timespec='milliseconds')
+def log(event,**kw):
+    with (out/'trial.jsonl').open('a') as f:f.write(json.dumps(dict(t=now(),event=event,**kw),ensure_ascii=False)+'\n')
+def check(v,msg):
+    if not v: raise RuntimeError(msg)
+def dist(st,o):return math.dist(st['chassis_pos'][:2],o['chassis_pos'][:2])
+def diff(st,o):return (st['chassis_yaw']-o['chassis_yaw']+180)%360-180
+anchor=json.loads(ap.read_text())
+def guard(st):
+    check(st['mode']=='real' and st['connected'] and not st['estop'] and not st['last_error'],'connection or E-stop')
+    check(st['telemetry_age_s'] is not None and 0<=st['telemetry_age_s']<=.25,'stale state')
+    check(st['queue']['size']==0 and not st['queue']['legacy'] and st['battery']>=30 and st['speed_limit']>=.12,'queue, speed or power')
+    check(st['arm_pos'] and math.dist(st['arm_pos'],[122,60])<6,'arm changed')
+    check(st['chassis_pos'] and st['chassis_yaw'] is not None,'no odometry')
+    check(dist(st,anchor)<.59,'outside test radius')
+    check(not anchor['pending_return_steps'] and anchor['mode']=='real' and anchor['set_at']=='2026-12-23T19:36:42' and json.loads(ap.read_text())==anchor,'anchor changed')
+def state():
+    r=s.get(base+'/state',timeout=.65)
+    r.raise_for_status()
+    st=r.json()
+    guard(st)
+    return st
+def photo():
+    r=s.get(base+'/frame.jpg',timeout=.65)
+    r.raise_for_status()
+    return r.content
+def observe(label):
+    batch=[];raw=[];sts=[]
+    for i in range(3):
+        if i:time.sleep(.115)
+        st=state()
+        b=photo()
+        im=cv2.imdecode(np.frombuffer(b,np.uint8),0)
+        try: h=detect(im)
+        except Exception:
+            (out/(str(time.time_ns())+'-lost.jpg')).write_bytes(b)
+            raise
+        batch.append(h);raw.append(b);sts.append(st)
+    check(len(set(raw))>=2,'frozen frame')
+    check(dist(sts[0],sts[-1])<.018 and abs(diff(sts[0],st))<1,'not stationary')
+    keys=set.intersection(*(set(m) for m in batch))
+    hits={}
+    for k in sorted(keys):
+        vals=[m[k] for m in batch]
+        if np.ptp([p['u'] for p in vals])>6:continue
+        if any(p.get('edge') for p in vals):continue
+        hits[k]={j:stats.median([p[j] for p in vals]) for j in vals[0]}
+    if not ('A' in hits and 'B' in hits):hits.pop('O',None)
+    check(bool(hits),'no stable tag')
+    f=str(time.time_ns())+'-'+label+'.jpg'
+    (out/f).write_bytes(raw[1])
+    log('sample',label=label,frame=f,st=st,hits=hits,raw_tags=batch,odom_cm=100*dist(st,anchor),yaw_deg=diff(st,anchor))
+    print(now()[11:19],label,[(k,round(h['u'],1),round(h['right_m']*100,1),round(h['range_m']*100,1)) for k,h in hits.items()],'odom',round(dist(st,anchor)*100,2),'yaw',st['chassis_yaw'],flush=True)
+    return hits,st
+def audit_last():
+    with audit.open('rb') as f:
+        f.seek(max(0,audit.stat().st_size-4096))
+        return json.loads(f.read().splitlines()[-1])
+def emergency(reason):
+    try:client().post(base+'/estop',timeout=1).raise_for_status()
+    finally:log('emergency',reason=str(reason))
+def post_move(req):
+    r=client().post(base+'/move',json=req,timeout=4)
+    r.raise_for_status()
+    return r.json()
+
+def step(h,st,x,y,tag,label):
+    check(os.environ.get('EP_EMPTY_TEST')=='20261223-193642' and datetime.date.today().isoformat()=='2026-12-23','motion not enabled')
+    check(abs(x)<=.0801 and abs(y)<=.1201 and x*y==0 and math.hypot(x,y)>=.014,'single step limits')
+    check(tag in h and (tag=='O' or h[tag]['id']==('A','B').index(tag)),'wrong tag')
+    d=h[tag]['range_m']
+    check(.50<d<.9 and d-x>=.54,'depth limit')
+    if x>0:check(abs(h[tag]['right_m'])<.033,'not aligned')
+    if y and tag!='O' and 'back' not in label:check(h[tag]['right_m']*y>0,'wrong way')
+    st0=state()
+    check(dist(st,st0)<.01 and abs(diff(st0,st))<1,'changed before motion')
+    check(audit_last()['event'] in ('stop_drive','move','rotate_done'),'external action')
+    req=dict(x=round(x,4),y=round(y,4),z=0,speed=.12,wait=True)
+    v=verify(dict(d_pred=min(.36,d-max(0,x)-.15),speed_m_s=.12,latency_s=.35,battery_pct=st0['battery'],estop=st0['estop'],queue_size=st0['queue']['size'],x=x,y=y),surface='tile')
+    check(v['ok'] and v['backend']=='z3','guard rejected')
+    log('request',label=label,req=req,guard=v,state=st0)
+    t=time.monotonic(); last=t; b0=photo(); seen=0; dt=math.hypot(x,y)/.12
+    with ThreadPoolExecutor(1) as ex:
+        fut=ex.submit(post_move,req)
+        try:
+            while not fut.done():
+                time.sleep(.055)
+                ss=state()
+                check(dist(ss,st0)<math.hypot(x,y)+.046 and abs(diff(ss,st0))<4,'unexpected displacement')
+                check(time.monotonic()-t<dt+.72,'move deadline')
+                b=photo()
+                if b!=b0:b0=b;last=time.monotonic()
+                check(time.monotonic()-last<.48,'video stale')
+                im=cv2.imdecode(np.frombuffer(b,np.uint8),0)
+                check(im is not None and im.mean()>50,'frame lost')
+                aa=audit_last()
+                check(aa['event']=='move' and aa.get('x')==req['x'] and aa.get('y')==req['y'],'intervention')
+                seen+=1
+            resp=fut.result()
+            check(resp.get('ok'),'move rejected')
+        except BaseException as e:
+            emergency(e)
+            raise
+    time.sleep(.38)
+    sts=state()
+    dr=dist(sts,st0)
+    log('result',label=label,st=sts,dist_m=dr,elapsed=time.monotonic()-t,checks=seen,reply=resp)
+    check(abs(dr-math.hypot(x,y))<.042 and dr>.004 and abs(diff(sts,st0))<4,'unexpected odometry')
+    print('  move',req['x'],req['y'],'observed m',round(dr,3),'checks',seen,flush=True)
+
+def cap(n,mag):return math.copysign(min(mag,abs(n)),n)
+def pause_check():
+    check(audit_last()['event'] in ('stop_drive','move','rotate_done'),'new action')
+if __name__=='__main__':
+    name=sys.argv[1] if len(sys.argv)>1 else 'check'
+    h,st=observe(name)
+    if name=='center-probe':
+        check('O' in h and abs(h['O']['right_m'])<.165,'not at home for probe')
+        dy=h['O']['right_m']
+        check(abs(dy)>.025,'no shift needed')
+        step(h,st,0,cap(dy,.055),'O',name)
+        new,_=observe('after-probe')
+        check('O' in new and abs(new['O']['right_m'])<abs(dy),'direction mismatch')

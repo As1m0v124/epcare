@@ -1,0 +1,81 @@
+"""Read saved EPCare test data without contacting the robot."""
+import json, math, pathlib, numpy as np, cv2, statistics as stats
+from pathlib import Path
+root=Path(__file__).resolve().parent
+def read(p):return [json.loads(l) for l in p.read_text().splitlines() if l.strip()] if p.exists() else []
+def pixels(r):
+    return [float(np.mean(np.array(r['tags'][k])[:,0])) for k in ('0','1')]
+def measure(a,b):
+    im1,im2=(cv2.imread(str(root/name),0) for name in (a,b))
+    res={}
+    for name,roi in (('wall',(0,103,640,183)),('floor',(0,196,640,280)),('gripper',(204,305,416,358))):
+        x,y,x2,y2=roi;mask=np.zeros_like(im1);mask[y:y2,x:x2]=255
+        p=cv2.goodFeaturesToTrack(im1,160,.005,4,mask=mask,blockSize=5)
+        if p is None:continue
+        q,ok,e=cv2.calcOpticalFlowPyrLK(im1,im2,p,None,winSize=(23,23),maxLevel=3)
+        new,flag,_=cv2.calcOpticalFlowPyrLK(im2,im1,q,None,winSize=(23,23),maxLevel=3)
+        keep=((ok*flag).ravel()==1)&(np.linalg.norm((new-p).reshape(-1,2),axis=1)<.6)&(e.ravel()<12)
+        v=(q-p).reshape(-1,2)[keep]
+        if len(v)>=6:res[name]=dict(n=len(v),du=float(np.median(v[:,0])),dv=float(np.median(v[:,1])))
+    return res
+def fresh(r):
+    st=r.get('st',{})
+    return bool(st.get('connected') and not st.get('last_error') and st.get('telemetry_age_s') is not None and st['telemetry_age_s']<=.2 and st.get('chassis_yaw') is not None and st.get('chassis_pos') is not None)
+def split(data):
+    group=[];G=[]
+    for r in data:
+        if r['i']%5:continue
+        if not (fresh(r) and r.get('changed') and set(r.get('tags',{}))=={'0','1'}):
+            if group:G.append(group);group=[]
+            continue
+        if group and r['i']-group[-1]['i']!=5:G.append(group);group=[]
+        group.append(r)
+    if group:G.append(group)
+    return [g for g in G if len(g)>1]
+def details(g,allrows):
+    arr=[r for r in allrows if g[0]['i']<=r['i']<=g[-1]['i'] and fresh(r)]
+    y=np.degrees(np.unwrap(np.radians([r['st']['chassis_yaw'] for r in arr])))
+    xy=np.array([r['st']['chassis_pos'][:2] for r in arr])
+    tm=np.array([r['elapsed'] for r in arr])
+    a=np.array([pixels(r) for r in g])
+    mid=a.mean(axis=1)
+    return dict(start=g[0]['time'],end=g[-1]['time'],frames=len(g),samples=len(arr),duration_s=tm[-1]-tm[0],yaw_start=y[0],yaw_end=y[-1],yaw_change=y[-1]-y[0],yaw_range=np.ptp(y),yaw_trend_per_min=np.polyfit(tm,y,1)[0]*60,odom_change_mm=1000*np.linalg.norm(xy[-1]-xy[0]),odom_range_from_start_mm=1000*np.linalg.norm(xy-xy[0],axis=1).max(),tag_A_change_px=a[-1,0]-a[0,0],tag_B_change_px=a[-1,1]-a[0,1],mid_change_px=mid[-1]-mid[0],mid_range_px=np.ptp(mid),flow=measure(g[0]['frame'],g[-1]['frame']),first=g[0]['frame'],last=g[-1]['frame'])
+def baseline():
+    obs=read(root/'samples.jsonl')+read(root/'extra.jsonl')+read(root/'tail.jsonl')+read(root/'buffer.jsonl')
+    G=split(obs)
+    return obs,G,[details(g,obs) for g in G]
+if __name__=='__main__':
+    obs,G,B=baseline()
+    print(json.dumps(B,ensure_ascii=False,indent=1))
+    print('TOTAL',len(obs),sum(b['duration_s'] for b in B))
+
+def aux():
+    data=read(root/'sensors/samples.jsonl')
+    kinds=sorted(set(x['subject'] for x in data))
+    summary={}
+    for s in kinds:
+        records=[r for r in data if r['subject']==s]
+        time=np.array([r['t'] for r in records])
+        r=summary[s]=dict(n=len(records),duration=float(np.ptp(time)),gap_max=float(np.max(np.diff(time))) if len(time)>1 else None)
+        if s=='frame':
+            r['first']='sensors/'+records[0]['values'][0];r['last']='sensors/'+records[-1]['values'][0]
+            r['flow']=measure(r['first'],r['last'])
+            continue
+        v=np.array([a['values'] for a in records],dtype=float)
+        if s=='esc':
+            rpm=v[:,0,:]
+            code=v[:,1,:]
+            r.update(peak_abs_rpm=np.max(np.abs(rpm),axis=0).tolist(),nonzero_packets=(rpm!=0).any(axis=1).sum().item(),rpm_avg=rpm.mean(axis=0).tolist(),angle_start=code[0].tolist(),angle_end=code[-1].tolist(),angle_raw_min=code.min(axis=0).tolist(),angle_raw_max=code.max(axis=0).tolist(),encoder_changes=(np.diff(code,axis=0)!=0).sum(axis=0).tolist(),esc_state_unique=np.unique(v[:,3,:],axis=0).tolist(),packet_timestamps_distinct=[len(set(a)) for a in v[:,2,:].T])
+        elif s=='imu':
+            g=v[:,5]
+            r.update(gyro_z_mean=g.mean(),gyro_z_std=g.std(),gyro_z_median=np.median(g),gyro_z_peak_abs=np.max(np.abs(g)),gyro_z_p05_p95=np.percentile(g,[5,95]).tolist(),gyro_z_integral_unscaled=float(np.sum(np.diff(time)*(g[1:]+g[:-1])/2)),gyro_z_distinct=len(set(g)),acc_mean=v[:,:3].mean(axis=0).tolist())
+        elif s=='attitude':
+            y=np.degrees(np.unwrap(np.radians(v[:,0])))
+            r.update(start_deg=y[0],end_deg=y[-1],change_deg=y[-1]-y[0],span_deg=np.ptp(y),pitch_span_deg=np.ptp(v[:,1]),roll_span_deg=np.ptp(v[:,2]))
+        elif s=='position':
+            r.update(odom_change_mm=1000*np.linalg.norm(v[-1,:2]-v[0,:2]),max_odom_from_start_mm=1000*np.linalg.norm(v[:,:2]-v[0,:2],axis=1).max())
+        elif s=='status':
+            r.update(flag_counts=v.astype(int).sum(axis=0).tolist(),static_n=int(v[:,0].sum()),slip_n=int(v[:,5].sum()))
+        elif s=='velocity':
+            r.update(max_abs=np.abs(v).max(axis=0).tolist())
+    return summary

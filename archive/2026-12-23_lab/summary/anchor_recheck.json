@@ -1,0 +1,266 @@
+[
+  {
+    "time": "2026-12-23T19:40:47.050+08:00",
+    "state": {
+      "connected": true,
+      "mode": "real",
+      "estop": false,
+      "speed_limit": 0.6,
+      "max_move": 1.0,
+      "arm_limit_mm": 60,
+      "yaw_scale": 1.02,
+      "battery": 87,
+      "arm_pos": [
+        122,
+        60
+      ],
+      "gripper_status": "normal",
+      "chassis_pos": [
+        -5.76216,
+        0.60154,
+        0.0
+      ],
+      "chassis_yaw": -164.9,
+      "last_error": "",
+      "telemetry_age_s": 0.0,
+      "keepalive_failures": 0,
+      "queue": {
+        "size": 0,
+        "max": 2,
+        "legacy": false
+      }
+    },
+    "centers_px": {
+      "1": [
+        518.0,
+        142.75
+      ],
+      "0": [
+        164.0,
+        142.5
+      ]
+    },
+    "odom_diff_cm": 2.786992106196232,
+    "yaw_diff_deg": 1.7399999999999807
+  },
+  {
+    "time": "2026-12-23T19:40:47.768+08:00",
+    "state": {
+      "connected": true,
+      "mode": "real",
+      "estop": false,
+      "speed_limit": 0.6,
+      "max_move": 1.0,
+      "arm_limit_mm": 60,
+      "yaw_scale": 1.02,
+      "battery": 87,
+      "arm_pos": [
+        122,
+        60
+      ],
+      "gripper_status": "normal",
+      "chassis_pos": [
+        -5.76182,
+        0.60114,
+        0.0
+      ],
+      "chassis_yaw": -164.88,
+      "last_error": "",
+      "telemetry_age_s": 0.0,
+      "keepalive_failures": 0,
+      "queue": {
+        "size": 0,
+        "max": 2,
+        "legacy": false
+      }
+    },
+    "centers_px": {
+      "1": [
+        518.0,
+        142.75
+      ],
+      "0": [
+        164.0,
+        142.5
+      ]
+    },
+    "odom_diff_cm": 2.837146629978787,
+    "yaw_diff_deg": 1.759999999999991
+  },
+  {
+    "time": "2026-12-23T19:40:48.492+08:00",
+    "state": {
+      "connected": true,
+      "mode": "real",
+      "estop": false,
+      "speed_limit": 0.6,
+      "max_move": 1.0,
+      "arm_limit_mm": 60,
+      "yaw_scale": 1.02,
+      "battery": 87,
+      "arm_pos": [
+        122,
+        60
+      ],
+      "gripper_status": "normal",
+      "chassis_pos": [
+        -5.76296,
+        0.60186,
+        0.0
+      ],
+      "chassis_yaw": -164.89,
+      "last_error": "",
+      "telemetry_age_s": 0.0,
+      "keepalive_failures": 0,
+      "queue": {
+        "size": 0,
+        "max": 2,
+        "legacy": false
+      }
+    },
+    "centers_px": {
+      "1": [
+        519.0,
+        142.75
+      ],
+      "0": [
+        164.25,
+        142.75
+      ]
+    },
+    "odom_diff_cm": 2.7269376597201718,
+    "yaw_diff_deg": 1.75
+  },
+  {
+    "time": "2026-12-23T19:40:49.213+08:00",
+    "state": {
+      "connected": true,
+      "mode": "real",
+      "estop": false,
+      "speed_limit": 0.6,
+      "max_move": 1.0,
+      "arm_limit_mm": 60,
+      "yaw_scale": 1.02,
+      "battery": 87,
+      "arm_pos": [
+        122,
+        60
+      ],
+      "gripper_status": "normal",
+      "chassis_pos": [
+        -5.76318,
+        0.60234,
+        0.0
+      ],
+      "chassis_yaw": -164.88,
+      "last_error": "",
+      "telemetry_age_s": 0.0,
+      "keepalive_failures": 0,
+      "queue": {
+        "size": 0,
+        "max": 2,
+        "legacy": false
+      }
+    },
+    "centers_px": {
+      "1": [
+        518.5,
+        142.75
+      ],
+      "0": [
+        164.25,
+        142.75
+      ]
+    },
+    "odom_diff_cm": 2.6742043676577896,
+    "yaw_diff_deg": 1.759999999999991
+  },
+  {
+    "time": "2026-12-23T19:40:49.934+08:00",
+    "state": {
+      "connected": true,
+      "mode": "real",
+      "estop": false,
+      "speed_limit": 0.6,
+      "max_move": 1.0,
+      "arm_limit_mm": 60,
+      "yaw_scale": 1.02,
+      "battery": 87,
+      "arm_pos": [
+        122,
+        60
+      ],
+      "gripper_status": "normal",
+      "chassis_pos": [
+        -5.76186,
+        0.60216,
+        0.0
+      ],
+      "chassis_yaw": -164.87,
+      "last_error": "",
+      "telemetry_age_s": 0.0,
+      "keepalive_failures": 0,
+      "queue": {
+        "size": 0,
+        "max": 2,
+        "legacy": false
+      }
+    },
+    "centers_px": {
+      "1": [
+        519.0,
+        142.75
+      ],
+      "0": [
+        164.25,
+        142.75
+      ]
+    },
+    "odom_diff_cm": 2.742154080280669,
+    "yaw_diff_deg": 1.7699999999999818
+  },
+  {
+    "time": "2026-12-23T19:40:50.650+08:00",
+    "state": {
+      "connected": true,
+      "mode": "real",
+      "estop": false,
+      "speed_limit": 0.6,
+      "max_move": 1.0,
+      "arm_limit_mm": 60,
+      "yaw_scale": 1.02,
+      "battery": 87,
+      "arm_pos": [
+        122,
+        60
+      ],
+      "gripper_status": "normal",
+      "chassis_pos": [
+        -5.76133,
+        0.60267,
+        0.0
+      ],
+      "chassis_yaw": -164.91,
+      "last_error": "",
+      "telemetry_age_s": 0.0,
+      "keepalive_failures": 0,
+      "queue": {
+        "size": 0,
+        "max": 2,
+        "legacy": false
+      }
+    },
+    "centers_px": {
+      "1": [
+        519.25,
+        142.75
+      ],
+      "0": [
+        165.0,
+        142.5
+      ]
+    },
+    "odom_diff_cm": 2.7181304236552,
+    "yaw_diff_deg": 1.7299999999999898
+  }
+]

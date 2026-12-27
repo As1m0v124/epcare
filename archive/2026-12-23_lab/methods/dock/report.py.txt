@@ -1,0 +1,94 @@
+from pathlib import Path
+from collections import Counter
+import base64, json, math, zipfile,statistics
+import cv2
+from pose import relative,ref
+root=Path(__file__).resolve().parent
+output=root.parents[1]/'outputs'
+data=root/'run'
+proj=Path('<PROJECT>')
+rows=[json.loads(x) for x in (data/'trial.jsonl').read_text().splitlines()]
+samples={r['label']:r for r in rows if r['event']=='sample'}
+anchors=json.loads((ref.parent/'measurements.json').read_text())['anchor']
+saved={k:anchors[k] for k in ['set_at','chassis_pos','chassis_yaw','mode']}
+logs={}
+for fn in ['control_actions','control_audit']:
+ records=[json.loads(l) for l in (proj/'logs'/(fn+'.jsonl')).read_text().splitlines() if l.startswith('{"ts": "2026-12-23T19:')]
+ logs[fn]=[r for r in records if '2026-12-23T19:47:51'<=r['ts']<='2026-12-23T19:52:04']
+print({k:len(v) for k,v in logs.items()})
+req=[x for x in rows if x['event']=='request']
+assert len(req)==28 and all(x['guard']['ok'] and x['guard']['backend']=='z3' for x in req)
+assert len([x for x in rows if x['event']=='result' and x['reply']['ok']])==28
+assert len(logs['control_actions'])==28 and all(k['action']=='move' and k['outcome']=='ok' for k in logs['control_actions'])
+res=[]
+def getfile(k):
+ return ref if k=='ref' else data/samples[k]['frame']
+for zone in 'AB':
+ start=samples[zone+'-side-start']
+ dock=samples[zone+'-dock-end']
+ end=samples[zone+'-return-home-end']
+ p=relative(cv2.imread(str(getfile(end['label'])),0))
+ res.append(dict(zone=zone,start_time=start['t'],dock_time=dock['t'],return_time=end['t'],target_at_start=start['hits'][zone],target_at_stop=dock['hits'][zone],start_odom_to_O_cm=start['odom_cm'],return_odom_to_O_cm=end['odom_cm'],return_odom_to_start_cm=math.dist(start['st']['chassis_pos'],end['st']['chassis_pos'])*100,return_estimate_8corner_cm=100*math.hypot(p['right_m'],p['forward_m']),return_pose=p))
+print([(r['start_odom_to_O_cm'],r['return_odom_to_O_cm'],r['return_odom_to_start_cm'],r['return_estimate_8corner_cm']) for r in res])
+final=samples['final-pre']
+p=relative(cv2.imread(str(getfile('final-pre')),0))
+totals=dict(project_revision='86b02a6',site='2026-12-23',anchor=saved,first_archived_view='2026-12-23T19:39:13.786+08:00',base_m=.80,black_side_m=.096,center_height_m=.22,lens_wall_at_anchor_approx_m=.72,standoff_target_m=.60,translation_m_s=.12,supervised=True,tests=res,final=dict(time=final['t'],odom_to_O_cm=final['odom_cm'],yaw_diff_deg=final['yaw_deg'],pose=p,corner_estimate_cm=100*math.hypot(p['right_m'],p['forward_m'])),motion_count=len(req))
+print(totals['final'])
+def pic(k,title,desc):
+ b=base64.b64encode(getfile(k).read_bytes()).decode()
+ return f'<figure><img width="640" height="360" alt="{title}" src="data:image/jpeg;base64,{b}"><figcaption><strong>{title}</strong> {desc}</figcaption></figure>'
+report="""<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>EPCare 双区空车实测</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.65 system-ui,"PingFang SC",sans-serif;color:#172e39;background:#f4f5f1;margin:0}main{max-width:1000px;margin:auto;padding:4vw 4vw 44px}header{border-top:5px solid #12605b;padding:20px 0 0}small,b{color:#12605b}small{font-weight:650;letter-spacing:1px}h1{font-size:clamp(28px,4.7vw,43px);line-height:1.25;letter-spacing:-1px;margin:18px 0 10px}h2{font-size:22px;margin:26px 0 8px}p{margin:8px 0 14px}section{display:grid;grid-template-columns:1fr 1fr;gap:14px}figure{margin:0;background:white;border:1px solid #d7ded8}img{display:block;width:100%;height:auto}figcaption{padding:10px 14px;font-size:14px}figcaption strong{display:block;color:#12605b}aside{border-left:3px solid #b87224;background:#fff7e7;padding:14px 18px;margin:18px 0}table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:15px;font-variant-numeric:tabular-nums}div{overflow:auto;margin:8px 0}td,th{text-align:right;padding:9px 12px;border-bottom:1px solid #cfd9d5}th{background:#e0ebe7}th:first-child,td:first-child{text-align:left}footer{font-size:14px;color:#465962;border-top:1px solid #cfd9d5;margin-top:20px;padding-top:12px}summary{cursor:pointer;color:#12605b;font-weight:bold}li{margin-bottom:6px}@media(max-width:610px){section{grid-template-columns:1fr}}@media print{body{background:white;font-size:13px}figure,table,aside{break-inside:avoid}main{padding:0}}</style>
+<main><header><small>EPCare　/　2026.12.23　/　北京时间 19:47–19:52</small>
+<h1>双区空车停靠与返航实测</h1>
+<p>两区各试一次，均对准指定墙标并完成停靠。两轮初次返航时，里程计相对原基准点 O 的平面差都超过项目的 5 cm 目标。第二轮后另做了位置和朝向校正。</p></header>
+<h2>01　目标定位与停车</h2>
+<p>空车以 0.12 m/s 分段平移，每次停车后三帧复核。试验暂定镜头距墙 60 cm，允许纵向估计差小于 4 cm、横向估计差小于 3 cm。横向偏差表示墙标中心相对镜头中线的位置。</p>
+<section>"""+pic("A-dock-end","A 区 · ID 0　19:49:07","墙标位于中线右侧 6.25 px，折算约 1.2 cm。")+pic("B-dock-end","B 区 · ID 1　19:50:04","墙标位于中线左侧 8.5 px，折算约 1.7 cm。")+"""
+</section>
+<div><table><thead><tr><th>分区</th><th>起步时墙标横偏</th><th>停车时横偏</th><th>估算镜头距墙</th><th>本轮视觉判定</th></tr></thead>
+<tbody><tr><td>左侧 A</td><td>左 42.1 cm</td><td>右 1.2 cm</td><td>62.8 cm</td><td>达到</td></tr>
+<tr><td>右侧 B</td><td>右 39.0 cm</td><td>左 1.7 cm</td><td>62.1 cm</td><td>达到</td></tr></tbody></table></div>
+<h2>02　返回基准点</h2>
+<p>O 点保存于 19:36:42。两轮都从双标大致居中的位置出发，出发前已偏离保存的 O 点。下表分别比较各轮起点和原始 O 点，以免把起点误差算成整段返程误差。</p>
+<div><table><thead><tr><th>观测时刻</th><th>起点距 O</th><th>返回距本轮起点</th><th>返回距 O</th><th>八角点估计距参考位</th></tr></thead>
+<tbody><tr><td>A 返回 19:49:25</td><td>9.7 cm</td><td>1.6 cm</td><td>11.1 cm</td><td>11.4 cm</td></tr>
+<tr><td>B 返回 19:50:16</td><td>11.0 cm</td><td>5.6 cm</td><td>12.9 cm</td><td>13.1 cm</td></tr>
+<tr><td>追加校正 19:52:44</td><td>—</td><td>—</td><td>4.1 cm</td><td>4.9 cm</td></tr></tbody></table></div>
+<aside>前三列距离来自底盘里程计。末列按墙标八角点估算相机位置。追加校正后，里程计航向相对 O 为 +14.1°，视觉相对参考帧约 −4.6°。两种读数的采样基准和方向估计仍需校验，未用外部量具验证最终落位。</aside>
+<section>"""+pic("ref","双标参考 · 19:39:13","最早保存的双标画面，比设定 O 晚约 2 分半。")+pic("final-pre","追加校正后 · 19:52:44","先向左短移，随后原地小角度右转。保留原有基准点。")+"""
+</section>
+<h2>03　试验中断与下一轮</h2>
+<ul><li>A 区停靠后，脚本写入布尔值时报错。已从原始停靠帧和日志补记汇总，未重复计次。</li>
+<li>B 区横移中，画面左缘的 A 标严重变形，脚本暂停。排除边缘标记并重新识别 B 后继续。</li>
+<li>两标中点接近中心时，车身角度与横移可能相互抵消。第一轮返回的中点仅偏离参考 0.2 px，里程计仍与 O 相差 11.1 cm。</li>
+<li>追加校正时，四组相机参数给出的横向位置分歧较大，暂停平移后才独立复核方向。全程仅控制空载底盘，共 27 段平移、1 次转向。没有抓取、松爪、放置或重设 O。</li></ul>
+<p><b>建议下一轮</b>　用地贴标出底盘中心与朝向，设 O 时同步保存图像和遥测。校准相机后从同一实测起点复跑 A、B，逐次记录轮位和独立测得的偏差，再安排持物试放。</p>
+<details><summary>查看估算方法和证据范围</summary><p>EP 主线 86b02a6，独立测试脚本分段执行。AprilTag 36h11 黑框 96 mm，中心高度 22 cm，两标间距 80 cm。单标停车由 3 帧测量中位数生成，镜头距墙约为 317 × 9.6 ÷ 黑框像素高度（cm）。像素横偏乘以 9.6 再除以黑框像素高度，得到横向估计（cm）。图片为每组中间一帧。</p><p>八角点使用平面 PnP 对照参考帧，测试四组焦距和径向畸变参数，按两个坐标的中位数合成平面差。参数用于敏感性分析。最终四组估计约 3.3–6.5 cm。无卷尺真值，不能单凭中位数认定达到正式返航精度。</p></details>
+<footer>本次为现场有人监护的空车试验，分阶段启动，结果不计入指定区试放或全程自主整理成功率。</footer></main></html>"""
+(output/'EPCare-docking-20261223.html').write_text(report)
+zipname=output/'EPCare-docking-evidence-20261223.zip'
+with zipfile.ZipFile(zipname,'w',zipfile.ZIP_DEFLATED) as z:
+ z.writestr('report.html',report)
+ z.writestr('summary.json',json.dumps(totals,indent=2,ensure_ascii=False))
+ z.write(ref,'anchor2/frame-00.jpg')
+ for f in data.iterdir(): z.write(f,'dock/run/'+f.name)
+ for k,v in logs.items():z.writestr(k+'.jsonl',''.join(json.dumps(r,ensure_ascii=False)+'\n' for r in v))
+ for f in ['locate.py','pose.py']:z.write(root/f,'dock/'+f)
+ for f in ['test_empty.py','route.py','refine.py','face.py']:z.write(root/f,'methods/'+f+'.txt')
+ z.writestr('README.md','''# EPCare 双区空车实测
+打开 report.html 查看实测报告。summary.json 为关键结果，dock/run/trial.jsonl 按时间保留逐帧统计、动作与校正记录。各 sample 的 frame 指向该组保存的中间帧。control_actions 和 control_audit 为本次控制服务日志摘录。
+
+## 离线复核
+使用 Python 3.12、OpenCV 5.0.0、NumPy。解压后从根目录运行以下只读命令。
+
+    python dock/locate.py dock/run/*-dock-end.jpg
+    python dock/pose.py dock/run/*-return-home-end.jpg dock/run/*-final-pre.jpg
+
+单图检测与三帧中位数可能略有差异。anchor2 为先前会话的双标参考帧。methods 下为试验结束时控制脚本的文本存档，仅供审阅，使用特定场地、当前基准点与控制机路径。试验中修改过布尔值记录、边缘标记处理与转向后检查，结果以日志为准。trial 中 home 事件的 visual_cm 仅按中点与间距计算，报告采用更完整的八角点事后估计。试验分步运行，未安装任何自启服务。
+''')
+with zipfile.ZipFile(zipname) as z:
+ assert z.testzip() is None
+ assert all('dock/run/'+r['frame'] in z.namelist() for r in rows if r.get('frame'))
+ print(len(z.namelist()),zipname.stat().st_size)

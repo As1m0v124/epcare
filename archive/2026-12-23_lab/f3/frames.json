@@ -1,0 +1,36 @@
+[
+  {
+    "stage": "wall_view",
+    "file": "site/tidy2_p1_wall_view.jpg",
+    "detected": {
+      "0": [
+        422.5,
+        133.75
+      ]
+    },
+    "A_visible": true
+  },
+  {
+    "stage": "docked_A",
+    "file": "site/tidy2_p1_docked_A.jpg",
+    "detected": {},
+    "A_visible": false
+  },
+  {
+    "stage": "released_A",
+    "file": "site/tidy2_p1_released_A.jpg",
+    "detected": {},
+    "A_visible": false
+  },
+  {
+    "stage": "bottle_in_A",
+    "file": "site/tidy2_p1_bottle_in_A.jpg",
+    "detected": {
+      "1": [
+        565.0,
+        104.0
+      ]
+    },
+    "A_visible": false
+  }
+]

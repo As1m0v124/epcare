@@ -1,0 +1,32 @@
+import sys, cv2,numpy as np, math,json
+from pathlib import Path
+d=Path(__file__).resolve().parent
+sys.path.insert(0,str(d.parent/'dock'))
+import pose
+def compare(f,g):
+ a,b=(cv2.imread(str(i),0) for i in (f,g))
+ print('pair',f.name,g.name)
+ for name,roi in (('tags',(0,104,640,181)),('floor',(0,195,640,283)),('claw',(205,305,415,358))):
+  mask=np.zeros_like(a)
+  x1,y1,x2,y2=roi
+  mask[y1:y2,x1:x2]=255
+  p=cv2.goodFeaturesToTrack(a,120,.005,4,mask=mask,blockSize=5)
+  if p is None:continue
+  q,ok,e=cv2.calcOpticalFlowPyrLK(a,b,p,None,winSize=(23,23),maxLevel=3)
+  new,flag,_=cv2.calcOpticalFlowPyrLK(b,a,q,None,winSize=(23,23),maxLevel=3)
+  keep=((ok*flag).ravel()==1)&(np.linalg.norm((new-p).reshape(-1,2),axis=1)<.6)&(e.ravel()<12)
+  print(name,keep.sum(),'du/dv',np.round(np.median((q-p).reshape(-1,2)[keep],axis=0),2))
+ try:print('pose',pose.relative(b,reference=f))
+ except Exception as e:print(str(e))
+rows=json.loads((d/'samples.json').read_text())
+before=next((d.parent/'dock/run').glob('*-final-pre.jpg'))
+last=d/f"{rows[-1]['n']:02d}.jpg"
+print(len(rows),rows[0]['t'], rows[-1]['t'])
+for r in rows[::5]+[rows[-1]]:
+ print(r['n'],r['st']['chassis_yaw'],r['st']['chassis_pos'],r['st']['arm_pos'],r['hits'])
+for arr in [rows,rows[:6],rows[-6:]]:
+ yaw=[r['st']['chassis_yaw'] for r in arr]
+ print('yaw',np.min(yaw),np.max(yaw),'delta',yaw[-1]-yaw[0],'shift cm',100*math.dist(arr[0]['st']['chassis_pos'],arr[-1]['st']['chassis_pos']))
+compare(before,d/'00.jpg')
+compare(d/'00.jpg',last)
+compare(before,last)

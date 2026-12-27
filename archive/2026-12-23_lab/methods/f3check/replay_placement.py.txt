@@ -1,0 +1,13 @@
+from pathlib import Path
+import json,cv2
+d=cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_APRILTAG_36h11))
+evidence=[]
+for k in ['wall_view','docked_A','released_A','bottle_in_A']:
+    name='site/tidy2_p1_'+k+'.jpg'
+    img=cv2.imread(name,0)
+    assert img is not None
+    corners,ids,_=d.detectMarkers(img)
+    hit={int(i):c.reshape(4,2).mean(0).tolist() for i,c in zip([] if ids is None else ids.ravel(),corners)}
+    evidence.append({'stage':k,'file':name,'detected':hit,'A_visible':0 in hit})
+print(evidence)
+Path('frames.json').write_text(json.dumps(evidence,indent=2))

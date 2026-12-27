@@ -1,0 +1,27 @@
+import os, time, datetime, json, requests, cv2, numpy as np
+from pathlib import Path
+out=Path(__file__).resolve().parent
+s=requests.Session();s.trust_env=False
+def get(p):
+ r=s.get('<CONTROL_URL>/'+p,timeout=1.3)
+ r.raise_for_status()
+ return r
+d=cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_APRILTAG_36h11))
+start=time.monotonic()
+rows=[]
+for i in range(46):
+ time.sleep(max(0,start+i-time.monotonic()))
+ try:
+  st=get('state').json()
+  b=get('frame.jpg').content
+  t=datetime.datetime.now().astimezone().isoformat(timespec='milliseconds')
+  im=cv2.imdecode(np.frombuffer(b,np.uint8),0)
+  (out/f'{i:02d}.jpg').write_bytes(b)
+  tags,ids,_=d.detectMarkers(im)
+  hits={str(k):p.reshape(4,2).mean(0).tolist() for p,k in zip(tags,ids.flatten())} if ids is not None else {}
+  row=dict(t=t,n=i,hits=hits,st=st)
+  rows.append(row)
+  if i%10==0 or i==45:print(t,st['chassis_yaw'],st['chassis_pos'],st['telemetry_age_s'],hits,flush=True)
+  (out/'samples.json').write_text(json.dumps(rows))
+ except Exception as e:
+  print(i,str(e))

@@ -1,0 +1,14 @@
+from analysis import *
+sensor_data=read(root/'sensors/samples.jsonl')
+def arr(name):return np.array([r['values'] for r in sensor_data if r['subject']==name],dtype=float)
+S=aux()
+A=arr('attitude');I=arr('imu');E=arr('esc')
+acc_mean=I[:,:3].mean(axis=0)
+tilt_proxy=math.degrees(math.atan2(np.linalg.norm(acc_mean[:2]),abs(acc_mean[2])))
+S['imu']['relative_tilt_deg_if_gravity_aligned']=tilt_proxy
+S['attitude']['median']=np.median(A,axis=0).tolist()
+S['esc']['net_counts']=(E[-1,1,:]-E[0,1,:]).astype(int).tolist()
+S['esc']['span_counts']=np.ptp(E[:,1,:],axis=0).astype(int).tolist()
+S['esc']['rpm_p05_p95']=np.percentile(E[:,0,:],[5,95],axis=0).tolist()
+S['esc']['max_net_motor_deg_under_sdk_scale']=max(map(abs,S['esc']['net_counts']))*360/32768
+if __name__=='__main__':print(json.dumps(S,indent=1))

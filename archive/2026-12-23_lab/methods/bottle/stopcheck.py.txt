@@ -1,0 +1,24 @@
+import datetime,json,requests,time,sys
+from pathlib import Path
+s=requests.Session();s.trust_env=False
+url='<CONTROL_URL>/'
+def log(what,**kw):
+    entry=dict(t=datetime.datetime.now().astimezone().isoformat(timespec='milliseconds'),event=what,**kw)
+    with open('stop.jsonl','a') as f:f.write(json.dumps(entry)+'\n')
+    return entry
+prev=None
+for i in range(41):
+    try:
+        st=s.get(url+'state',timeout=.8).json()
+        entry=log('state',st=st)
+        if i==0 and 'hold' in sys.argv and st.get('estop') and st.get('connected') and st.get('mode')=='real':
+            reply=s.post(url+'estop',timeout=1)
+            print(log('reassert_stop',code=reply.status_code,reply=reply.text[:55]),flush=True)
+        if i%5==0:
+            f=s.get(url+'frame.jpg',timeout=.9)
+            if f.ok:
+                fn='stop-'+str(time.time_ns())+'.jpg';Path(fn).write_bytes(f.content);log('frame',file=fn,changed=f.content!=prev)
+                prev=f.content
+            print(entry['t'][11:19],st['estop'],st.get('chassis_pos'),st.get('telemetry_age_s'),st.get('last_error'),flush=True)
+    except Exception as e:print(type(e),flush=True)
+    time.sleep(.24)

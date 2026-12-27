@@ -1,0 +1,34 @@
+"""Read-only F3 model replication plus the two household routing probes. No controller imports."""
+import os,sys,pathlib,json,datetime,time
+root=pathlib.Path(os.environ.get('EPCARE_DIR','<PROJECT>'))
+repo=pathlib.Path(os.environ.get('SOURCE_DIR',str(pathlib.Path(__file__).resolve().parent.parent/'epcare')))
+os.environ.update(TRANSFORMERS_OFFLINE='1',HF_HUB_OFFLINE='1',HF_HUB_DISABLE_TELEMETRY='1',TOKENIZERS_PARALLELISM='false')
+sys.path.insert(0,str(repo/'scripts'))
+import eval_tidybot as e
+e.BENCH_DIR=str(root/'third_party'/'tidybot'/'benchmark')
+b=e._load_benchmark()
+zh=b.load_scenarios(str(repo/'data'/'zh_scenarios.yml'))
+def scenario(a,bzone):
+    seen=['矿泉水瓶','饮料瓶','眼镜袋','收纳袋']
+    unseen=['空水瓶','布袋']
+    return b.Scenario(room='客厅',receptacles=['A','B'],seen_objects=seen,seen_placements=[[o,z] for o,z in zip(seen,[a,a,bzone,bzone])],unseen_objects=unseen,unseen_placements=[[unseen[0],a],[unseen[1],bzone]],annotator_notes='',tags=[])
+inputs={'家庭甲':scenario('A','B'),'家庭乙':scenario('B','A'),'中文原始场景0':zh[0]}
+def dump(name,data):
+    pathlib.Path(name+'.json').write_text(json.dumps(data,ensure_ascii=False,indent=2))
+dump('predefined',{n:vars(sc) for n,sc in inputs.items()})
+print('begin',datetime.datetime.now().isoformat(),flush=True)
+llm=e.LocalLLM(str(root/'models/qwen2.5-3b'))
+print('loaded',llm.device,flush=True)
+run=[]
+for name,sc in inputs.items():
+    t=time.monotonic()
+    prompt=e.prompt_summarize(sc)
+    raw=llm.gen(prompt)
+    summ=b.parse_summary(raw)
+    p=e.prompt_placement_with_summary(summ,sc.unseen_objects,sc.receptacles)
+    out=llm.gen(p)
+    pred=b.parse_placements(out,sc.unseen_objects)
+    ok,acc=b.check_placements(pred,sc.unseen_placements)
+    result={'case':name,'device':str(llm.device),'model':'Qwen2.5-3B','summary':summ,'prediction':pred,'expected':sc.unseen_placements,'accuracy':acc,'seconds':round(time.monotonic()-t,2),'raw_summary':raw,'raw_placement':out,'summary_prompt':prompt,'placement_prompt':p}
+    run.append(result);dump('fresh',run)
+    print(name,repr(summ),pred,acc,result['seconds'],flush=True)

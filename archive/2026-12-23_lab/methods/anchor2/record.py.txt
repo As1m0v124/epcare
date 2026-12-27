@@ -1,0 +1,67 @@
+from pathlib import Path
+from zipfile import ZipFile, ZIP_DEFLATED
+from statistics import mean
+from math import degrees,atan
+import json, datetime
+d=Path(__file__).resolve().parent
+out=d.parents[1]/'outputs'
+data=json.loads((d/'measurements.json').read_text())
+a,rows=data['anchor'],data['rows']
+assert len(rows)==12 and all(r['distinct'] and set(r['hits'])=={'0','1'} and r['state']['mode']=='real' and r['shape']==[360,640] for r in rows)
+us={k:[mean(r['hits'][k]['center_px'][i] for r in rows) for i in (0,1)] for k in ('0','1')}
+sep=us['1'][0]-us['0'][0]
+dx=(us['1'][0]+us['0'][0])/2-320
+f=sep*.72/.80
+fov=degrees(2*atan(320/f))
+key='EPCare-O-20261223-193642'
+data['site']={'source':'现场测量，由实验人员提供','lens_to_wall_cm_approx':72,'tag_center_height_cm':{'0':22,'1':22},'center_spacing_cm':80,'tag_family':'36h11','zones':{'A':{'location':'left','id':0},'B':{'location':'right','id':1}}}
+data['observation']={'observed_at_anchor_set':False,'software_revision':'86b02a6','detector':'OpenCV 5.0.0 ArucoDetector, DICT_APRILTAG_36h11, default parameters','mean_centers_px':us,'mean_horizontal_separation_px':sep,'midpoint_offset_px_right':dx,'approximate_only':{'fx_px':f,'hfov_deg':fov,'assumptions':'近似正对平墙，按针孔投影估算，未校正畸变。未用于导航。'}}
+doc=f"""# EPCare 换电后基准点与双墙标复核
+
+2026 年 12 月 23 日，真机模式，软件版本 `86b02a6`。下列时间均为北京时间。
+
+**19:36:42 保存的新基准点 O 已生效。** 19:39:13 至 19:39:16 抽取的 12 张不同原帧均同时检出 A、B 两枚墙标。仅验证本次视野中的识别情况，尚未测试停靠或释放。
+
+## 现场尺寸与基准点
+
+| 项目 | 记录 |
+|---|---|
+| 镜头至墙面 | 约 72 cm，由现场人员确认测量起点为相机镜头 |
+| 两枚墙标中心离地 | 均为 22 cm |
+| 两枚墙标中心间距 | 80 cm，各距两标中点 40 cm |
+| O 点底盘里程计 | x = {a['chassis_pos'][0]:.5f} m，y = {a['chassis_pos'][1]:.5f} m |
+| O 点航向 | {a['chassis_yaw']:.2f}° |
+| 采样时机械臂反馈 | [122, 60] mm |
+| 采样时相对 O 点的里程计读数 | 平面差 {min(r['distance_cm'] for r in rows):.2f} 至 {max(r['distance_cm'] for r in rows):.2f} cm，航向差 +{min(r['yaw_diff_deg'] for r in rows):.2f}° 至 +{max(r['yaw_diff_deg'] for r in rows):.2f}° |
+
+里程计差值包含可能的漂移，不能直接当作地面实测位移。换电前的基准点和停靠坐标保留为历史记录。
+
+## 车载画面核验
+
+原帧为 640 × 360 像素。用 OpenCV 5.0.0 的 AprilTag 36h11 字典检测，取四角像素均值作为每帧中心，再跨帧平均。
+
+| 面墙方向 | 墙标 | 双标同帧检出 | 平均中心 (u, v)，单位 px |
+|---|---|---|---|
+| 左侧 A | ID 0 | 12/12 | ({us['0'][0]:.1f}, {us['0'][1]:.1f}) |
+| 右侧 B | ID 1 | 12/12 | ({us['1'][0]:.1f}, {us['1'][1]:.1f}) |
+
+两标水平相距 {sep:.1f} px，中点位于图像中心线右侧 {dx:.1f} px。图像偏差同时受车身朝向和横向位置影响。
+
+![车载原始画面](frame-00.jpg)
+
+## 视场角估算与使用范围
+
+假设相机近似正对墙面，按针孔投影，焦距 fx ≈ {sep:.1f} × 72 ÷ 80 ≈ {f:.0f} px，水平视场角 ≈ 2 × atan(320 / fx) ≈ {fov:.1f}°。测距为约数，未校正广角畸变、偏航和主点偏移。应在多距离、多角度复测后再决定是否修改配置。
+
+镜头到墙面的距离不能直接用作底盘行程。停靠前仍需核对镜头与底盘中心的位置关系、按物品测量释放点并确认区域边界。原始画面中前方可见绿色卷状物。
+
+本记录与控制程序分开保存。逐帧时间、墙标角点、遥测与基准点快照见同包的 `measurements.json`。
+"""
+with ZipFile(out/(key+'.zip'),'w',compression=ZIP_DEFLATED) as z:
+ z.writestr('README.md',doc)
+ z.writestr('measurements.json',json.dumps(data,ensure_ascii=False,indent=2))
+ for r in rows:z.write(d/r['filename'],r['filename'])
+with ZipFile(out/(key+'.zip')) as z:
+ assert z.testzip() is None and len(z.namelist())==14
+ assert json.loads(z.read('measurements.json'))['anchor']['set_at']==a['set_at']
+ print(doc)

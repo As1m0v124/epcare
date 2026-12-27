@@ -1,0 +1,28 @@
+from pathlib import Path
+import requests, datetime, time, json, sys
+s=requests.Session();s.trust_env=False
+u='<CONTROL_URL>/'
+def ts():return datetime.datetime.now().astimezone().isoformat(timespec='milliseconds')
+def check():
+ v=s.get(u+'state',timeout=1,allow_redirects=False);v.raise_for_status()
+ return v.json()
+a=check()
+print(ts(),a,flush=True)
+assert a['mode']=='real' and a['estop'] is False and a['connected'] and a['queue']['size']==0 and not a['last_error']
+assert a['telemetry_age_s']<=.2
+f=s.get(u+'frame.jpg',timeout=1,allow_redirects=False);f.raise_for_status()
+time.sleep(.24)
+b=check()
+assert b['connected'] and b['mode']=='real' and not b['estop'] and b['queue']['size']==0 and b['telemetry_age_s']<=.2 and not b['last_error']
+fr=s.get(u+'frame.jpg',timeout=1,allow_redirects=False);fr.raise_for_status()
+assert fr.content!=f.content
+with Path('estop-once.jsonl').open('x') as g:
+ g.write(json.dumps(dict(time=ts(),pre=b))+'\n');g.flush()
+ r=s.post(u+'estop',allow_redirects=False,timeout=1.5)
+ print(ts(),r.status_code,r.text[:110],flush=True)
+ g.write(json.dumps(dict(time=ts(),code=r.status_code,result=r.json()))+'\n');g.flush()
+ time.sleep(.25)
+ after=check()
+ g.write(json.dumps(dict(time=ts(),after=after))+'\n')
+ print(ts(),after,flush=True)
+ assert after['estop'] is True

@@ -1,0 +1,61 @@
+"""Temporary SDK handover with unconditional restoration of the EPCare web connection."""
+import os,sys,subprocess,time,datetime,json,requests
+from pathlib import Path
+p=Path(__file__).resolve().parent
+project=Path('<PROJECT>')
+source='<CONTROL_URL>/'
+s=requests.Session();s.trust_env=False
+def stamp():return datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+def get():
+    r=s.get(source+'state',timeout=2);r.raise_for_status();return r.json()
+def snap():
+    r=s.get(source+'frame.jpg',timeout=2);r.raise_for_status();return r.content
+def restored():
+    a=b''
+    for i in range(5):
+        try:
+            st=get()
+            print('restore check',stamp(),st.get('connected'),st.get('telemetry_age_s'),st.get('battery'),st.get('estop'),flush=True)
+            if st.get('mode')=='real' and st['connected'] and st.get('telemetry_age_s',99)<.4 and st.get('battery') and st.get('chassis_yaw') is not None:
+                b=snap()
+                if a and b!=a:
+                    (p/'restored.json').write_text(json.dumps(st,indent=2))
+                    return True
+                a=b
+        except Exception as ex:print(type(ex).__name__)
+        time.sleep(.6)
+    return False
+def restore():
+    for j in range(2):
+        st=get()
+        if st.get('estop'):print('E-stop retained',flush=True)
+        if st['connected'] and restored():return
+        if st.get('mode') not in (None,'real'):raise RuntimeError('Unexpected service mode')
+        print('Restore',stamp(),flush=True)
+        r=s.post(source+'connect',json={'mode':'real'},timeout=48)
+        print('restore result',r.status_code,flush=True)
+        if r.ok and restored():return
+    raise RuntimeError('restore needs check')
+def run():
+    st=get()
+    assert os.environ.get('EP_STILL_SESSION')=='20261223' and not (p/'samples.jsonl').exists()
+    assert st['mode']=='real' and st['connected'] and not st['estop'] and st['queue']['size']==0
+    assert datetime.datetime.fromisoformat(json.loads((p.parent/'buffer.jsonl').read_text().splitlines()[-1])['time']).timestamp()>time.time()-40
+    assert json.loads((p.parent/'buffer.jsonl').read_text().splitlines()[-1])['i']==1900
+    log=[json.loads(l) for l in (project/'logs/control_audit.jsonl').read_text().splitlines() if l.startswith('{"ts": "2026-12-23')]
+    assert log[-1]['event']=='connect_ok'
+    sn=[r['sn'] for r in log if r.get('event')=='connect' and r.get('sn')][-1]
+    assert st['battery']>30 and st['telemetry_age_s']<.4
+    env=dict(os.environ,TEST_EP_ADDRESS='<DEVICE_IP>',TEST_EP_EXPECTED=sn)
+    (p/'before.json').write_text(json.dumps(st,indent=2))
+    print('Handover',stamp(),flush=True)
+    try:
+        resp=s.post(source+'disconnect',timeout=40)
+        resp.raise_for_status()
+        assert get()['mode'] is None
+        time.sleep(.55)
+        subprocess.run([str(project/'ep38/bin/python'),str(p/'listen.py')],check=True,timeout=87,cwd=project,env=env)
+    finally:
+        restore()
+        print('Restored',stamp(),flush=True)
+if __name__=='__main__':run()

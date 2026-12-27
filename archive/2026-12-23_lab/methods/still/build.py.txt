@@ -1,0 +1,34 @@
+from driftchart import *
+import base64,zipfile
+out=root.parents[1]/'outputs'
+before=details(G[0],obs)
+after=details([r for g in G[1:] for r in g],obs)
+def make_table(b,label):
+    return f"""<tr><td>{label}</td><td>{b['frames']}</td><td>{b['yaw_change']:+.2f}°</td><td>{b['yaw_range']:.2f}°</td><td>{b['mid_change_px']:+.2f} px</td><td>{b['odom_range_from_start_mm']:.2f} mm</td></tr>"""
+def image_pair(x,y):
+    a=''
+    for name,label in [(x,'前'),(y,'后')]:
+        uri=base64.b64encode((root/name).read_bytes()).decode()
+        a+=f'<img width="640" height="360" alt="期间{label}帧" src="data:image/jpeg;base64,{uri}">'
+    return a
+def report(summary,sensor,notes):
+    total=sum(r['duration_s'] for r in B)
+    page="""<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>EPCare · 静止航向实测</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f4f2;color:#17303c;font:16px/1.68 system-ui,"PingFang SC",sans-serif}main{margin:auto;max-width:960px;padding:30px clamp(12px,4vw,42px) 64px}header{font-weight:650;color:#14675d;letter-spacing:1px;border-top:5px solid;padding-top:18px}h1{font-weight:720;letter-spacing:-.02em;line-height:1.3;font-size:clamp(25px,4vw,37px);margin:18px 0 14px}h2{font-size:21px;margin:28px 0 10px}section{background:white;padding:15px 18px;border:1px solid #dbe4df;margin:15px 0}p{margin:9px 0}div.table{overflow:auto}table{background:white;margin:12px 0;width:100%;border-collapse:collapse;white-space:nowrap;font-size:15px;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:10px;border-bottom:1px solid #dae0de}th{background:#e2eee9}th:first-child,td:first-child{text-align:left}small,footer{color:#526874;font-size:14px}b{color:#176c68}.plate{position:relative;line-height:0;width:min(100%,640px);margin:12px auto 0}.plate img{width:100%;height:auto}.plate img+img{position:absolute;inset:0;opacity:0}.compare:checked~.plate img+img{opacity:1}.plate:after{content:"";position:absolute;inset:0 0 0 50%;border-left:1px dashed gold;pointer-events:none}label{cursor:pointer;font-weight:bold}input{accent-color:#176c68}svg{width:100%;display:block}aside{border-left:4px solid #bc7228;background:#fff8e8;padding:12px;margin:20px 0}footer{margin-top:18px;border-top:1px solid #bccdc4;padding-top:12px}a{color:#176c68} @media print{section,table{break-inside:avoid}main{padding:0}body{font-size:13px}}</style><main>
+<header>EPCare　/　2026.12.23　/　真机静止测试</header>
+<h1>重连后，航向和画面趋于稳定</h1>"""+summary+f"""
+<h2>01　重连前后的观测</h2>
+<p>北京时间 {obs[0]['time'][11:19]} 至 {obs[-1]['time'][11:19]}。每秒查询约 5 次状态、获取 1 张图像。剔除无效数据后，连续有效片段合计约 {total:.0f} 秒。两段分别以各自起点为基准。</p>
+<div class="table"><table><tr><th>阶段</th><th>有效帧</th><th>航向净变化</th><th>航向极差</th><th>双标中点横移</th><th>最大里程计偏移</th></tr>
+{make_table(before,'重连前')}{make_table(after,'重连后')}</table></div>
+<section><b>底盘航向角（°）</b>{yawChart}<b>两枚墙标中点的横坐标（px）</b>{midChart}<small>橙色为重连前，绿色为重连后。断线与失效帧留空。极差为最大读数减最小读数，里程计偏移由上报坐标计算。</small></section>
+<p>首次出现更新延迟约在 19:59:00，19:59:06 后遥测持续中断。19:59:59 重新连接 SDK。剔除重复帧、双标缺失、控制服务报错和遥测延迟超过 0.2 秒的采样。没有跨过断线时段计算位移。</p>
+<section><input type="checkbox" id="compare" class="compare"><label for="compare">切换重连前的第一帧与末帧</label><br><small>19:58:05 与 19:58:59，两张原图相隔 54 秒。虚线为图像中线。</small><div class="plate">{image_pair(before['first'],before['last'])}</div>
+<p>这一段里，墙标区域特征点水平位移中位数为 {before['flow']['wall']['du']:.2f} px，地砖为 {before['flow']['floor']['du']:.2f} px，夹爪为 {before['flow']['gripper']['du']:.2f} px。现场观察未见车轮或车身明显变化。</p></section>
+<h2>02　独立 SDK 订阅</h2>"""+sensor+"""<h2>03　判断与后续验证</h2>"""+notes+"""
+<footer>本报告中的角度、里程计与电机读数来自本次实测。接口定义参见 <a href="https://robomaster-dev.readthedocs.io/en/latest/python_sdk/robomaster.html#robomaster.chassis.Chassis.sub_esc">RoboMaster SDK 底盘订阅说明</a>。测量期间未操作底盘、机械臂和夹爪。光流量以像素表示，未将其直接换算成真实的车身转角。</footer></main></html>"""
+    (out/'EPCare-static-test.html').write_text(page)
+if __name__=='__main__':
+    print('time',obs[-1]['time'],'sec',sum(x['duration_s'] for x in B))
+    print(after)
