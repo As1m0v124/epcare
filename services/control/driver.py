@@ -178,6 +178,10 @@ class ReplayDriver(BaseDriver):
         audit("stop_arm", mode="replay")
 
 
+class MotionInhibited(RuntimeError):
+    """The controller has latched a stop. Never reconnect or replay this action."""
+
+
 class RealEPDriver(BaseDriver):
     """真机驱动：SDK 控制 + TCP 40921 视频流解码。"""
 
@@ -207,6 +211,8 @@ class RealEPDriver(BaseDriver):
         self._gripper_lock = threading.Lock() # 机械爪独立轻锁（直发 4 字节指令，~25ms 返回）
         self._drive_state_lock = threading.Lock()
         self._cancel_move = threading.Event()
+        self.motion_interlock = None
+        self.after_move = None
         self._drive = (0.0, 0.0, 0.0)
         self._drive_seq = 0
         self._drive_seq_ts = 0.0
@@ -456,6 +462,26 @@ class RealEPDriver(BaseDriver):
             return self._jpeg_cache
 
     # ---------- 动作 ----------
+    def feedback_fault(self):
+        # Each stream must be fresh independently. Video or battery updates cannot
+        # prove the chassis is sending feedback. Threshold is provisional.
+        if not self.connected or self.ep is None or self.last_error:
+            return "connection"
+        now = time.time()
+        for name, value, stamp in (("position", self._chassis_pos, self._pos_ts),
+                                   ("attitude", self._chassis_yaw, self._att_ts),
+                                   ("video", self._frame, self._last_frame_ts)):
+            if value is None or not 0 <= now - stamp <= 0.35:
+                return name
+        if not all(math.isfinite(x) for x in (*self._chassis_pos, self._chassis_yaw)):
+            return "pose"
+        return None
+
+    def _guarded_speed(self, x, y, z):
+        if self.motion_interlock is not None:
+            self.motion_interlock(self)
+        self.ep.chassis.drive_speed(x=x, y=y, z=z)
+
     def _linear_translate(self, x, y, speed, t_out, target_yaw=None):
         """使用 drive_speed + 里程计闭环 + 全局航向锁定(target_yaw) 进行平滑直线平移。"""
         dist = math.hypot(x, y)
@@ -499,7 +525,7 @@ class RealEPDriver(BaseDriver):
                 if use_yaw and (time.time() - self._att_ts < 1.0):
                     yaw_err = unwrap_angle_deg(self._chassis_yaw, yaw0)
                     vz_corr = max(-18.0, min(18.0, -1.5 * yaw_err))
-                self.ep.chassis.drive_speed(x=ux * cur_spd, y=uy * cur_spd, z=vz_corr)
+                self._guarded_speed(ux * cur_spd, uy * cur_spd, vz_corr)
                 time.sleep(0.03)
         finally:
             try:
@@ -548,7 +574,7 @@ class RealEPDriver(BaseDriver):
                         if trim_ticks > 12:
                             break
                         trim_zs = max(8.0, min(20.0, abs(rem) * 2.5))
-                        self.ep.chassis.drive_speed(x=0.0, y=0.0, z=-direction * trim_zs)
+                        self._guarded_speed(0.0, 0.0, -direction * trim_zs)
                         time.sleep(0.025)
                         continue
                     if turned < 1.0 and elapsed >= max(1.5, est_dur * 1.1):
@@ -561,7 +587,7 @@ class RealEPDriver(BaseDriver):
                     if rem_t <= 0.0:
                         break
                     cur_zs = z_speed if rem_t > 0.25 else max(10.0, z_speed * (rem_t / 0.25))
-                self.ep.chassis.drive_speed(x=0.0, y=0.0, z=direction * cur_zs)
+                self._guarded_speed(0.0, 0.0, direction * cur_zs)
                 time.sleep(0.025)
         finally:
             try:
@@ -584,6 +610,8 @@ class RealEPDriver(BaseDriver):
         self._cancel_move.clear()
         try:
             with self._lock:
+                if self.motion_interlock is not None:
+                    self.motion_interlock(self)
                 if move_mode == "sdk":
                     action = self.ep.chassis.move(x=x, y=y, z=z, xy_speed=speed, z_speed=z_speed)
                     if wait:
@@ -601,9 +629,15 @@ class RealEPDriver(BaseDriver):
                         self._linear_translate(float(x), float(y), speed, t_out, target_yaw=target_yaw)
                     if not self._cancel_move.is_set() and abs(float(z)) >= 0.5:
                         self._linear_rotate(float(z), z_speed, t_out, target_yaw=target_yaw)
+                if self.after_move is not None:
+                    self.after_move(self)
+            if self.motion_interlock is not None:
+                self.motion_interlock(self)
             self._last_cmd_ts = time.time()
             self._keepalive_failures = 0
             return True
+        except MotionInhibited:
+            raise
         except Exception as e:
             audit("move_timeout_or_err", error=repr(e), timeout=t_out)
             self._mark_unhealthy(f"move 超时/失败（{e}），连接需重置")
@@ -660,7 +694,11 @@ class RealEPDriver(BaseDriver):
                 was_moving = True
                 if self._lock.acquire(timeout=0.05):
                     try:
-                        self.ep.chassis.drive_speed(x=dx, y=dy, z=dz)
+                        self._guarded_speed(dx, dy, dz)
+                    except MotionInhibited:
+                        with self._drive_state_lock:
+                            self._drive_active = False
+                            self._drive = (0., 0., 0.)
                     except Exception:
                         pass
                     finally:

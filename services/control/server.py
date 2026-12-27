@@ -11,6 +11,7 @@
   ep38/bin/python -m uvicorn services.control.server:app --host 127.0.0.1 --port 8001
 """
 import os
+import math
 import uuid
 
 from typing import Optional
@@ -26,7 +27,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from logutil import JsonlLogger
-from .driver import ReplayDriver, RealEPDriver, audit, calc_move_timeout, load_yaw_scale, save_yaw_scale
+from .driver import MotionInhibited, ReplayDriver, RealEPDriver, audit, calc_move_timeout, load_yaw_scale, save_yaw_scale
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -76,6 +77,9 @@ ACTION_TIMEOUT = float(os.environ.get("ACTION_TIMEOUT", "12"))
 LEGACY = os.environ.get("EPCARE_LEGACY", "0") == "1"
 _action_q = pyqueue.Queue(maxsize=QMAX)
 _worker = {"thread": None}
+_stop_lock = threading.Lock()
+_stop_retry = threading.Event()
+_stop_retry.set()
 
 _state = {"driver": None, "estop": False, "speed_limit": SPEED_LIMIT,
           "max_move": MAX_MOVE, "arm_limit_mm": ARM_LIMIT_MM,
@@ -95,6 +99,9 @@ def _worker_loop():
         if fut.set_running_or_notify_cancel() is False:
             continue
         try:
+            device = getattr(fn, "__self__", None)
+            if isinstance(device, RealEPDriver):
+                check_in_flight(device)
             fut.set_result(fn(*args))
         except Exception as e:
             fut.set_exception(e)
@@ -176,6 +183,10 @@ def guard_motion(d):
         audit("reject", reason="estop")
         raise HTTPException(423, "急停中：请先解除急停")
     if d.mode == "real":
+        fault = d.feedback_fault()
+        if fault:
+            audit("reject", reason="feedback", stream=fault)
+            raise HTTPException(503, f"动作已拒绝，反馈无效：{fault}")
         b = d.battery()
         if b is not None and b < BATTERY_FLOOR:
             audit("reject", reason="low_battery", battery=b)
@@ -243,6 +254,9 @@ def state():
           "arm_limit_mm": _state["arm_limit_mm"], "yaw_scale": _state["yaw_scale"]}
     if d:
         st.update(d.state() if d.connected else {"mode": d.mode, "connected": d.connected})
+        if d.mode == "real":
+            st["feedback_fault"] = d.feedback_fault()
+            st["motion_inhibited"] = bool(st["estop"] or st["feedback_fault"])
     st["queue"] = {"size": _action_q.qsize(), "max": QMAX, "legacy": LEGACY}
     return st
 
@@ -254,6 +268,8 @@ def connect(req: ConnectReq):
         d.close()
     if req.mode == "real":
         d = RealEPDriver()
+        d.motion_interlock = check_in_flight
+        d.after_move = check_settling
         d._yaw_scale = _state["yaw_scale"]
     elif req.mode == "replay":
         d = ReplayDriver()
@@ -277,9 +293,73 @@ def disconnect():
     return {"ok": True}
 
 
+def check_in_flight(d):
+    if _state["estop"] or d is not driver():
+        raise MotionInhibited("控制已中断")
+    fault = d.feedback_fault()
+    if fault:
+        estop()
+        audit("feedback_lost", stream=fault)
+        raise MotionInhibited(f"动作中反馈失效：{fault}")
+
+
+def check_settling(d):
+    """Occupy the motion worker until new pose data supports a stop.
+
+    Experimental limits for offline evaluation only. This catches continuing
+    odometric motion, not skidding or an independent physical stop.
+    """
+    stamp = (d._pos_ts, d._att_ts)
+    start = time.monotonic()
+    first = None
+    try:
+        while time.monotonic() - start < .40:
+            check_in_flight(d)
+            d.ep.chassis.drive_speed(x=0.0, y=0.0, z=0.0)
+            time.sleep(.05)
+            check_in_flight(d)
+            if d._pos_ts <= stamp[0] or d._att_ts <= stamp[1]:
+                continue
+            stamp = (d._pos_ts, d._att_ts)
+            now = time.monotonic()
+            xy, yaw = d._chassis_pos[:2], d._chassis_yaw
+            if first is None:
+                first = (now, xy, yaw)
+                continue
+            if (math.dist(first[1], xy) > .010 or
+                    abs((yaw - first[2] + 180) % 360 - 180) > 1.5):
+                break
+            if now - first[0] >= .12:
+                return
+    except MotionInhibited:
+        raise
+    except Exception as exc:
+        audit("settle_error", error=repr(exc))
+    estop()
+    raise MotionInhibited("未获得停车后的稳定反馈，已锁定急停")
+
+
+def _retry_zero(cancel):
+    # Independent of the motion lock, arm and gripper RPCs. A local send, even
+    # one that succeeds, is never evidence of a physical stop.
+    while not cancel.is_set() and _state["estop"]:
+        d = driver()
+        if isinstance(d, RealEPDriver) and d.ep is not None:
+            try:
+                d.ep.chassis.drive_speed(x=0.0, y=0.0, z=0.0)
+            except Exception:
+                pass  # Retry even during link failure or automatic reconnection.
+        cancel.wait(.10)
+
+
 @app.post("/estop")
 def estop():
-    _state["estop"] = True
+    global _stop_retry
+    with _stop_lock:
+        _state["estop"] = True
+        if _stop_retry.is_set():
+            _stop_retry = threading.Event()
+            threading.Thread(target=_retry_zero, args=(_stop_retry,), daemon=True).start()
     drain_queue()
     d = driver()
 
@@ -293,12 +373,17 @@ def estop():
     if d and d.connected:
         threading.Thread(target=_safe_stop, daemon=True).start()
     audit("estop")
-    return {"ok": True, "estop": True}
+    return {"ok": True, "estop": True, "physical_stop_verified": False}
 
 
 @app.post("/clear-estop")
 def clear_estop():
-    _state["estop"] = False
+    with _stop_lock:
+        d = driver()
+        if _state["estop"] and isinstance(d, RealEPDriver) and d.feedback_fault():
+            raise HTTPException(409, "反馈异常，保持急停")
+        _stop_retry.set()
+        _state["estop"] = False
     audit("clear_estop")
     return {"ok": True, "estop": False}
 
@@ -318,6 +403,8 @@ def move(req: MoveReq):
     try:
         submit_action(d.move, req.x, req.y, req.z, True if not LEGACY else req.wait,
                       req.speed, req.z_speed, drv_timeout, req.target_yaw, timeout=q_timeout)
+    except MotionInhibited as e:
+        raise HTTPException(423, str(e))
     except HTTPException:
         raise
     except TimeoutError as e:
