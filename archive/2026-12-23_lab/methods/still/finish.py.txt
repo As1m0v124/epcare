@@ -1,0 +1,39 @@
+"""Passive 300 second paired optical / chassis telemetry observer."""
+import math,json,time,datetime,cv2,numpy as np,requests
+from pathlib import Path
+out=Path(__file__).resolve().parent
+out.joinpath('frames').mkdir(exist_ok=True)
+ep=Path('<PROJECT>')
+s=requests.Session();s.trust_env=False
+def get(key):
+    assert key in ('state','frame.jpg')
+    r=s.get('<CONTROL_URL>/'+key,timeout=.55);r.raise_for_status()
+    return r
+def ts():return datetime.datetime.now().astimezone().isoformat(timespec='milliseconds')
+ad=cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_APRILTAG_36h11))
+audit=ep/'logs/control_audit.jsonl'
+a0=audit.stat().st_size
+first=json.loads((out/'samples.jsonl').open().readline())
+t0=time.monotonic()-(time.time()-datetime.datetime.fromisoformat(first['time']).timestamp())
+prev=None
+with (out/'tail.jsonl').open('x') as f:
+    for i in range(1801,1826):
+        time.sleep(max(0,t0+i/5-time.monotonic()))
+        start=time.monotonic()
+        row=dict(i=i,elapsed=round(start-t0,4),time=ts(),audit_delta=audit.stat().st_size-a0)
+        try:
+            state=get('state').json()
+            row.update(st=state)
+            if i%5==0:
+                b=get('frame.jpg').content
+                name=f'frames/{i//5:03d}.jpg'
+                (out/name).write_bytes(b)
+                im=cv2.imdecode(np.frombuffer(b,np.uint8),0)
+                corners,ids,_=ad.detectMarkers(im)
+                tags={str(i):c.reshape(4,2).tolist() for i,c in zip(ids.flatten(),corners)} if ids is not None else {}
+                row.update(frame=name,luma=round(float(im.mean()),2),tags=tags,changed=b!=prev)
+                prev=b
+        except Exception as ex:row['err']=str(ex)
+        row['ms']=round(1000*(time.monotonic()-start),1)
+        f.write(json.dumps(row,ensure_ascii=False)+'\n');f.flush()
+        if i%150==0:print(i,row['time'],row.get('st',{}).get('chassis_yaw'),row.get('st',{}).get('chassis_pos'),row.get('st',{}).get('telemetry_age_s'),list(row.get('tags',{})),row.get('err'),row['audit_delta'],flush=True)

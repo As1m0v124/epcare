@@ -1,0 +1,39 @@
+"""Observe or reconnect without releasing server E-stop. No actuator calls."""
+import requests,time,sys,json,datetime
+from pathlib import Path
+session=requests.Session();session.trust_env=False
+base='<CONTROL_URL>/'
+aud=Path('<PROJECT>/logs/control_audit.jsonl')
+def state():
+    res=session.get(base+'state',timeout=1.0);res.raise_for_status()
+    t=res.json()
+    if t.get('estop') is not True or t.get('queue',{}).get('size')!=0 or t.get('queue',{}).get('legacy') or t.get('mode')!='real':
+        raise RuntimeError('stop latch/mode/queue changed')
+    return t
+def last():
+    return json.loads(aud.read_bytes().splitlines()[-1])
+def stamp():return datetime.datetime.now().astimezone().isoformat(timespec='milliseconds')
+def main():
+    t=state()
+    if sys.argv[1]=='refresh':
+        assert t.get('telemetry_age_s',0)>2 and last()['event'] in ('estop','keepalive_warn','connect_ok')
+        print(stamp(),'locked, reconnecting',t['telemetry_age_s'],flush=True)
+        r=session.post(base+'connect',json={'mode':'real'},timeout=55)
+        print(stamp(),r.status_code,r.text[:90],flush=True)
+        r.raise_for_status()
+        assert state()['estop'] and last()['event']=='connect_ok'
+        calls=[json.loads(l) for l in aud.read_text().splitlines() if '"event": "connect",' in l and '"sn":' in l]
+        assert calls[-1]['sn']==calls[-2]['sn'] and calls[-1]['sn']
+        print('device match',flush=True)
+    old=None
+    for n in range(int(sys.argv[2])*4):
+        st=time.monotonic()
+        t=state()
+        f=session.get(base+'frame.jpg',timeout=1)
+        item=dict(time=stamp(),state=t,fresh_jpeg=f.ok and f.content!=old,frame_status=f.status_code)
+        if f.ok:old=f.content
+        if n%20==0:
+            print(item['time'],t['estop'],t.get('battery'),t.get('chassis_pos'),t.get('chassis_yaw'),t.get('telemetry_age_s'),t.get('last_error'),item['fresh_jpeg'],flush=True)
+        with open('link.jsonl','a') as g:g.write(json.dumps(item)+'\n')
+        time.sleep(max(0,.25+st-time.monotonic()))
+if __name__=='__main__':main()

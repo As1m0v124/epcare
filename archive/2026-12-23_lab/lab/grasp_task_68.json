@@ -1,0 +1,296 @@
+{
+  "start_state": {
+    "connected": true,
+    "mode": "real",
+    "estop": false,
+    "speed_limit": 0.6,
+    "max_move": 1.0,
+    "arm_limit_mm": 60,
+    "yaw_scale": 1.02,
+    "battery": 57,
+    "arm_pos": [
+      71,
+      60
+    ],
+    "gripper_status": "normal",
+    "chassis_pos": [
+      -4.08359,
+      4.7886,
+      0.0
+    ],
+    "chassis_yaw": 156.39,
+    "last_error": "",
+    "telemetry_age_s": 0.0,
+    "keepalive_failures": 0,
+    "queue": {
+      "size": 0,
+      "max": 2,
+      "legacy": false
+    }
+  },
+  "end_state": {
+    "connected": true,
+    "mode": "real",
+    "estop": false,
+    "speed_limit": 0.6,
+    "max_move": 1.0,
+    "arm_limit_mm": 60,
+    "yaw_scale": 1.02,
+    "battery": 57,
+    "arm_pos": [
+      71,
+      60
+    ],
+    "gripper_status": "normal",
+    "chassis_pos": [
+      -4.74198,
+      5.07521,
+      0.0
+    ],
+    "chassis_yaw": 156.54,
+    "last_error": "",
+    "telemetry_age_s": 0.0,
+    "keepalive_failures": 0,
+    "queue": {
+      "size": 0,
+      "max": 2,
+      "legacy": false
+    }
+  },
+  "moved_m": 0.718,
+  "result": {
+    "status": "lost_target",
+    "phase": "UNDO",
+    "query": "tape roll",
+    "prompt": "tape . roll .",
+    "surface": "tile",
+    "dry_run": false,
+    "mode": "real",
+    "message": "执行确定性安全回滚（visual_servo_lost_target，undo_verified=True）",
+    "target": {
+      "label": "tape roll",
+      "score": 0.643,
+      "box": [
+        256.1,
+        225.5,
+        282.4,
+        257.4
+      ],
+      "dist_m": 0.99,
+      "rel_depth": 1.385,
+      "class_threshold": 0.3,
+      "zone": "ground_target",
+      "graspable": true,
+      "center_offset": 0.079,
+      "est_width_cm": 12.3,
+      "filter_reason": "前方地面目标"
+    },
+    "z3_checks": [
+      {
+        "iter": 1,
+        "action": "move",
+        "status": "SAT",
+        "ok": true,
+        "unsat_core": [],
+        "computed": {
+          "braking_dist_m": 0.073,
+          "safe_dist_lower_m": 1.54
+        },
+        "backend": "z3",
+        "surface": "tile"
+      },
+      {
+        "iter": 2,
+        "action": "move",
+        "status": "SAT",
+        "ok": true,
+        "unsat_core": [],
+        "computed": {
+          "braking_dist_m": 0.073,
+          "safe_dist_lower_m": 0.92
+        },
+        "backend": "z3",
+        "surface": "tile"
+      }
+    ],
+    "steps": [
+      {
+        "ts": "2026-12-23T18:37:16",
+        "phase": "PRECHECK",
+        "msg": "前置自检通过（mode=real, surface=tile, dry_run=False）"
+      },
+      {
+        "ts": "2026-12-23T18:37:17",
+        "phase": "SEARCH",
+        "msg": "锁定前景目标：tape roll（score=0.59, dist=1.74m, zone=ground_target，滤除背景 0 个）",
+        "target": {
+          "label": "tape roll",
+          "score": 0.59,
+          "box": [
+            277.9,
+            187.2,
+            295.5,
+            207.2
+          ],
+          "dist_m": 1.74,
+          "rel_depth": 0.783,
+          "class_threshold": 0.3,
+          "zone": "ground_target",
+          "graspable": true,
+          "center_offset": 0.052,
+          "est_width_cm": 14.4,
+          "filter_reason": "前方地面目标"
+        }
+      },
+      {
+        "ts": "2026-12-23T18:37:19",
+        "phase": "ALIGN",
+        "msg": "第 1 轮执行：当前距离 1.61m > 0.35m，缓速前进 0.35m",
+        "servo": {
+          "aligned": false,
+          "action": "approach",
+          "du_norm": -0.0521,
+          "yaw_err_deg": -8.94,
+          "dist_m": 1.61,
+          "move": {
+            "x": 0.35,
+            "y": 0.0,
+            "z": 0.0,
+            "speed": 0.26,
+            "z_speed": 45.0
+          },
+          "reason": "当前距离 1.61m > 0.35m，缓速前进 0.35m"
+        },
+        "z3": {
+          "status": "SAT",
+          "ok": true,
+          "unsat_core": [],
+          "computed": {
+            "braking_dist_m": 0.073,
+            "safe_dist_lower_m": 1.54
+          },
+          "backend": "z3",
+          "surface": "tile"
+        }
+      },
+      {
+        "ts": "2026-12-23T18:37:21",
+        "phase": "ALIGN",
+        "msg": "第 2 轮执行：当前距离 0.99m > 0.35m，缓速前进 0.35m",
+        "servo": {
+          "aligned": false,
+          "action": "approach",
+          "du_norm": -0.0793,
+          "yaw_err_deg": -13.46,
+          "dist_m": 0.99,
+          "move": {
+            "x": 0.35,
+            "y": 0.0,
+            "z": 0.0,
+            "speed": 0.26,
+            "z_speed": 45.0
+          },
+          "reason": "当前距离 0.99m > 0.35m，缓速前进 0.35m"
+        },
+        "z3": {
+          "status": "SAT",
+          "ok": true,
+          "unsat_core": [],
+          "computed": {
+            "braking_dist_m": 0.073,
+            "safe_dist_lower_m": 0.92
+          },
+          "backend": "z3",
+          "surface": "tile"
+        }
+      },
+      {
+        "ts": "2026-12-23T18:37:22",
+        "phase": "ALIGN",
+        "msg": "单帧未命中目标，等待下一帧复核"
+      },
+      {
+        "ts": "2026-12-23T18:37:23",
+        "phase": "FAILED",
+        "msg": "视觉伺服连续 2 帧丢失目标，安全停车中止"
+      },
+      {
+        "ts": "2026-12-23T18:37:23",
+        "phase": "UNDO",
+        "msg": "执行确定性安全回滚（visual_servo_lost_target，undo_verified=True）",
+        "undo": {
+          "ok": true,
+          "undo_verified": true,
+          "already_undone": false,
+          "estop_halted": false,
+          "witness_id": "[witness]",
+          "reason": "visual_servo_lost_target",
+          "steps_executed": [],
+          "net_lateral_residual_m": 0.0,
+          "errors": []
+        }
+      }
+    ],
+    "shots": [
+      "results/auto_grasp/task_68/search_00.jpg",
+      "results/auto_grasp/task_68/align_01.jpg",
+      "results/auto_grasp/task_68/align_02.jpg",
+      "results/auto_grasp/task_68/align_03.jpg",
+      "results/auto_grasp/task_68/align_04.jpg"
+    ],
+    "latest_shot": "results/auto_grasp/task_68/align_04.jpg",
+    "iters_used": 4,
+    "started_at": "2026-12-23T18:37:16",
+    "updated_at": "2026-12-23T18:37:23",
+    "finished_at": "2026-12-23T18:37:23",
+    "robot_state": {
+      "mode": "real",
+      "battery": 57,
+      "arm_pos": [
+        71,
+        60
+      ],
+      "gripper_status": "normal",
+      "estop": false
+    },
+    "witness": {
+      "witness_id": "[witness]",
+      "action_kind": "auto_grasp",
+      "ts": 1798022236.368,
+      "anchor_odom": {
+        "chassis_pos": [
+          -4.08359,
+          4.7886,
+          0.0
+        ],
+        "chassis_yaw": 156.39
+      },
+      "arm_pose": [
+        71.0,
+        60.0
+      ],
+      "gripper_status": "normal",
+      "battery_pct": 57.0,
+      "z3_verdict_hash": "none",
+      "queue_size": 0,
+      "meta": {
+        "query": "tape roll",
+        "surface": "tile",
+        "mode": "real",
+        "dry_run": false
+      }
+    },
+    "undo": {
+      "ok": true,
+      "undo_verified": true,
+      "already_undone": false,
+      "estop_halted": false,
+      "witness_id": "[witness]",
+      "reason": "visual_servo_lost_target",
+      "steps_executed": [],
+      "net_lateral_residual_m": 0.0,
+      "errors": []
+    },
+    "task_id": 68
+  }
+}

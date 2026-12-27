@@ -1,0 +1,23 @@
+from pathlib import Path
+import json,base64
+root=Path(__file__).resolve().parent
+times=json.loads((root/'samples.json').read_text())
+dock=root.parent/'dock/run'
+last=next(r for r in map(json.loads,(dock/'trial.jsonl').read_text().splitlines()) if r.get('label')=='final-pre' and r['event']=='sample')
+frames=[(dock/last['frame'],last['t'][11:19],last['st']['chassis_yaw'])]+[(root/f"{r['n']:02d}.jpg",r['t'][11:19],r['st']['chassis_yaw']) for r in (times[0],times[-1])]
+s="""<!doctype html><html lang="zh-CN"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>EPCare 停车后画面对照</title>
+<style>body{background:#f5f6f2;color:#20363e;font:16px/1.65 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:4vw}header{font-weight:600;letter-spacing:1px;color:#23685b;border-top:5px solid #23685b;padding-top:18px}h1{font-size:1.85rem;margin:10px 0}img{display:block;width:100%;height:auto}div{display:flex;gap:6px;margin:16px 0 8px}button{flex:1;background:#e3eae6;border:0;color:inherit;border-radius:6px;padding:9px;font:inherit;font-size:15px;cursor:pointer;font-variant-numeric:tabular-nums}button[aria-pressed=true]{background:#0f5d56;color:white}section{position:relative}section:before{position:absolute;content:"";top:0;bottom:0;left:50%;border-left:1px dashed #ffc053;pointer-events:none}p{margin:10px 0}small{color:#48625c}summary{cursor:pointer}b{color:#135d54}output{display:block;text-align:center;padding:9px;background:#fff;font-size:14px}</style>
+<header>EPCare　/　2026.12.23　/　北京时间</header><h1>停车后，墙标和地砖都在画面中右移</h1>
+<p>切换下方时间，观察墙标、地砖接缝与夹爪的位置。虚线标出图像中线。最后一条底盘动作指令记录于 19:52:02。</p><div>"""
+for i,(_,t,yaw) in enumerate(frames):s+=f'<button type="button" aria-pressed="{str(i==1).lower()}" onclick="show({i})">{t}<br>{yaw:.2f}°</button>'
+s+='</div><section>'
+for i,(f,t,_) in enumerate(frames):s+=f'<img alt="{t} 原始画面" width=640 height=360 style="display:{"block" if i==1 else "none"}" src="data:image/jpeg;base64,{base64.b64encode(f.read_bytes()).decode()}">'
+s+='''</section><output>45 秒复测开始</output>
+<p><b>最后两帧相隔 45 秒。</b> 底盘航向读数减少 0.38°。画面上，墙标所在区域的特征点水平位移中位数为向右 6.17 px，地砖向右 5.41 px，夹爪向右 0.01 px。</p>
+<p>第一帧至末帧约 215 秒，墙标区域向右 30.18 px，夹爪仅变化 0.06 px。这支持相机相对环境发生位姿变化。单个车载视角仍无法分开车体转动、横移和支架变化。</p>
+<small>这份离线记录只显示本机采集的原帧，未向底盘发送动作。区域统计使用前后向光流跟踪。第一帧为上一轮校正后的留档图，后两帧来自连续 46 组采样。</small>
+<script>function show(n){document.querySelectorAll("img").forEach((el,i)=>el.style.display=i===n?"block":"none");document.querySelectorAll("button").forEach((el,i)=>el.setAttribute("aria-pressed",i===n));document.querySelector("output").textContent=["上一轮校正后留档","45 秒复测开始","45 秒复测结束"][n]}</script></html>'''
+p=root.parents[1]/'outputs/EPCare-yaw-observation.html'
+p.write_text(s)
+print(p.stat().st_size)
+print([r['st']['telemetry_age_s'] for r in times][:6],len(times),max(r['st']['telemetry_age_s'] for r in times))

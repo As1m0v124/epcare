@@ -1,0 +1,75 @@
+"""One-minute chassis subscription. Run only via the monitored handover."""
+import os,sys,threading,json,time,datetime,traceback,collections
+from pathlib import Path
+from urllib.request import build_opener,ProxyHandler
+here=Path(__file__).resolve().parent
+project=Path('<PROJECT>')
+sys.path.insert(0,str(project))
+from services.control.driver import RealEPDriver
+from robomaster import config,robot
+http=build_opener(ProxyHandler({}))
+def disconnected():
+    with http.open('<CONTROL_URL>/state',timeout=1) as r:
+        state=json.load(r)
+    return state['mode'] is None and not state['estop'] and not state['connected'] and state['queue']['size']==0
+def timestamp():
+    return datetime.datetime.now().astimezone().isoformat(timespec='milliseconds')
+def listen():
+    if not disconnected():raise RuntimeError('Service not idle')
+    config.ROBOT_IP_STR=os.environ['TEST_EP_ADDRESS']
+    ep=robot.Robot()
+    driver=RealEPDriver()
+    driver.ep=ep
+    lock=threading.Lock()
+    counts=collections.Counter()
+    base=[None]
+    print('Connecting in observational mode',timestamp(),flush=True)
+    with (here/'samples.jsonl').open('x',buffering=1) as f:
+        def put(name,values):
+            tm=time.monotonic()
+            if base[0] is None or not 0<=tm-base[0]<=60.10: return
+            # Convert the ESC's shared mutable buffers to JSON immediately.
+            line=json.dumps(dict(t=round(tm-base[0],6),epoch=time.time(),subject=name,values=values))
+            with lock:
+                counts[name]+=1
+                f.write(line+'\n')
+        def callback(name):
+            return lambda packet:put(name,packet)
+        try:
+            ok=ep.initialize(conn_type='sta')
+            if not ok or ep.get_sn()!=os.environ['TEST_EP_EXPECTED']:
+                raise RuntimeError('Device mismatch')
+            ch=ep.chassis
+            driver._start_video()
+            results={}
+            for name,freq in [('esc',20),('imu',50),('attitude',20),('status',10),('position',20),('velocity',10)]:
+                fn=getattr(ch,'sub_'+name)
+                kw={'cs':1} if name=='position' else {}
+                res=fn(freq=freq,callback=callback(name),**kw)
+                results[name]=bool(res)
+                print('Subscribe',name,freq,res,flush=True)
+            time.sleep(.7)
+            if not disconnected():raise RuntimeError('interrupted')
+            t=time.monotonic();base[0]=t
+            meta=dict(start=timestamp(),subscriptions=results)
+            (here/'meta.json').write_text(json.dumps(meta,indent=2))
+            last_seq=None
+            for i in range(61):
+                time.sleep(max(0,t+i-time.monotonic()))
+                if not disconnected():raise RuntimeError('control state changed')
+                b=driver.frame_jpeg()
+                seq=driver._frame_seq
+                if b and seq!=last_seq and time.time()-driver._last_frame_ts<.45:
+                    fn='view-%02d.jpg'%i
+                    (here/fn).write_bytes(b)
+                    put('frame',[fn,seq])
+                    last_seq=seq
+                if i%10==0:print('s',i,dict(counts),flush=True)
+                if i>5 and i%5==0 and counts['esc']+counts['imu']+counts['attitude']==0:raise RuntimeError('No sensor packets')
+            meta.update(end=timestamp(),counts=dict(counts))
+            (here/'meta.json').write_text(json.dumps(meta,indent=2))
+        finally:
+            base[0]=None
+            driver.close()
+            print('Stopped subscriptions',timestamp(),flush=True)
+if __name__=='__main__':listen()

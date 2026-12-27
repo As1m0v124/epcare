@@ -1,0 +1,27 @@
+from pathlib import Path
+import cv2,numpy as np, math, sys
+detector=cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_APRILTAG_36h11))
+def detect(im):
+    corners,ids,_=detector.detectMarkers(cv2.cvtColor(im,cv2.COLOR_BGR2GRAY))
+    tags={}
+    for corners_,ident in zip(corners,[] if ids is None else ids.ravel()):
+        p=corners_.reshape(-1,2).astype(float)
+        u,v=p.mean(0)
+        w=((p[1,0]-p[0,0])+(p[2,0]-p[3,0]))/2
+        h=((p[2,1]-p[1,1])+(p[3,1]-p[0,1]))/2
+        if ident not in (0,1) or not (17<h<85 and .68<w/h<1.32 and 35<u<605 and 65<v<210):continue
+        key='AB'[ident]
+        if key in tags:raise ValueError('duplicate ID')
+        tags[key]=[round(float(z),4) for z in [u,v,w,h,(u-320)*.096/h,317*.096/h]]
+    if 'A' in tags and 'B' in tags and tags['A'][0]>=tags['B'][0]:raise ValueError('tag order')
+    hsv=cv2.cvtColor(im,cv2.COLOR_BGR2HSV)
+    filt=(((hsv[:,:,0]<10)|(hsv[:,:,0]>169))&(hsv[:,:,1]>67)&(hsv[:,:,2]>63)).astype('uint8')
+    filt[:65]=0
+    pts=cv2.findNonZero(filt)
+    red=None
+    if pts is not None and len(pts)>20:
+        x,y,w,h=cv2.boundingRect(pts)
+        red=[round(x+w/2,2),round(y+h/2,2),w,h,len(pts)]
+    return tags,red
+if __name__=='__main__':
+    for f in sys.argv[1:]:print(Path(f).name,*detect(cv2.imread(f)))

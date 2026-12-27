@@ -1,0 +1,16 @@
+from pathlib import Path
+import time,requests,json,datetime,sys
+s=requests.Session();s.trust_env=False
+prev=None
+for i in range(int(sys.argv[1])*2):
+    tm=time.time()
+    evt={'t':datetime.datetime.now().isoformat(timespec="milliseconds")}
+    try:
+        t=s.get('<CONTROL_URL>/state',timeout=.6).json()
+        f=s.get('<CONTROL_URL>/frame.jpg',timeout=.6); f.raise_for_status()
+        evt.update(st=t,changed=f.content!=prev)
+        prev=f.content
+    except Exception as e:evt.update(error=str(e))
+    with open('monitor.jsonl','a') as o:o.write(json.dumps(evt)+'\n')
+    if (i%60)==0:print(evt['t'],evt.get('st',{}).get('telemetry_age_s'),evt.get('changed'),flush=True)
+    time.sleep(max(0,tm+.5-time.time()))

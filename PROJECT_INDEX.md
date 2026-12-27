@@ -8,6 +8,7 @@
 
 | 类别 | 内容摘要 | 入口链接 |
 |---|---|---|
+| **12 月 27 日本机实验补档** | 930 次静止采样、16 组离线丢包模拟、现场证据与方法索引 | [停车复核](docs/lab_20261223_ground.md)、[实验索引](archive/2026-12-23_lab/README.md) |
 | **12 月 24 日图文进度** | 4 场、11 条记录。两次指定区搬运完成，停车保护待台架复验，自主整理待测 | [进度与实拍](docs/progress_report_20261224.md)、[晚间复测](docs/lab_20261223_evening.md)、[采集协议](docs/ranging_capture_protocol.md)、[原图登记表](docs/templates/image_task_index.csv) |
 | **1 月 3 日真机验收与视频** | 靠墙 A/B 墙标已实测，区界和实际落点待量。元旦可用车补测 | [执行计划](docs/final_validation_plan_20261222.md)、[墙标试贴样张](docs/images/epcare-apriltag-ab-a4.svg)、[每日场地表](docs/templates/daily_lab_areas.csv)、[逐轮记录表](docs/templates/zone_trials.csv)、[与大模型的对话记录](agent-sessions/2026-12-22/codex-epcare-plan-2026-12-22.md) |
 | **项目总览与复现** | 架构图、W1–W9 全指标汇总、启动与 4 条门禁命令 | [README.md](README.md)、[REPRO.md](REPRO.md) |

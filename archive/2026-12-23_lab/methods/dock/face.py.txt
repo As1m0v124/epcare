@@ -1,0 +1,50 @@
+"""Brief in-place return-heading correction based on both saved tag bearings."""
+from test_empty import *
+from pose import relative
+
+def view(label):
+    h,st=observe(label)
+    check('O' in h and .65<h['O']['range_m']<.8 and dist(st,anchor)<.09,'wrong staging')
+    row=json.loads((out/'trial.jsonl').read_text().splitlines()[-1])
+    im=cv2.imread(str(out/row['frame']),0)
+    p=relative(im)
+    bearings=[math.degrees(math.atan2(h[k]['u']-320,317)-math.atan2(u-320,317)) for k,u in (('A',150.23),('B',502.38))]
+    log('orientation',label=label,st=st,pose=p,bearing_err= bearings,frame=row['frame'])
+    print('apparent angle offsets',bearings,'pose',p)
+    return h,st,p,bearings
+def turn():
+    check(os.environ.get('EP_EMPTY_TEST')=='20261223-193642' and datetime.date.today().isoformat()=='2026-12-23','disabled')
+    h,st,p,bearings=view('face-pre')
+    check(min(bearings)>1.6 and max(bearings)<9 and max(bearings)-min(bearings)<3.1,'inconsistent bearings')
+    check(max(m[2] for m in p['models'])< -2.0 and min(m[2] for m in p['models'])>-13,'ambiguous yaw')
+    ang=min(3.25,min(bearings)*.80)
+    check(ang>=1.25,'small')
+    req=dict(x=0.,y=0.,z=-round(ang,2),speed=.12,z_speed=12.,wait=True)
+    z=verify(dict(d_pred=.34,speed_m_s=.12,latency_s=.35,battery_pct=st['battery'],estop=st['estop'],queue_size=0,x=0,y=0))
+    check(z['ok'] and z['backend']=='z3','guard')
+    check(audit_last()['event'] in ('move','rotate_done') and abs(diff(state(),st))<.7,'intervention')
+    log('request',label='face-right',req=req,guard=z,state=st)
+    t=time.monotonic(); seen=0
+    with ThreadPoolExecutor(1) as ex:
+        fut=ex.submit(post_move,req)
+        try:
+            while not fut.done():
+                time.sleep(.05)
+                ss=state()
+                check(dist(ss,st)<.027 and -1<diff(ss,st)<ang+2.5,'turn motion guard')
+                check(time.monotonic()-t<.85,'turn deadline')
+                check(audit_last()['event'] in ('rotate_done','move'),'intervention')
+                seen+=1
+            resp=fut.result()
+            check(resp.get('ok'),'move rejected')
+        except BaseException as e:
+            emergency(e)
+            raise
+    time.sleep(.45)
+    ss=state()
+    log('result',label='face-right',st=ss,dist_m=dist(ss,st),elapsed=time.monotonic()-t,checks=seen,reply=resp,turn_deg=diff(ss,st))
+    nh,ns,np_,nb=view('face-post')
+    check(max(nb)<max(bearings)-.5 and abs(ns['chassis_yaw']-st['chassis_yaw'])<ang+2.5,'angle not confirmed')
+if __name__=='__main__':
+    if sys.argv[1:] == ['right']: turn()
+    else: view('view')

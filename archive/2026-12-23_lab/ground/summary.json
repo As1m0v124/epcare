@@ -1,0 +1,99 @@
+[
+  {
+    "name": "ground2116",
+    "first": "21:16:27.954",
+    "last": "21:18:29.647",
+    "duration": 121.69,
+    "count": 600,
+    "estop": [
+      false
+    ],
+    "connected": true,
+    "errors": [
+      ""
+    ],
+    "queue_max": 0,
+    "age_max": 3.9,
+    "repeat": 35,
+    "yaw_start": 9.3,
+    "yaw_end": 6.93,
+    "span": 2.38,
+    "pos_max_mm": 31.48,
+    "pos_end_mm": 27.32,
+    "gaps": [
+      [
+        "21:17:03.711",
+        "21:17:06.770",
+        16,
+        3.3,
+        16
+      ],
+      [
+        "21:17:59.380",
+        "21:18:03.038",
+        19,
+        3.9,
+        19
+      ]
+    ],
+    "end_optical": {
+      "time": "21:18:28.838",
+      "yaw": 6.96,
+      "odom_mm": 27.84,
+      "seam_dx": 2.618,
+      "rows": 90,
+      "desk_dx": 2.903,
+      "desk_dy": -0.057,
+      "desk_n": 200,
+      "claw_dx": 0.007,
+      "claw_dy": -0.006,
+      "claw_n": 59
+    },
+    "min_points": [
+      200,
+      58,
+      89
+    ]
+  },
+  {
+    "name": "locked2119",
+    "first": "21:19:50.257",
+    "last": "21:20:57.198",
+    "duration": 66.94,
+    "count": 330,
+    "estop": [
+      true
+    ],
+    "connected": true,
+    "errors": [
+      ""
+    ],
+    "queue_max": 0,
+    "age_max": 0.1,
+    "repeat": 0,
+    "yaw_start": 4.72,
+    "yaw_end": 2.85,
+    "span": 1.87,
+    "pos_max_mm": 15.37,
+    "pos_end_mm": 14.45,
+    "gaps": [],
+    "end_optical": {
+      "time": "21:20:56.382",
+      "yaw": 2.88,
+      "odom_mm": 15.37,
+      "seam_dx": 1.246,
+      "rows": 91,
+      "desk_dx": 2.276,
+      "desk_dy": 0.058,
+      "desk_n": 200,
+      "claw_dx": 0.019,
+      "claw_dy": 0.031,
+      "claw_n": 62
+    },
+    "min_points": [
+      200,
+      61,
+      90
+    ]
+  }
+]

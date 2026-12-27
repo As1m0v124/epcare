@@ -1,0 +1,49 @@
+from pathlib import Path
+from html import escape
+import base64, csv, json, zipfile
+out=Path('../../outputs')
+f=json.loads(Path('fresh.json').read_text())
+s=json.loads(Path('statistics.json').read_text())
+e=json.loads(Path('frames.json').read_text())
+orig=next(csv.DictReader(open('../epcare/results/tidybot_summarization_40_zh.csv')))
+assert orig['summary']==f[2]['summary'] and orig['predictions']=='|'.join('->'.join(z) for z in f[2]['prediction'])
+assert len(f)==3 and all(a['prediction']==a['expected'] for a in f)
+assert all(x['macro_pct']==x['reported_pct'] and not x['row_mismatches'] for x in s)
+names=['接近时识别到 A 标 ID 0','停靠时瓶身挡住 A 标','释放后水瓶与夹爪分离','退开后水瓶在 A 标前直立']
+pics=''.join(f'<figure><img alt="{t}" src="data:image/jpeg;base64,{base64.b64encode(Path(r["file"]).read_bytes()).decode()}"><figcaption>{t}</figcaption></figure>' for r,t in zip(e,names))
+def row(cells):return '<tr>'+''.join('<td>'+escape(str(x))+'</td>' for x in cells)+'</tr>'
+results=''.join(row([a['case'],'、'.join(o+' → '+z for o,z in a['prediction']),f"{len(a['prediction'])}/{len(a['expected'])}"]) for a in f)
+stats=''.join(row([s[i]['model'], '中文 40' if s[i]['scenarios']==40 else '英文 96',str(s[i]['macro_pct'])+'%',str(s[i+1]['macro_pct'])+'%',str(s[i+1]['perfect'])+'/'+str(s[i+1]['scenarios'])]) for i in (0,2,4))
+base='https://github.com/As1m0v124/epcare/blob/86b02a6/'
+report=out/'EPCare-F3-recheck.html'
+report.write_text('''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EPCare · 家庭偏好与 A 区收纳复验</title>
+<style>body{margin:auto;max-width:880px;padding:28px 5% 55px;font:16px/1.7 -apple-system,system-ui,sans-serif;color:#183542}header{border-top:4px solid #147060;padding-top:10px;color:#126653;font-weight:600}h1{font-size:clamp(23px,4vw,33px);line-height:1.4}h2{font-size:21px;margin:26px 0 8px}aside{background:#eef7f4;border-left:4px solid #12705a;padding:13px 16px}table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #d9e4e3}th{background:#ecf4f3}div{overflow:auto}div table{white-space:nowrap}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:14px}figure{margin:0;background:#f1f4f5;break-inside:avoid}img{display:block;width:100%}figcaption{padding:8px 12px;font-size:14px}a,b{color:#15665d}footer{font-size:14px;border-top:1px solid #c8d3d3;padding-top:12px;margin-top:22px}</style>
+<header>EPCare　/　2026.12.23　/　86b02a6</header>
+<h1>交换家庭规则后，空水瓶从 A 区改选 B 区</h1>
+<aside>本机 Qwen2.5-3B 重新完成两组家庭推断，4 个选区结果均正确。另一次原始中文场景重跑与旧记录完全一致。此前水瓶放入 A 区的照片仅用于回放，本轮没有移动真车、操作夹爪或解除急停。</aside>
+<h2>01　重新运行偏好归纳</h2>
+<p>按项目验收计划，向家庭甲提供矿泉水瓶、饮料瓶放 A 区，眼镜袋、收纳袋放 B 区的示例。家庭乙交换两区。两个家庭均用相同的未见名称“空水瓶”和“布袋”测试，先归纳规则再选区。目标答案用于评分，不放入模型提示。</p>
+<table><tr><th>输入场景</th><th>模型输出</th><th>命中</th></tr>'''+results+'''</table>
+<p>前两行是按项目计划新增的对照，样本量仅 4 项。第三行对应 data/zh_scenarios.yml 的第一个场景，归纳文本和三项预测均与原 Qwen2.5-3B 记录相同。另有 4 项相关回归测试通过，覆盖纠偏、规则回滚、接口兼容、回退和指标展示。</p>
+<h2>02　重新计分原提交</h2>
+<div><table><tr><th>模型</th><th>场景集</th><th>仅看示例</th><th>先归纳再推断</th><th>归纳后满分场景</th></tr>'''+stats+'''</table></div>
+<p>依据保存的逐件预测与原始场景真值重新计算。先算各场景正确率，再等权平均。三组共 352 行逐场景记录全部与留档一致。Qwen4 的两组数据来自历史输出，本轮没有重新运行 35B 模型。</p>
+<h2>03　实车记录回放</h2>
+<p>旧场次 S20261223-01，任务 69-70+T2。原记录预设水瓶放 A 区、纸盒放 B 区。水瓶放置完成，纸盒未抓起，双物任务只完成一件。未留存区界测量，无法从照片确认瓶底投影完全位于指定边界内。</p>
+<section>'''+pics+'''</section>
+<p>重跑 36h11 检测，接近帧读出 ID 0，停靠和释放帧未读出完整标记，退开后只读出 ID 1。A 标前能看到水瓶，图像仍不足以证明停靠时已完成自动复核。本轮没有新增实车试放次数。</p>
+<footer>原始依据　<a href="'''+base+'''scripts/eval_tidybot.py">F3 脚本</a>　<a href="'''+base+'''docs/final_validation_plan_20261222.md">验收计划</a>　<a href="'''+base+'''docs/lab_20261223_summary.md">实验室记录</a>。本机使用 TidyBot 基准 c060278 与 MPS 推理。日志、原帧和逐场景分数见配套压缩包。</footer></html>''')
+test=Path('test.txt').read_text()
+Path('regression.txt').write_text('\n'.join(v for v in test.splitlines() if 'PASSED' in v or '4 passed' in v))
+Path('README.txt').write_text('''本包只含离线复验，不依赖小车。报告可直接打开。fresh.json 含本轮模型原始输出、提示和对照答案。predefined.json 为测试前写出的输入与判分依据。rescore.csv 为历史结果逐行复算。site 内四张是此前人工预设目标任务的车载原帧。打开 regression.txt 查看四个通过的回归用例。
+复算脚本在本目录运行。用环境变量 SOURCE_DIR 指向 epcare 86b02a6，EPCARE_DIR 指向备有 models/qwen2.5-3b 与 third_party/tidybot（c060278）的本机项目目录。先在副本中运行 fresh.py，再运行 rescore.py 和 replay_placement.py，分别对应本机推理、历史计分和标记识别。模型权重不随包复制。使用项目 ai312 依赖和 PyYAML。''')
+p=out/'EPCare-F3-recheck.zip'
+with zipfile.ZipFile(p,'w',zipfile.ZIP_DEFLATED) as z:
+    z.write(report,report.name)
+    for x in ['fresh.py','rescore.py','replay_placement.py','predefined.json','fresh.json','rescore.csv','statistics.json','frames.json','regression.txt','README.txt',*Path('site').glob('*.jpg')]:
+        z.write(x)
+with zipfile.ZipFile(p) as z:
+    assert z.testzip() is None
+    assert len(z.read('regression.txt').splitlines())==5
+assert report.read_text().count('data:image/jpeg;')==4
+print(p.stat().st_size,report.stat().st_size)

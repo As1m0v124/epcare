@@ -1,0 +1,23 @@
+from pathlib import Path
+import datetime as dt,json,csv,math,re,statistics as stats
+d=Path('../bench')
+source=Path('<PROJECT>/logs')
+def read(name):return [json.loads(line) for line in Path(name).read_text().splitlines() if line.strip()]
+r=read(d/'ground2116'/'records.jsonl')
+s=read(d/'locked2119'/'records.jsonl')
+assert len(r)==600 and len(s)==330
+with Path('series.csv').open('w',newline='') as f:
+ w=csv.writer(f);w.writerow(('time','locked','connected','queue','pos_change_mm','yaw_deg','age_s','jpeg_changed','battery_pct'))
+ for a in (r,s):
+  for i,t in enumerate(a):
+   st=t['st'];w.writerow((t['time'],int(st['estop']),int(st['connected']),st['queue']['size'],round(math.dist(st['chassis_pos'][:2],a[0]['st']['chassis_pos'][:2])*1000,3),st['chassis_yaw'],st['telemetry_age_s'],int(t['fresh']) if i else '',st['battery']))
+t0=r[0]['time'][:19];t1=s[-1]['time'][:19]
+def filt(f):return [x for x in read(source/(f+'.jsonl')) if t0<=x['ts']<=t1]
+audit=filt('control_audit')
+posts=[x for x in filt('control_requests') if x.get('method')=='POST']
+print('audit',[(a['ts'],a['event']) for a in audit], 'posts',[(p['ts'],p['path']) for p in posts])
+Path('audit.json').write_text(json.dumps({'start':t0,'end':t1,'events':[{k:x.get(k) for k in ('ts','event')} for x in audit],'POST':[{k:y.get(k) for k in ('ts','path','status')} for y in posts]},indent=2))
+p=Path('timed-ping.txt').read_text()
+t=[float(v) for v in re.findall(r'time[=<]([\d.]+) ms',p)]
+print('ping',len(t),p.count('1 packets transmitted'),stats.mean(t),max(t))
+Path('ping-redacted.txt').write_text(re.sub(r'\b(\d+\.){3}\d+\b','[vehicle]',p))

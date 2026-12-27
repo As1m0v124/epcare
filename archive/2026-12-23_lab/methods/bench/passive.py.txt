@@ -1,0 +1,39 @@
+import json,time,datetime,requests,sys
+from pathlib import Path
+import cv2, numpy as np
+from stable import summarize
+s=requests.Session();s.trust_env=False
+url='<CONTROL_URL>/'
+def capture():
+    old=prev=point=None
+    folder=Path(sys.argv[1]);folder.mkdir(exist_ok=False)
+    with (folder/'records.jsonl').open('x') as g:
+        for i in range(5*int(sys.argv[2])):
+            start=time.monotonic()
+            row=dict(time=datetime.datetime.now().astimezone().isoformat(timespec='milliseconds'),st={},file=None,fresh=None,n=None,motion_px=None)
+            try:
+                res=s.get(url+'state',timeout=.75);res.raise_for_status()
+                row['st']=res.json()
+            except Exception as e:row['state_err']=str(e)
+            try:
+                f=s.get(url+'frame.jpg',timeout=.8);f.raise_for_status()
+                b=f.content
+                im=cv2.imdecode(np.frombuffer(b,np.uint8),0)
+                row['fresh']=None if old is None else b!=old
+                old=b
+                if i%5==0:
+                    row['file']=f'{i//5:03d}.jpg';(folder/row['file']).write_bytes(b)
+                if prev is None:
+                    prev=im; mask=np.ones_like(im)*255;mask[225:]=0
+                    point=cv2.goodFeaturesToTrack(prev,250,.008,6,mask=mask,blockSize=5)
+                q,ok,err=cv2.calcOpticalFlowPyrLK(prev,im,point,None,winSize=(23,23),maxLevel=3)
+                back,bok,_=cv2.calcOpticalFlowPyrLK(im,prev,q,None,winSize=(23,23),maxLevel=3)
+                flag=(ok*bok).ravel()==1
+                flag &= (np.linalg.norm((back-point).reshape(-1,2),axis=1)<.75)&(err.ravel()<16)
+                flow=np.linalg.norm((q-point).reshape(-1,2)[flag],axis=1)
+                row.update(n=len(flow),motion_px=float(np.median(flow)) if len(flow)>=30 else None)
+            except Exception as e:row['frame_err']=str(e)
+            g.write(json.dumps(row)+'\n');g.flush()
+            if i%50==0: print(row['time'],row['st'].get('estop'),row['st'].get('telemetry_age_s'),row['motion_px'],flush=True)
+            time.sleep(max(0,start+.2-time.monotonic()))
+capture()

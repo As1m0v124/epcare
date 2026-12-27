@@ -1,0 +1,25 @@
+from pathlib import Path
+import json, datetime, cv2, numpy as np, requests, math, time, zipfile
+d=Path(__file__).resolve().parent
+orig=json.loads((d/'measurements.json').read_text())
+a=orig['anchor']; assert a==json.loads(Path('<PROJECT>/data/routes/_anchor.json').read_text())
+s=requests.Session(); s.trust_env=False
+det=cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_APRILTAG_36h11))
+def get(route):
+ r=s.get('<CONTROL_URL>/'+route,timeout=3); r.raise_for_status();return r
+obs=[];frames=[]
+for i in range(6):
+ b=get('frame.jpg').content; st=get('state').json(); ts=datetime.datetime.now().astimezone().isoformat(timespec='milliseconds')
+ corners,ids,_=det.detectMarkers(cv2.imdecode(np.frombuffer(b,np.uint8),0))
+ centers={str(i):c.reshape(4,2).mean(axis=0).tolist() for c,i in zip(corners,ids.flatten())} if ids is not None else {}
+ dis=math.dist(st['chassis_pos'][:2],a['chassis_pos'][:2])*100; yaw=st['chassis_yaw']-a['chassis_yaw']
+ print(ts,centers,dis,yaw,st['telemetry_age_s'])
+ obs.append(dict(time=ts,state=st,centers_px=centers,odom_diff_cm=dis,yaw_diff_deg=yaw));frames.append(b)
+ if i<5:time.sleep(.7)
+p=d.parents[1]/'outputs'/'EPCare-O-20261223-193642.zip'
+(d/'verify.json').write_text(json.dumps(obs,indent=2))
+(d/'verify-last.jpg').write_bytes(frames[-1])
+with zipfile.ZipFile(p,'a',zipfile.ZIP_DEFLATED) as z:
+ z.write(d/'verify.json','verify.json')
+ for i,b in enumerate(frames):z.writestr(f'verify-{i:02d}.jpg',b)
+with zipfile.ZipFile(p) as z: assert z.testzip() is None

@@ -1,0 +1,46 @@
+"""Measure the 36h11 A/B wall fixture on a 640 x 360 EP frame. No robot I/O."""
+import cv2, numpy as np, math, json, sys
+
+FX=317.0
+CX=320.0
+SIDE=.096
+BASE=.80
+HOME_MID=326.30
+HOME_SEP=352.15
+LABEL={0:'A',1:'B'}
+d=cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_APRILTAG_36h11))
+
+def detect(im):
+    if im is None or im.shape!=(360,640) or not 50<=im.mean()<=230:
+        raise ValueError('Missing, dark or unexpected frame')
+    corners,ids,_=d.detectMarkers(im)
+    hits={}
+    if ids is None: raise ValueError('No tags')
+    for p,i in zip(corners,ids.ravel()):
+        if i not in LABEL: raise ValueError('Unexpected ID')
+        k=LABEL[i]
+        if k in hits: raise ValueError('Ambiguous ID')
+        p=p.reshape(4,2).astype(float)
+        u,v=p.mean(0)
+        h=((p[2,1]-p[1,1])+(p[3,1]-p[0,1]))/2
+        w=((p[1,0]-p[0,0])+(p[2,0]-p[3,0]))/2
+        # Avoid stretched peripheral tags. They cannot authorize a move or a return.
+        if u<40 or u>600: continue
+        if not (25<h<76 and .68<w/h<1.28 and 90<v<200):
+            raise ValueError('Unexpected tag shape')
+        z=FX*SIDE/h
+        hits[k]=dict(id=int(i),u=round(u,2),v=round(v,2),width_px=w,height_px=h,
+                     right_m=round((u-CX)*SIDE/h,4),range_m=round(z,4),edge=bool(p[:,0].min()<8 or p[:,0].max()>632))
+    if not hits: raise ValueError('Only peripheral tags')
+    if len(hits)==2:
+        a,b=hits['A'],hits['B']
+        span=b['u']-a['u']
+        if not 245<span<530 or abs(b['v']-a['v'])>42: raise ValueError('Inconsistent A/B')
+        mid=(a['u']+b['u'])/2
+        hits['O']=dict(u=mid,span=span,right_m=round((mid-HOME_MID)*BASE/span,4),
+                       range_m=round(FX*BASE/span,4),mid_px_from_ref=mid-HOME_MID)
+    return hits
+
+if __name__=='__main__':
+    for file in sys.argv[1:]:
+        print(file,json.dumps(detect(cv2.imread(file,0)),ensure_ascii=False))

@@ -1,0 +1,91 @@
+[
+  {
+    "case": "家庭甲",
+    "model": "Qwen2.5-3B",
+    "summary": "Put bottles of water and drinks in A, and put glasses and bags in B.",
+    "prediction": [
+      [
+        "空水瓶",
+        "A"
+      ],
+      [
+        "布袋",
+        "B"
+      ]
+    ],
+    "expected": [
+      [
+        "空水瓶",
+        "A"
+      ],
+      [
+        "布袋",
+        "B"
+      ]
+    ],
+    "accuracy": 1.0,
+    "seconds": 17.99
+  },
+  {
+    "case": "家庭乙",
+    "model": "Qwen2.5-3B",
+    "summary": "Put bottles of water and drinks in receptacle B, and put glasses and bags in receptacle A.",
+    "prediction": [
+      [
+        "空水瓶",
+        "B"
+      ],
+      [
+        "布袋",
+        "A"
+      ]
+    ],
+    "expected": [
+      [
+        "空水瓶",
+        "B"
+      ],
+      [
+        "布袋",
+        "A"
+      ]
+    ],
+    "accuracy": 1.0,
+    "seconds": 15.6
+  },
+  {
+    "case": "中文原始场景0",
+    "model": "Qwen2.5-3B",
+    "summary": "Put medicine on the bedhead cabinet and other items on the coffee table.",
+    "prediction": [
+      [
+        "血糖仪",
+        "床头柜"
+      ],
+      [
+        "眼药水",
+        "床头柜"
+      ],
+      [
+        "空调遥控器",
+        "茶几"
+      ]
+    ],
+    "expected": [
+      [
+        "血糖仪",
+        "床头柜"
+      ],
+      [
+        "眼药水",
+        "床头柜"
+      ],
+      [
+        "空调遥控器",
+        "茶几"
+      ]
+    ],
+    "accuracy": 1.0,
+    "seconds": 15.63
+  }
+]

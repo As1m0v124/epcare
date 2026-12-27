@@ -1,0 +1,89 @@
+from pathlib import Path
+import csv,json,io,base64,zipfile,datetime,subprocess,difflib
+here=Path(__file__).resolve().parent
+work=here.parent
+out=work.parent/'outputs'
+old=work/'epcare'
+new=work/'guard'
+project=Path('<PROJECT>')
+def read(p):return [json.loads(r) for r in p.read_text().splitlines() if r]
+trial=read(here/'trial/events.jsonl')
+samples={r['name']:r for r in trial if r['event']=='sample'}
+def fmt(p):return json.dumps(p,ensure_ascii=False)
+def diff(name):
+    a=old/name;b=new/name
+    if a.exists():assert a.read_bytes()==(project/name).read_bytes()
+    return 'diff --git a/'+name+' b/'+name+'\n'+('' if a.exists() else 'new file mode 100644\n')+''.join(difflib.unified_diff(a.read_text().splitlines(True) if a.exists() else [],b.read_text().splitlines(True),fromfile='a/'+name if a.exists() else '/dev/null',tofile='b/'+name))
+patch=out/'EPCare-stop-feedback-review.patch'
+patch.write_text(''.join(diff(n) for n in ['services/control/driver.py','services/control/server.py','tests/test_stop_feedback.py']))
+subprocess.run(['git','apply','--check',str(patch)],cwd=old,check=True)
+labels=next(csv.reader((old/'docs/templates/zone_trials.csv').read_text(encoding='utf-8-sig').splitlines()))
+def sec(s):return datetime.datetime.fromisoformat(s)
+t0=next(r['t'] for r in trial if r['event']=='request')
+duration=round((sec(trial[-1]['t'])-sec(t0)).total_seconds(),2)
+fields=['2026-12-23','S20261223-03','BA01','人工指定区持瓶归位试测','real','86b02a6 + 独立受控脚本','本轮临时起点 20:15:52，未改写 O','空哇哈哈水瓶','是','','','OpenCV 36h11 + 红色瓶标 + 人工看图','用户指定','A','A','未放置','瓷砖','已靠近','夹起后收臂，画面支持持瓶','左移两段仍在爪间','','','','急停，未发释放命令','','','未完成','未更新','未执行','',duration,'人工摆瓶与分步复核，现场看护确认已停稳','向 A 靠近时图像停更，车辆明显超出预期位置。首次急停后仍需现场复核，已再次急停','中止，未完成归位。不计作正式自主成功','','trial/events.jsonl、stop.jsonl','偏置观测后分段接近，未完成停靠','0','0/1','持瓶时双标检出，临近前左标仍可见','']
+assert len(fields)==len(labels),(len(fields),len(labels))
+s=io.StringIO();csv.writer(s).writerows([labels,fields])
+record=out/'EPCare-BA01-trial.csv';record.write_text(s.getvalue(),encoding='utf-8-sig')
+print(duration,len(fields),len(samples))
+def photo(src,title,note):
+    if src in samples:
+        pic=here/'trial'/samples[src]['file'];ts=samples[src]['t'][11:19]
+    else:
+        pic=here/src
+        ts={'pause.jpg':'20:18:58','stop3.jpg':'20:19:44'}[src]
+    return f'<figure><img loading="lazy" src="data:image/jpeg;base64,{base64.b64encode(pic.read_bytes()).decode()}" alt="{title}"><figcaption><b>{ts}　{title}</b><br>{note}</figcaption></figure>'
+gallery=''.join(photo(*x) for x in [
+ ('view','临时起点','旧基准点保留。瓶身位于画面偏右处。'),
+ ('feed2-1','进爪','低位夹爪张开，瓶身已经进入两爪之间。'),
+ ('grip-1','合爪','合爪后瓶身向夹爪中间移动。'),
+ ('carry-2','抬升收臂','瓶身仍在爪间。左标 ID 0 与右标 ID 1 均可识别。'),
+ ('dockIn1-pre','异常前最后一帧','两段左移后，左标仍偏左约 17 cm，视觉估计镜头距标约 80 cm。'),
+ ('pause.jpg','首次急停后','墙标在画面中显著增大，水瓶紧邻墙面。无固定外部视频，无法确认实际接触力或移动距离。'),
+ ('stop3.jpg','再次急停后','仍能看到瓶身。未发出放下、退车、返航或解除急停指令。')])
+html=out/'EPCare-BA01-report.html'
+html.write_text('''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EPCare · A 区持瓶试验 BA01</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#f4f5f5;color:#1c3141;font:16px/1.68 system-ui,"PingFang SC",sans-serif}main{margin:auto;max-width:960px;padding:32px clamp(14px,4vw,44px)}header{border-top:5px solid #185e5c;padding-top:14px;font-weight:700;color:#185e5c}h1{font-size:clamp(27px,4vw,36px);line-height:1.32;margin:16px 0}h2{font-size:21px;margin:25px 0 8px}aside{padding:15px;background:#ffede5;border-left:5px solid #a33818;color:#73230d}section{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr))}figure{margin:0;background:white;border:1px solid #d8dfdf}img{width:100%;display:block}figcaption{padding:11px 15px;font-size:14px}b,a{color:#105d5b}td,th{border-bottom:1px solid #cfdada;text-align:left;vertical-align:top;padding:8px}th{min-width:105px;font-variant-numeric:tabular-nums}table{border-collapse:collapse;background:white;width:100%}footer{border-top:1px solid #bacbca;margin-top:22px;padding-top:12px;font-size:14px;color:#425b64}@media print{figure,table{break-inside:avoid}}</style>
+<main><header>EPCare　/　2026.12.23　/　BA01　·　左侧 A 区</header>
+<h1>空水瓶已夹起，靠墙途中急停</h1>
+<aside>本次指定区试放中止。瓶子未按流程释放，未返程。现场已确认停稳、车轮不转。保持急停，暂停真机运动。网页显示的连接状态和历史电量不能证明控制链路仍然有效。</aside>
+<p>本轮从 20:15:52 留档的临时起点出发。19:36:42 设置的基准点 O 保留。操作者摆瓶并确认净空，脚本按段执行，逐段复核图像。底盘设定速度 0.12 m/s。试验从首次动作到中止约 151.5 秒，包含停顿和人工复核。按一轮受控试验中止记录，未计入全自主整理成功率。</p>
+<h2>01　关键时间线</h2>
+<table><tr><th>20:16:19</th><td>开始对准、靠近。预定搬往 A 区，目标由用户指定。</td></tr>
+<tr><th>20:18:03</th><td>夹爪闭合。随后抬升、收臂，连续图像显示仍持瓶。</td></tr>
+<tr><th>20:18:39–42</th><td>两次左移各请求 9.6 cm，里程计分别变化约 11.4 和 10.9 cm。A 标横向估计偏差由左侧 39.7 cm 降至 17.1 cm。</td></tr>
+<tr><th>20:18:50.602</th><td>请求前进 7.7 cm。服务用时约 0.83 秒，HTTP 200，记录为 ok。</td></tr>
+<tr><th>20:18:51.437</th><td>监测脚本发现图像连续未更新，记录中止并请求急停。控制审计记录 stop 与 estop，接口返回 HTTP 200。</td></tr>
+<tr><th>20:18:58</th><td>新画面显示已贴近墙面。可确认明显超出预期，不能按轮式里程计推算真实位移。</td></tr>
+<tr><th>20:19:23</th><td>首次急停后里程计仍在变化，再次发送急停。稍后现场确认停车。缺少首次急停至实际停轮时刻的外部录像。</td></tr></table>
+<h2>02　现场原帧</h2><section>'''+gallery+'''</section>
+<h2>03　排查依据</h2>
+<p>服务请求成功只说明服务端完成处理。当前 SDK 的底盘速度命令采用推送方式，设备端没有逐条确认。其 stop 方法主要清理自动停止计时器，不能作为独立的物理停车证据。20:18:54 的 0x33/0x11 超时对应机械爪控制，不能证明底盘零速包丢失。可能因素包括瞬时断链、指令未生效以及轮胎打滑，现有记录不足以确定根因。</p>
+<p>本次抓取前按瓶标像素窗口复核，合爪前的 Z3 调用漏传横向偏移，使用了默认零值。事后代入 0.06875 复算仍通过，已单独保留复算事件。距离是近似估算。最后前进请求的 0.48 m 是保守估计的前方余量，并非独立测距所得。</p>
+<h2>04　离线补丁与复测前提</h2>
+<p>基于 86b02a6 的隔离副本。用模拟驱动丢弃前两个零速包，原版本第一组七项检查有五项未通过。候选补丁分别检查位置、航向及视频更新，在急停期间持续重发零速，并对移动后是否获得新鲜且稳定的位姿进行检查。扩展后 84 项测试通过，其中 14 项是新增离线检查。未部署到现用控制服务。</p>
+<p>0.35 秒反馈上限、0.10 秒零速重发周期、停车后 1 cm 与 1.5° 的检查阈值均为待验证设计值。软件不能保证断链时的物理停车。缺少独立停车措施前不恢复地面试跑。后续应先在防止车体移动的受控台架上验证断链、图传冻结、反馈过期、急停和恢复后无旧动作重放，并用外部观察确认轮速归零。复核夹爪、瓶身、相机支架和墙面后再评估是否具备继续试验的条件。</p>
+<footer>参考 <a href="https://raw.githubusercontent.com/dji-sdk/RoboMaster-SDK/master/src/robomaster/chassis.py">DJI SDK 底盘实现</a>、<a href="https://raw.githubusercontent.com/dji-sdk/RoboMaster-SDK/master/src/robomaster/protocol.py">协议定义</a>及本机控制审计。证据包内的脚本只包括离线测试和图像分析，不含实车执行入口。</footer></main></html>''')
+zpath=out/'EPCare-BA01-evidence.zip'
+with zipfile.ZipFile(zpath,'w',zipfile.ZIP_DEFLATED) as z:
+    for p in [html,patch,record]:z.write(p,p.name)
+    for pattern in ('trial/*.jpg','trial/events.jsonl','vision.py','baseline.txt','candidate.txt','stop*.jpg','pause.jpg','halt2.jpg','stop.jsonl','monitor.jsonl'):
+        for p in sorted(here.glob(pattern)):z.write(p,p.relative_to(here))
+    setup=json.loads((here/'trial/setup.json').read_text())
+    setup['old_anchor'].pop('set_by',None)
+    z.writestr('trial/setup.json',fmt(setup))
+    for name in ['control_audit','control_actions','control_requests']:
+        rows=read(project/'logs'/(name+'.jsonl'))
+        filtered=[r for r in rows if '2026-12-23T20:15:52'<=r['ts']<'2026-12-23T20:19:46' and (name!='control_requests' or r['method']=='POST')]
+        z.writestr('logs/'+name+'.jsonl',''.join(fmt(r)+'\n' for r in filtered))
+    z.writestr('logs/sdk_timeout.txt','\n'.join(x for x in (project/'logs/control.log').read_text(errors='ignore').splitlines() if x.startswith('2026-12-23 20:18:54') and 'timeout!' in x)[:450])
+    z.writestr('README.txt','''EPCare BA01 2026-12-23 UTC+8
+报告及逐轮记录以本轮临时起点为参照。原基准点未修改。trial 是逐段照片和动作记录，monitor.jsonl 仅为 20:14:47 至 20:18:17 的前期监视记录，未覆盖中止时刻。stop.jsonl 含第二次急停与随后只读采样。pause.jpg 与 halt2.jpg 是 20:18:58 和 20:19:11 的照片。stop3.jpg 为 20:19:44。logs 保留相同时段内控制审计、动作与 POST 请求片段。独立脚本未采集外部视频。现场反馈为车已停稳、车轮不转、仍开机。
+候选补丁基于 86b02a6，在离线副本通过 git apply --check。仅供审查，不含底盘固件级断联保护，不能作为恢复地面运行的依据。baseline.txt 对应原版本前七项检查，candidate.txt 为候选版本全套 84 项结果。首批检查未通过项目均有对应模拟案例。测试时禁用 Python 套接字对外连接。查看 tests/test_stop_feedback.py 的新增内容时可直接用文本编辑器打开补丁。''')
+with zipfile.ZipFile(zpath) as z:
+    assert z.testzip() is None
+    assert all('trial/'+a['file'] in z.namelist() for a in samples.values())
+    assert len(z.read('logs/control_audit.jsonl').splitlines())>=20
+    print([(p.name,p.stat().st_size) for p in [html,record,patch,zpath]])
+import re
+assert len(re.findall('src="data:image/jpeg',html.read_text()))==7

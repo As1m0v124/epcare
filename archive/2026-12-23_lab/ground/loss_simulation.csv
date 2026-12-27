@@ -1,0 +1,17 @@
+version,route,dropped_first,stop_attempts,received_zero,api_ok,estop_latched
+main,release,0,2,True,True,False
+main,release,1,2,True,True,False
+main,release,2,2,False,True,False
+main,release,all,2,False,True,False
+main,estop,0,2,True,True,True
+main,estop,1,2,True,True,True
+main,estop,2,2,False,True,True
+main,estop,all,2,False,True,True
+patch,release,0,2,True,True,False
+patch,release,1,2,True,True,False
+patch,release,2,2,False,True,False
+patch,release,all,2,False,True,False
+patch,estop,0,8,True,True,True
+patch,estop,1,8,True,True,True
+patch,estop,2,8,True,True,True
+patch,estop,all,8,False,True,True

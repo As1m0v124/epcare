@@ -1,0 +1,27 @@
+"""Recompute archived prediction scores using each scenario's original ground truth."""
+import csv,json,sys,pathlib,os
+root=pathlib.Path(os.environ.get('EPCARE_DIR','<PROJECT>'))
+repo=pathlib.Path(os.environ.get('SOURCE_DIR',str(pathlib.Path(__file__).resolve().parent.parent/'epcare')))
+bench=root/'third_party/tidybot/benchmark'
+sys.path.insert(0,str(bench))
+import benchmark as bm
+out=[];stats=[]
+for key,path in [('40_zh_qwen4_35b',repo/'data/zh_scenarios.yml'),('96_qwen4_35b',bench/'scenarios.yml'),('40_zh',repo/'data/zh_scenarios.yml')]:
+    truth=bm.load_scenarios(str(path))
+    report=json.loads((repo/'results'/('tidybot_f3_'+key+'.json')).read_text())
+    for mode in ['examples_only','summarization']:
+        f=repo/'results'/('tidybot_'+mode+'_'+key+'.csv')
+        rows=list(csv.DictReader(f.open(encoding='utf-8-sig')))
+        assert len(truth)==len(rows)==report['n_scenarios'] and [int(r['scenario']) for r in rows]==list(range(len(rows)))
+        accs=[];ncorrect=0;ntotal=0
+        for i,(sc,row) in enumerate(zip(truth,rows)):
+            pred=[pair.split('->',1) for pair in row['predictions'].split('|') if pair]
+            flags,value=bm.check_placements(pred,sc.unseen_placements)
+            accs.append(value)
+            ncorrect+=sum(flags);ntotal+=len(sc.unseen_placements)
+            out.append([key,mode,i,row.get('summary',''),row['predictions'],'|'.join(o+'->'+r for o,r in sc.unseen_placements),sum(flags),len(sc.unseen_placements),value,row['accuracy'],round(value,2)==float(row['accuracy'])])
+        stat=dict(group=key,model=report['model'],mode=mode,scenarios=len(rows),perfect=sum(v==1 for v in accs),correct=ncorrect,total=ntotal,macro_pct=round(100*sum(accs)/len(accs),1),reported_pct=report[mode+'_acc'],row_mismatches=sum(not r[-1] for r in out[-len(rows):]))
+        stats.append(stat);print(stat)
+pathlib.Path('statistics.json').write_text(json.dumps(stats,ensure_ascii=False,indent=2))
+with open('rescore.csv','w',encoding='utf-8-sig',newline='') as F:
+    w=csv.writer(F);w.writerow(['记录组','方法','场景号_从0开始','归纳原文','预测','标准答案','答对物品数','应答物品数','复算准确率','留档准确率','保留两位后相符']);w.writerows(out)

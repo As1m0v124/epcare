@@ -1,6 +1,6 @@
 # 12 月 23 日晚间复测与待办
 
-记录截至 20:45（北京时间）。主线基线为 [86b02a6](https://github.com/As1m0v124/epcare/commit/86b02a699b96b51dbb87a77fed5e602de04e2e84)，现场试验使用独立脚本。参见[首测](lab_20261223_summary.md)、[场次](templates/daily_lab_areas.csv)、[逐轮记录](templates/zone_trials.csv)与[验收计划](final_validation_plan_20261222.md)。
+正文记录至 20:45（北京时间），末节补记至 20:59。21:16–21:20 的静止观测另见[无台架复核](lab_20261223_ground.md)。主线基线为 [86b02a6](https://github.com/As1m0v124/epcare/commit/86b02a699b96b51dbb87a77fed5e602de04e2e84)，现场试验使用独立脚本。参见[首测](lab_20261223_summary.md)、[场次](templates/daily_lab_areas.csv)、[逐轮记录](templates/zone_trials.csv)与[验收计划](final_validation_plan_20261222.md)。
 
 **地面自动搬运暂停，优先复核停车保护。** BA01 持瓶靠近 A 区时超出预期位置，现场最终确认停稳。首次急停至实际停轮的时间和距离未知。该轮记录为中止，未放置、未更新账本、未返航。今晚的空车停靠和离线选区试验均不计入自主整理成功率。
 
@@ -50,7 +50,7 @@
 
 ## 本地证据索引
 
-原始图像、运行日志、数据库和候选补丁留在本机。以下文件名用于按场次查找，不要求从仓库下载。
+本次新增的原始图像、运行日志和运行库留在本机。停车补丁已于 12 月 27 日存入[独立实验分支](https://github.com/As1m0v124/epcare/tree/f22d935be6c757e2cd13b089ec89f8efa887a624)，未合入控制主线。以下文件名用于按场次查找，不要求从仓库下载。
 
 | 内容 | 本地归档 |
 |---|---|

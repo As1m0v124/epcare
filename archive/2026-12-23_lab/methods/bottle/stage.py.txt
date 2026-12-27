@@ -1,0 +1,16 @@
+from run import *
+def main(name,steps,zone,area,arm,red=True,require=None):
+    events=[json.loads(line) for line in (out/'events.jsonl').read_text().splitlines()]
+    check(not any(r.get('stage')==name for r in events),'already attempted')
+    check(len([r for r in events if r['event']=='request'])==len([r for r in events if r['event']=='completed']),'unresolved action')
+    check(audit_ref[0]['event'] in ('connect_ok','move','arm','grab'),'interrupted')
+    pre=observe(name+'-pre')
+    check(math.dist(arm,pre['st']['arm_pos'])<5,'different arm pose')
+    ref=next((r['st'] for r in reversed(events) if r['event']=='completed'),origin)
+    check(dist(pre['st'],ref)<.018 and abs(diff(pre['st'],ref))<1.8,'pose changed')
+    for i,(op,a,b,clear) in enumerate(steps,1):
+        if zone:check(zone in pre['tags'] and area[0]<pre['tags'][zone][0]<area[1] and area[2]<pre['tags'][zone][5]<area[3],'tag not as expected')
+        if red:check(pre['red'] and red[0]<=pre['red'][0]<=red[1] and red[2]<=pre['red'][2]<=red[3],'bottle not as expected')
+        if require:require(pre,i)
+        pre=act(name,i,op,a,b,clear,pre)
+    return pre

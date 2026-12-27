@@ -1,0 +1,29 @@
+from pathlib import Path
+import json,time,datetime,requests
+a=Path('<PROJECT>/logs/control_audit.jsonl')
+b='<CONTROL_URL>'
+s=requests.Session();s.trust_env=False
+def state():
+    r=s.get(b+'/state',timeout=2); r.raise_for_status()
+    return r.json()
+t=state()
+p=json.loads(a.read_bytes().splitlines()[-1])
+print(t,p,flush=True)
+if t['estop'] or t['queue']['size'] or p['event'] not in ('stop_drive','connect_ok','stop','keepalive_warn') or (datetime.datetime.now()-datetime.datetime.fromisoformat(p['ts'])).total_seconds()<10:raise SystemExit('busy or intervened')
+if t['mode']=='real' and t['connected'] and t['telemetry_age_s']>=3:
+    r=s.post(b+'/connect',json={'mode':'real'},timeout=55)
+    print(r.status_code,r.text[:90],flush=True)
+    r.raise_for_status()
+seen=set()
+for _ in range(25):
+    time.sleep(.45)
+    t=state()
+    if t['estop']:break
+    q=s.get(b+'/frame.jpg',timeout=1)
+    if q.ok and t.get('chassis_pos') and t.get('arm_pos') and t.get('battery') and t.get('chassis_yaw')!=None and t.get('telemetry_age_s',100)<.25 and not t['last_error']:
+        seen.add(q.content)
+    if len(seen)>=3:
+        print('fresh frames',len(seen),datetime.datetime.now(),t,flush=True)
+        Path('restored.jpg').write_bytes(q.content)
+        break
+else:print('not restored',t)

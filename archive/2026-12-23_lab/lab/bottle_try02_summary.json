@@ -1,0 +1,22 @@
+{
+  "item": "empty_wahaha_water_bottle",
+  "grasp_ok": true,
+  "carry_ok": true,
+  "carry_distance_m": 1.5,
+  "carry_turn_deg": -90,
+  "carry_tags_visible_offcenter": [
+    0,
+    1
+  ],
+  "carry_visibility_note": "Bottle cap reaches y~110-150px at center x~290-375px in carry pose [104, 62]; off-center tags remain 100% visible, centered tag at same height can be occluded by cap unless arm y lowered or tag viewed before centering.",
+  "zone_b_dock_world": [
+    -5.1222,
+    4.41267,
+    158.94
+  ],
+  "zone_b_dock_rel_to_anchor_O": {
+    "rel_forward_m": 0.773,
+    "rel_right_m": 0.807,
+    "yaw_diff_deg": 4.17
+  }
+}

@@ -1,0 +1,30 @@
+"""Estimate differences to the archived first double-tag frame for a fixed test rig."""
+from locate import *
+from pathlib import Path
+root=Path(__file__).resolve().parent
+ref=root.parent/'anchor2/frame-00.jpg'
+obj=np.array([(x+dx,dy,0.) for x in [-.40,.40] for dx,dy in [(-.048,-.048),(.048,-.048),(.048,.048),(-.048,.048)]])
+def solve(im):
+    corners,ids,_=d.detectMarkers(im)
+    if ids is None or sorted(ids.ravel())!=[0,1]:raise ValueError('Both markers required')
+    uv=np.vstack([c.reshape(4,2) for _,c in sorted(zip(ids.flatten(),corners),key=lambda x:x[0])]).astype(float)
+    if np.min(uv[:,0])<55 or np.max(uv[:,0])>585: raise ValueError('Unreliable peripheral corners')
+    estimates=[]
+    for fx,k1 in ((317.,0.),(334.,-.07),(345.,-.10),(360.,-.15)):
+        K=np.array([[fx,0,320],[0,fx,180],[0,0,1.]],float)
+        dist=np.array([k1,0.,0.,0.,0.])
+        ok,r,t=cv2.solvePnP(obj,uv,K,dist,flags=cv2.SOLVEPNP_ITERATIVE)
+        rot=cv2.Rodrigues(r)[0]
+        q=cv2.projectPoints(obj,r,t,K,dist)[0].reshape(8,2)
+        rms=float(np.sqrt(np.mean((q-uv)**2)))
+        pos=(-rot.T@t).flatten()
+        if not ok or rms>2.5 or not -.95<pos[2]<-.53: raise ValueError('Pose rejected')
+        estimates.append([float(pos[0]),float(pos[2]),math.degrees(math.atan2(rot[2,0],rot[2,2])),rms])
+    return np.array(estimates)
+def relative(im,reference=ref):
+    home=solve(cv2.imread(str(reference),0))
+    curr=solve(im)
+    delta=curr[:,:3]-home[:,:3]
+    return dict(right_m=float(np.median(delta[:,0])),forward_m=float(np.median(delta[:,1])),yaw_deg=float(np.median(delta[:,2])),spread_m=float(np.ptp(delta[:,:2],axis=0).max()),models=delta.round(5).tolist(),rms_px=curr[:,3].round(3).tolist())
+if __name__=='__main__':
+    for name in sys.argv[1:]:print(name,relative(cv2.imread(name,0)))

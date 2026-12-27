@@ -1,0 +1,37 @@
+from pathlib import Path
+import cv2, numpy as np, requests, time, datetime, json, math
+out=Path(__file__).resolve().parent
+ap=Path('<PROJECT>/data/routes/_anchor.json')
+a=json.loads(ap.read_text())
+s=requests.Session()
+s.trust_env=False
+url="<CONTROL_URL>/"
+def get(path):
+ r=s.get(url+path,timeout=3)
+ r.raise_for_status()
+ return r
+detector=cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_APRILTAG_36h11),cv2.aruco.DetectorParameters())
+rows=[]; unique=set()
+for i in range(12):
+ st=get('state').json()
+ b=get('frame.jpg').content
+ ts=datetime.datetime.now().astimezone().isoformat(timespec='milliseconds')
+ img=cv2.imdecode(np.frombuffer(b,np.uint8),cv2.IMREAD_GRAYSCALE)
+ f=f'frame-{i:02d}.jpg'
+ (out/f).write_bytes(b)
+ cs,ids,rejected=detector.detectMarkers(img)
+ hits={}
+ if ids is not None:
+  for c,ix in zip(cs,ids.flatten()):
+   pts=c.reshape(4,2)
+   center=pts.mean(axis=0); edges=np.linalg.norm(np.roll(pts,-1,0)-pts,axis=1)
+   hits[str(ix)]={'center_px':center.tolist(),'corners_px':pts.tolist(),'edges_px':edges.tolist()}
+ dx,dy=np.subtract(st['chassis_pos'][:2],a['chassis_pos'][:2])
+ yaw=(st['chassis_yaw']-a['chassis_yaw']+180)%360-180
+ rows.append(dict(time=ts,filename=f,distinct=b not in unique,luma=round(float(img.mean()),2),shape=list(img.shape),state=st,dx_m=dx,dy_m=dy,distance_cm=math.hypot(dx,dy)*100,yaw_diff_deg=yaw,hits=hits))
+ unique.add(b)
+ print(ts,round(st['telemetry_age_s'],2),st['battery'],round(math.hypot(dx,dy)*100,2),round(yaw,2),{k:(v['center_px'],round(np.mean(v['edges_px']),1)) for k,v in hits.items()})
+ time.sleep(.20)
+print(len(unique),'distinct frames')
+print('anchor unchanged',json.loads(ap.read_text())==a)
+(out/'measurements.json').write_text(json.dumps(dict(anchor=a,rows=rows),indent=2,ensure_ascii=False))

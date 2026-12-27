@@ -1,0 +1,58 @@
+import datetime as dt, json, cv2, math, numpy as np, itertools,csv
+from pathlib import Path
+def optical(a,b,box):
+ x1,y1,x2,y2=box
+ mask=np.zeros_like(a); mask[y1:y2,x1:x2]=255
+ p=cv2.goodFeaturesToTrack(a,200,.006,5,mask=mask,blockSize=5)
+ q,ok,e=cv2.calcOpticalFlowPyrLK(a,b,p,None,winSize=(21,21),maxLevel=3)
+ back,ret,_=cv2.calcOpticalFlowPyrLK(b,a,q,None,winSize=(21,21),maxLevel=3)
+ keep=((ok*ret).ravel()==1)&(np.linalg.norm((back-p).reshape(-1,2),axis=1)<.65)&(e.ravel()<15)
+ f=(q-p).reshape(-1,2)[keep]
+ return [round(float(s),3) for s in np.median(f,axis=0)]+[len(f)]
+def seam(a):
+ # Vertical grout between camera and desk. Centroid of local dark valley over subpixel rows.
+ xs=np.arange(240,310)
+ cols=[]
+ for y in range(199,290):
+  p=a[y,240:310].astype(float)
+  w=np.maximum(np.median(p)-p-9,0)
+  if w.max()<6:continue
+  w[abs(xs-xs[w.argmax()])>3]=0
+  cols.append([y,(xs*w).sum()/w.sum()])
+ return dict(cols)
+def stat(name):
+ folder=Path('../bench')/name
+ r=[json.loads(x) for x in (folder/'records.jsonl').read_text().splitlines()]
+ def tm(a):return a['time'][11:23]
+ def dtsec(a,b):return (dt.datetime.fromisoformat(b['time'])-dt.datetime.fromisoformat(a['time'])).total_seconds()
+ age=[a['st']['telemetry_age_s'] for a in r]
+ states=[a['st'] for a in r]
+ y=[s['chassis_yaw'] for s in states]
+ p=[math.dist(s['chassis_pos'][:2],states[0]['chassis_pos'][:2])*1000 for s in states]
+ output=dict(name=name,first=tm(r[0]),last=tm(r[-1]),duration=round(dtsec(r[0],r[-1]),2),count=len(r),estop=sorted({s["estop"] for s in states}),connected=all(s['connected'] for s in states),errors=list({s['last_error'] for s in states}),queue_max=max(s['queue']['size'] for s in states),age_max=max(age),repeat=sum(a['fresh'] is False for a in r),yaw_start=y[0],yaw_end=y[-1],span=round(max(y)-min(y),2),pos_max_mm=round(max(p),2),pos_end_mm=round(p[-1],2),gaps=[])
+ for v,g in itertools.groupby(r,lambda a: a['fresh'] is False or a['st']['telemetry_age_s']>.2):
+  if not v:continue
+  v=list(g)
+  output['gaps'].append([tm(v[0]),tm(v[-1]),len(v),max(a['st']['telemetry_age_s'] for a in v),sum(a['fresh'] is False for a in v)])
+ first=cv2.imread(str(folder/r[0]['file']),0)
+ x0=seam(first)
+ flows=[]
+ for i,sample in enumerate(r):
+  if not sample['file']:continue
+  last=cv2.imread(str(folder/sample['file']),0)
+  x=seam(last)
+  delta=[x[i]-x0[i] for i in x if i in x0]
+  flow=dict(time=tm(sample),yaw=y[i],odom_mm=round(p[i],2),seam_dx=round(float(np.median(delta)),3),rows=len(delta))
+  for key,box in [('desk',(317,12,622,128)),('claw',(195,305,472,356))]:
+   dx,dy,n=optical(first,last,box)
+   flow.update({key+'_dx':dx,key+'_dy':dy,key+'_n':n})
+  flows.append(flow)
+ output['end_optical']=flows[-1]
+ output['min_points']=[min(x[k] for x in flows) for k in ('desk_n','claw_n','rows')]
+ with open(name+'-optical.csv','w',newline='') as f:
+  w=csv.DictWriter(f,fieldnames=flows[0].keys());w.writeheader();w.writerows(flows)
+ print(output)
+ return output
+if __name__=='__main__':
+ o=[stat(n) for n in ('ground2116','locked2119')]
+ Path('summary.json').write_text(json.dumps(o,indent=2))

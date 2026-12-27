@@ -1,0 +1,48 @@
+from build import *
+from sensor_stats import S, tilt_proxy
+from context_check import contextual
+c=contextual(G)
+archive=c['archive']
+total=sum(x['duration_s'] for x in B)
+oldrows=''.join(f'<tr><td>{a["time"][11:19]}</td><td>{a["yaw_deg"]:.2f}°</td><td>{a["mid_x_px"]:.2f} px</td></tr>' for a in archive)
+summary=f'''<p><b>重连前，航向读数和墙标位置同步变化。</b>重连后，约 {total-before["duration_s"]:.0f} 秒有效观测中，航向波动范围仅 0.01°，双标中点的横向波动范围为 0.50 像素。随后独立加测 60 秒，未发现持续转动或打滑的证据。</p>
+<aside>本次记录分为两段。异常期间没有同步记录电机编码器和 IMU 原始数据。重连与恢复稳定在时间上吻合，仍需复现实验来确定原因。</aside>'''
+sensor=f'''<p>20:04:27 至 20:05:27，网页控制服务暂时让出连接，独立读取电机、姿态、IMU 与底盘状态。20:05:28 恢复真机连接，20:05:32 验证遥测及图传更新。原驾驶舱随后显示遥测延迟 0 秒。未用运动或急停动作验证按钮。</p>
+<div class="table"><table><tr><th>订阅项</th><th>记录数</th><th>实测结果</th></tr>
+<tr><td>航向角</td><td>{S["attitude"]["n"]:,}</td><td>首尾均为 −155.24°，极差 0.01°</td></tr>
+<tr><td>电机</td><td>{S["esc"]["n"]:,}</td><td>四路角度净变化依次为 +5、−5、−6、+6 个计数</td></tr>
+<tr><td>底盘速度</td><td>571</td><td>六个速度分量均为 0</td></tr>
+<tr><td>里程计</td><td>1,142</td><td>相对起点的最大平面偏移约 0.16 mm</td></tr>
+<tr><td>底盘状态</td><td>571</td><td>倾斜标志 571 次，打滑标志 0 次</td></tr>
+<tr><td>IMU</td><td>2,781</td><td>三轴加速度均值约为 (0.0091, 0.0043, −0.9999)</td></tr>
+<tr><td>车载相机</td><td>58</td><td>第 3 至 60 秒，墙标区域首尾水平光流约 −0.02 px</td></tr></table></div>
+<p>1,144 条电机记录中，1,142 条至少有一路转速非零。转速正负波动，四路编码器的极差仅 13、14、16、14 个计数，最大净变化约合电机角度 0.066°。没有将电机转速直接换算成车辆位移。</p>
+<aside><b>值得复核的姿态读数</b><br>SDK 报告的俯仰角中位数为 −12.93°，横滚角为 +8.17°，持续上报倾斜。假设加速度主要来自重力且 IMU 轴与底盘一致，加速度均值方向与负 Z 轴的夹角仅约 {tilt_proxy:.2f}°。两种读数有明显差异。需先核实坐标系、姿态参考和安装情况，不能据此推断地面坡度或硬件损坏。<br><small>参见 <a href="https://robomaster-dev.readthedocs.io/en/latest/python_sdk/robomaster.html#robomaster.chassis.Chassis.sub_status">RoboMaster 底盘状态字段定义</a>。夹角按 atan2(√(x²+y²), |z|) 计算。陀螺仪单位未经独立核实，未将其积分值作为航向角。</small></aside>'''
+notes=f'''<p><b>异常始于何时？</b> 对照上轮停车后的留档，19:52:44 至 19:58:59 两张原图的墙标中点相差 {c["mid_change_px"]:.2f} px，航向读数变化 −2.75°。所查控制审计日志在这段时间没有运动事件。以下为离散记录，未计入本次基线的有效时长。</p>
+<section><input type="checkbox" class="compare" id="context"><label for="context">切换停车后留档与重连前末帧</label><br><small>19:52:44 与 19:58:59。留意右侧标记相对画面边缘的位置。</small><div class="plate">{image_pair(archive[0]['frame'],archive[-1]['frame'])}</div>
+<div class="table"><table><tr><th>留档时间</th><th>SDK 航向</th><th>双标中点横坐标</th></tr>{oldrows}</table></div></section>
+<p>重连前 54 秒内，航向和双标中点横坐标的相关系数约为 {c["r_54s"]:.2f}。这两组数据都随时间变化，相关性不能说明因果。墙面和地面都向右移，夹爪相对画面基本稳定，因此单靠航向数值误差解释不了全部现象。没有固定外部录像，无法确定车身究竟转了多少，也无法完全排除横移或相机支架变化。</p>
+<p><b>建议先排查三件事</b></p>
+<ol><li>核实地面和底盘是否水平，检查相机固定及 IMU 与姿态角的参考轴。先保留原基准点和转角系数。</li>
+<li>检查控制服务对过期遥测的处理。本次显示已连接时，遥测数据最久已过期 52.4 秒，图传也停更。建议在驾驶舱明确显示数据失效并阻止依靠旧读数继续导航。</li>
+<li>下次复现时，从运动结束前就同步记录电机、姿态、IMU 和双标，并用固定外部镜头对着车轮、底盘与地砖缝。这样可区分停车后缓慢移动、相机支架变化和姿态估计误差。</li></ol>'''
+report(summary,sensor,notes)
+html=out/'EPCare-static-test.html'
+txt=html.read_text().replace('以下为离散记录，未计入本次基线的有效时长。','表中前三项为此前离散留档，未计入本次基线的有效时长。').replace('剔除重复帧、双标缺失、控制服务报错和遥测延迟超过 0.2 秒的采样。','图像曲线剔除重复帧、双标缺失、控制服务报错和遥测延迟超过 0.2 秒的采样。表内航向和位置统计使用各阶段首末有效图像之间的新鲜遥测。')
+html.write_text(txt)
+archive_path=out/'EPCare-static-data.zip'
+with zipfile.ZipFile(archive_path,'w',compression=zipfile.ZIP_DEFLATED) as z:
+    for pattern in ['samples.jsonl','extra.jsonl','tail.jsonl','buffer.jsonl','frames/*.jpg','earlier/*.jpg','earlier/*.json','sensors/view-*.jpg','sensors/meta.json','sensors/restored.json','sensors/before.json','sensors/samples.jsonl','analysis.py','sensor_stats.py','context_check.py','audit_events.json']:
+        for p in sorted(root.glob(pattern)):z.write(p,p.relative_to(root))
+    z.write(html,html.name)
+    z.writestr('summary.json',json.dumps(dict(n_queries=len(obs),valid_seconds=total,before=before,after=after,valid_segments=B,additional=S,context=c),ensure_ascii=False,indent=2))
+    z.writestr('README.txt','''EPCare 2026-12-23 静止航向观测（UTC+8）
+打开 EPCare-static-test.html 查看报告。summary.json 为分段统计。
+按 samples.jsonl、extra.jsonl、tail.jsonl、buffer.jsonl 的顺序读取基线，frames 保存含失效时段在内的原帧。elapsed 为相对秒数，st 为原服务上报，tags 为各 AprilTag 的像素角点坐标。有效分段判据见 analysis.py。统计中 after.duration_s 是重连后的跨度，连续有效时间以 valid_segments 各自时长求和。
+earlier 内是上轮停靠及短测的三个时间点。audit_events.json 仅摘录 19:52:44 至 20:05:33 的控制审计事件时间和类型，不包含设备编号。独立订阅时间见 sensors/meta.json。sensors/samples.jsonl 内 t 以秒计，values 为 SDK 回调原值或相机帧文件名及序号。四路 ESC 的每组依次是速度、角度计数、包序号、状态。IMU 是三轴加速度及三轴角速度，姿态依次为航向、俯仰、横滚。位置偏移只表示里程计读数的变化。
+离线复算可使用装有 NumPy 及 OpenCV（含 aruco.ArucoDetector）的 Python 3，分别运行 analysis.py、sensor_stats.py 和 context_check.py。脚本只读本地文件，无需连接小车。
+''')
+with zipfile.ZipFile(archive_path) as z:
+    assert z.testzip() is None
+    assert all(r['frame'] in z.namelist() for r in obs if 'frame' in r)
+    print(len(z.namelist()),archive_path.stat().st_size,html.stat().st_size)
